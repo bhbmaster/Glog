@@ -69,3 +69,116 @@ export function dayNumber(date: string) {
 export function shift(date: string, days: number) {
   return new Date((dayNumber(date) + days) * 86400000).toISOString().slice(0, 10)
 }
+
+// A completed workout can be useful even when all we know is the date.
+export function detailLevel(s: Session) {
+  if (s.exercises.some((m) => m.sets.length)) return 'sets'
+  return s.exercises.length ? 'exercises' : 'visit'
+}
+
+export type Level = ReturnType<typeof detailLevel>
+export const levelLabels = { sets: 'Sets logged', exercises: 'Exercises only', visit: 'Visit only' }
+
+// Without a duration or two timestamps there is no measured training time.
+// Pass a clock only for a live timer, never for a historical report.
+export function loggedSeconds(s: Session, now?: number) {
+  if (s.seconds != null) return s.seconds
+  const end = s.pausedAt ?? s.end
+  const until = end ? Date.parse(end) : s.active ? now : undefined
+  if (!s.start || until == null) return
+  return Math.max(0, Math.floor((until - Date.parse(s.start)) / 1000) - (s.pausedSeconds || 0))
+}
+
+// A visit can name a movement without sets alongside one with recorded sets.
+// Skip empty template slots with prescribed targets in an otherwise measured
+// workout. Prefer the measured occurrence if a name appears more than once.
+export function recordedMovements(s: Session) {
+  const namesOnly = !s.active && detailLevel(s) === 'exercises'
+  return s.exercises.filter((m) => {
+    const hasPlan = m.target != null || m.reps != null || m.weight != null || m.step != null
+    return m.sets.length || namesOnly || (!s.active && !hasPlan)
+  })
+}
+
+export function reportedExercises(s: Session) {
+  const names = new Map<string, Movement>()
+  for (const m of recordedMovements(s)) {
+    const key = m.name.toLowerCase().trim()
+    if (m.sets.length || !names.has(key)) names.set(key, m)
+  }
+  return Array.from(names.values())
+}
+
+export function yearStats(sessions: Session[], unit: Unit) {
+  const completed = sessions.filter((s) => !s.active).sort((a, b) => a.date.localeCompare(b.date))
+  const end = completed.at(-1)?.date
+  if (!end) return
+  const first = shift(end, -364)
+  const list = completed.filter((s) => s.date >= first)
+  const levels = { sets: 0, exercises: 0, visit: 0 }
+  const months = new Map<string, typeof levels>()
+  for (let date = first; date <= end && months.size < 13;) {
+    months.set(date.slice(0, 7), { ...levels })
+    const d = new Date(date + 'T12:00:00Z')
+    d.setUTCMonth(d.getUTCMonth() + 1, 1)
+    date = d.toISOString().slice(0, 10)
+  }
+  const exercises = new Map<string, { name: string; count: number; namesOnly: number; ids: Set<string> }>()
+  let sets = 0,
+    reps = 0,
+    volume = 0,
+    seconds = 0,
+    timed = 0
+  let hasWeightedSet = false
+  for (const s of list) {
+    const level = detailLevel(s)
+    levels[level]++
+    months.get(s.date.slice(0, 7))![level]++
+    const summary = sessionSummary(s, unit)
+    sets += summary.sets
+    reps += summary.reps
+    volume += summary.volume
+    const duration = loggedSeconds(s)
+    if (duration != null) {
+      seconds += duration
+      timed++
+    }
+    if (
+      s.exercises.some(
+        (m) => m.load !== 'bodyweight' && m.load !== 'assisted' && m.sets.some((t) => t.type !== 'warmup'),
+      )
+    )
+      hasWeightedSet = true
+    for (const m of reportedExercises(s)) {
+      const key = m.name.toLowerCase().trim()
+      const row = exercises.get(key) ?? {
+        name: m.name.trim(),
+        count: 0,
+        namesOnly: 0,
+        ids: new Set<string>(),
+      }
+      row.count++
+      if (!m.sets.length) row.namesOnly++
+      row.ids.add(s.id)
+      exercises.set(key, row)
+    }
+  }
+  const movements = Array.from(exercises.values()).sort(
+    (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+  )
+  return {
+    list,
+    levels,
+    first,
+    end,
+    months,
+    movements,
+    sets,
+    reps,
+    volume,
+    seconds,
+    timed,
+    hasWeightedSet,
+    days: new Set(list.map((s) => s.date)).size,
+  }
+}

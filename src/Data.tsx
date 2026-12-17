@@ -66,8 +66,8 @@ function Template({ toast }: { toast: Props['toast'] }) {
         details before sharing.
       </p>
       <p className="muted">
-        Partial logs work too. Omit missing times, power or notes. A dated workout can have no sets. Only
-        known bodyweight sets can leave out weight and unit.
+        Partial logs work too. Omit missing times, power or notes. Use a date alone for a visit or include
+        exercise names without sets. Measured sets need weight and unit unless marked bodyweight.
       </p>
       <div className="gd-code">
         <div className="between">
@@ -126,7 +126,17 @@ function Template({ toast }: { toast: Props['toast'] }) {
   )
 }
 
-function ExportForm({ log, before = false, onSaved }: { log: Log; before?: boolean; onSaved: () => void }) {
+function ExportForm({
+  log,
+  isDemo,
+  before = false,
+  onSaved,
+}: {
+  log: Log
+  isDemo?: boolean
+  before?: boolean
+  onSaved: () => void
+}) {
   const [workoutsOnly, setWorkoutsOnly] = useState(false)
   const [protect, setProtect] = useState(false)
   const [password, setPassword] = useState('')
@@ -155,7 +165,10 @@ function ExportForm({ log, before = false, onSaved }: { log: Log; before?: boole
         : stringify(log)
       const data = protect ? await seal(text, password) : text
       const name = before ? 'before-restore' : workoutsOnly ? 'workouts' : 'backup'
-      download(data, 'glog-' + name + '-' + day() + (protect ? '.locked' : '') + '.yaml')
+      download(
+        data,
+        (isDemo ? 'glog-demo-' : 'glog-') + name + '-' + day() + (protect ? '.locked' : '') + '.yaml',
+      )
       onSaved()
     } catch (e) {
       setError(errorText(e))
@@ -295,13 +308,16 @@ function Records({ incoming }: { incoming: Log }) {
                 {'kind' in item
                   ? item.kind
                   : 'date' in item
-                    ? count(item.exercises.length, 'exercise') +
-                      ' · ' +
-                      count(
-                        item.exercises.reduce((n, m) => n + m.sets.length, 0),
-                        'set',
-                      ) +
-                      ('active' in item && item.active ? ' · in progress' : '')
+                    ? (item.exercises.some((m) => m.sets.length)
+                        ? count(item.exercises.length, 'exercise') +
+                          ' · ' +
+                          count(
+                            item.exercises.reduce((n, m) => n + m.sets.length, 0),
+                            'set',
+                          )
+                        : item.exercises.length
+                          ? item.exercises.map((m) => m.name).join(' · ')
+                          : 'Visit only') + ('active' in item && item.active ? ' · in progress' : '')
                     : 'Routine'}
               </small>
             </span>
@@ -366,10 +382,12 @@ function Coverage({ incoming }: { incoming: Log }) {
     return null
   return (
     <details className="gd-coverage">
-      <summary>{count(sets, 'set')} · Some details are missing</summary>
+      <summary>
+        {sets ? count(sets, 'set') + ' · Recorded details' : count(summaries, 'workout') + ' without sets'}
+      </summary>
       <p>
         {duration} of {workouts.length} workouts include duration.
-        {summaries > 0 && ' ' + count(summaries, 'workout') + ' without sets will appear in history.'}
+        {summaries > 0 && ' ' + count(summaries, 'workout') + ' without sets will count toward attendance.'}
       </p>
       {!!sets && (
         <p>
@@ -381,7 +399,14 @@ function Coverage({ incoming }: { incoming: Log }) {
   )
 }
 
-function Preview({ review, log, update, toast, done }: { review: Review; done: () => void } & Props) {
+function Preview({
+  review,
+  log,
+  update,
+  toast,
+  done,
+  isDemo,
+}: { isDemo?: boolean; review: Review; done: () => void } & Props) {
   const { incoming, full, name } = review
   const [prefer, setPrefer] = useState<Preference>('local')
   const [restore, setRestore] = useState(false)
@@ -492,7 +517,7 @@ function Preview({ review, log, update, toast, done }: { review: Review; done: (
       )}
       <Records incoming={incoming} />
       {replacing && backedUp !== log ? (
-        <ExportForm before log={log} onSaved={() => setBackedUp(log)} />
+        <ExportForm before isDemo={isDemo} log={log} onSaved={() => setBackedUp(log)} />
       ) : (
         <>
           {needsConfirmation && (
@@ -525,7 +550,7 @@ function Preview({ review, log, update, toast, done }: { review: Review; done: (
   )
 }
 
-export default function Data(props: Props) {
+export default function Data(props: Props & { isDemo?: boolean }) {
   const { log, toast } = props
   const input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
@@ -591,7 +616,9 @@ export default function Data(props: Props) {
         <div>
           <h1>Data & transfer</h1>
           <p className="muted">
-            Saved in this browser as YAML. Download a backup before clearing site data.
+            {props.isDemo
+              ? 'Fictional sample. Changes disappear when you reload or exit the demo.'
+              : 'Saved in this browser as YAML. Download a backup before clearing site data.'}
           </p>
         </div>
         <button className="btn primary" onClick={() => setExporting(true)}>
@@ -688,6 +715,7 @@ export default function Data(props: Props) {
       {exporting && (
         <Modal title="Export YAML" onClose={() => setExporting(false)}>
           <ExportForm
+            isDemo={props.isDemo}
             log={log}
             onSaved={() => {
               setExporting(false)

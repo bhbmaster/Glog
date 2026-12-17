@@ -627,3 +627,39 @@
     display: none;
   }
 }
+.t-visit {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 15px;
+  min-height: 44px;
+  margin: -6px 0;
+  background: #131f2e;
+  border: 1px solid #263d56;
+  border-radius: 12px;
+  color: var(--blue);
+  font-size: 13px;
+  text-align: left;
+}
+.t-visit span {
+  flex: 1;
+  color: var(--muted);
+}
+.t-visit:hover {
+  background: #182a40;
+}
+@media (max-width: 450px) {
+  .t-visit {
+    padding: 9px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .t-visit span {
+    font-size: 11px;
+    text-align: right;
+    text-wrap: balance;
+  }
+  .t-visit strong {
+    flex-shrink: 0;
+  }
+}

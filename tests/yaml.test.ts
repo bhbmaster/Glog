@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parse as parseYAML, stringify as exportYAML } from 'yaml'
 import { blank, type Log } from '../src/model'
-import { publicWorkouts } from '../src/sample'
+import { conversionPrompt, publicWorkouts } from '../src/sample'
+import { sessionSummary } from '../src/stats'
 import { MAX_BYTES, merge, parse, stringify } from '../src/yaml'
 
 // Mirrors the minimal format an AI converting another gym's export can supply.
@@ -114,6 +116,70 @@ routines:
   })
   assert.notEqual(log.workouts[1].exercises[0].sets, log.workouts[1].exercises[1].sets)
   assert.deepEqual(parse(stringify(log)), log)
+})
+
+test('visits and exercise lists in the guide import without adding training metrics', () => {
+  const docs = readFileSync(new URL('../docs/yaml.md', import.meta.url), 'utf8')
+  const example = docs.split('## Visits and exercise lists')[1].split('```yaml\n')[1].split('```')[0]
+  const log = parse(example)
+  const [visit, names, mixed] = log.workouts
+  assert.deepEqual(visit.exercises, [])
+  assert.equal(visit.seconds, undefined)
+  assert.deepEqual(names.exercises, [
+    { name: 'Bench press', unit: 'lb', load: 'total', sets: [] },
+    { name: 'Dumbbell curl', unit: 'lb', load: 'each', sets: [] },
+  ])
+  assert.deepEqual(sessionSummary(names, 'lb'), { sets: 0, reps: 0, volume: 0 })
+  assert.deepEqual(sessionSummary(mixed, 'lb'), { sets: 1, reps: 8, volume: 0 })
+  assert.equal(mixed.exercises[1].note, '3 sets of 10, weight unknown')
+  const asObjects = parse(
+    example.replace('["Bench press", "Dumbbell curl"]', '[{name: Bench press}, {name: Dumbbell curl}]'),
+  )
+  assert.deepEqual(asObjects, log)
+  assert.equal(merge(log, asObjects).duplicates, 3)
+  assert.deepEqual(parse(stringify(log)), log)
+  assert.ok(conversionPrompt.includes('exercises: ["Bench press", "Dumbbell curl"]'))
+})
+
+test('exercise shorthand respects display units, load overrides and merge-only safety', () => {
+  const withNames = stringify(blank())
+    .replace('unit: "lb"', 'unit: "kg"')
+    .replace(
+      'workouts: []',
+      `workouts:
+  - id: "visit"
+    date: 2026-03-03
+    name: Gym
+    exercises: [Pull-up, Custom lift, {name: Dumbbell curl, load: total}]`,
+    )
+  const flags: boolean[] = []
+  const log = parse(withNames, (full) => flags.push(full))
+  assert.deepEqual(log.workouts[0].exercises, [
+    { name: 'Pull-up', unit: 'kg', load: 'bodyweight', sets: [] },
+    { name: 'Custom lift', unit: 'kg', load: 'total', sets: [] },
+    { name: 'Dumbbell curl', unit: 'kg', load: 'total', sets: [] },
+  ])
+  parse(stringify(log), (full) => flags.push(full))
+  assert.deepEqual(flags, [false, true])
+})
+
+test('names cannot supply missing units, weights or load conventions for measured sets', () => {
+  function read(movement: string) {
+    return parse(
+      'glog: 1\nworkouts: [{date: 2026-03-03, exercises: [' + movement + ']}]\nsettings: {unit: kg}',
+    )
+  }
+  for (const fields of ['weight: 0', 'weight: 20', 'step: 5', 'sets: [{reps: 8, weight: 20}]']) {
+    assert.throws(() => read('{name: Dumbbell curl, ' + fields + '}'), /unit/)
+  }
+  assert.throws(() => read('{name: Pull-up, sets: [{reps: 8}]}'), /unit/)
+  assert.throws(() => read('{name: Pull-up, unit: kg, sets: [{reps: 8}]}'), /weight/)
+  for (const entry of ['null', '4', '""', '{name: " "}', '{name: Dip, units: kg}']) {
+    assert.throws(() => read(entry), /exercises/)
+  }
+  const weighed = read('{name: Dumbbell curl, unit: kg, sets: [{weight: 15, reps: 8}]}')
+  assert.equal(weighed.workouts[0].exercises[0].load, undefined)
+  assert.equal(sessionSummary(weighed.workouts[0], 'kg').volume, 120)
 })
 
 test('sparse imports still reject malformed required fields, unknown keys and null backup sections', () => {

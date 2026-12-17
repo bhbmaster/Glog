@@ -27,7 +27,7 @@ import {
   type Unit,
 } from './model'
 import { elapsed, fmt, nfmt, template } from './training'
-import { sessionSummary } from './stats'
+import { detailLevel, sessionSummary } from './stats'
 import './sessiondetail.css'
 
 type DetailProps = Props & { id: string; start: Start; onClose: () => void }
@@ -63,6 +63,13 @@ function setLabel(m: Movement, s: LiftSet) {
     ? s.reps + (s.reps === 1 ? ' rep' : ' reps')
     : nfmt(s.weight) + ' ' + m.unit + ' × ' + s.reps
 }
+function labelWithoutWorkSets(s: Session) {
+  const level = detailLevel(s)
+  if (level === 'sets') return 'Warm-ups only'
+  if (s.active) return 'No sets yet'
+  if (level === 'exercises') return 'Exercises only'
+  return s.start || s.end || hasTime(s) ? 'Timing only' : 'Visit only'
+}
 function Summary({ s, unit }: { s: Session; unit: Unit }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -71,6 +78,25 @@ function Summary({ s, unit }: { s: Session; unit: Unit }) {
     return () => window.clearInterval(id)
   }, [s.active, s.pausedAt])
   const stats = sessionSummary(s, unit)
+  if (!stats.sets) {
+    const count = s.exercises.length
+    return (
+      <div className="sd-summary sd-brief">
+        <b>{labelWithoutWorkSets(s)}</b>
+        {count > 0 && (
+          <span>
+            {count} {count === 1 ? 'exercise' : 'exercises'}
+          </span>
+        )}
+        {hasTime(s) && (
+          <div>
+            <span>Duration</span>
+            <strong>{fmt(elapsed(s, now))}</strong>
+          </div>
+        )}
+      </div>
+    )
+  }
   const working = s.exercises.filter((m) => m.sets.some((t) => t.type !== 'warmup'))
   const external = working.some((m) => m.load !== 'bodyweight' && m.load !== 'assisted')
   return (
@@ -103,12 +129,11 @@ function LiftRecord({ m }: { m: Movement }) {
       <div className="between">
         <h3>{m.name}</h3>
         <span className="muted">
-          {loadNames[m.load ?? 'total']}
+          {m.sets.length ? loadNames[m.load ?? 'total'] : 'Sets not recorded'}
           {m.group ? ' · Group ' + m.group : ''}
         </span>
       </div>
       {m.note && <p className="sd-note">{m.note}</p>}
-      {!m.sets.length && <p className="muted">No sets logged</p>}
       {m.sets.map((s, i) => {
         const extra = [
           s.type === 'warmup' ? 'Warm-up' : '',
@@ -360,7 +385,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
     saved.exercises.forEach((m) => {
       m.name = m.name.trim()
       if (relabeled(m)) m.sets.forEach(clearEstimate)
-      if (m.load === 'bodyweight') {
+      if (m.load === 'bodyweight' && m.sets.length) {
         if (originalBySet.get(m.sets[0]?.id)?.m.load !== 'bodyweight') m.weight = 0
         for (const t of m.sets) {
           const old = originalBySet.get(t.id)
@@ -444,15 +469,19 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
     const previous = s.exercises[pickIndex]
     setPickIndex(null)
     if (previous?.sets.length) return
+    // A picker suggestion is a target for training, never a historical result.
+    const chosen: Movement = current
+      ? movement
+      : { name: movement.name, load: movement.load, unit: movement.unit, sets: [] }
     change((w) => {
       w.exercises[pickIndex] = previous
         ? {
-            ...movement,
-            target: previous.target ?? movement.target,
+            ...chosen,
+            target: previous.target ?? chosen.target,
             group: previous.group,
             note: previous.note,
           }
-        : movement
+        : chosen
     })
     if (!previous)
       requestAnimationFrame(() =>
@@ -543,8 +572,8 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                   />
                 </label>
                 <p className="muted">
-                  The routine keeps the exercise order and uses each first working set as its starting
-                  target.
+                  The routine keeps your exercise order and uses the first working set where available. You
+                  can adjust targets in Plan.
                 </p>
                 <div className="row">
                   <button className="btn primary" disabled={!routineName.trim()}>
@@ -560,7 +589,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
               <LiftRecord key={i} m={m} />
             ))}
             {!s.exercises.length && (
-              <p className="muted">No exercises in this workout. Edit to add an exercise.</p>
+              <p className="muted">Use Edit workout to add exercises whenever you like.</p>
             )}
             {!remove ? (
               <div>
@@ -578,7 +607,10 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
               </div>
             ) : (
               <div className="sd-box stack" role="alert">
-                <strong>Delete {s.name} and all its sets?</strong>
+                <strong>
+                  Delete {s.name}
+                  {detailLevel(s) === 'sets' ? ' and all its sets' : ''}?
+                </strong>
                 <div className="row">
                   <button className="btn danger" type="button" onClick={erase}>
                     Confirm deletion
@@ -761,7 +793,8 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                         onChange={(e) =>
                           patch((d) => {
                             d.load = e.target.value as Load
-                            if (!d.sets.length) d.weight = d.load === 'bodyweight' ? 0 : undefined
+                            if (!d.sets.length)
+                              d.weight = current && d.load === 'bodyweight' ? 0 : undefined
                           })
                         }
                       >
@@ -835,11 +868,12 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                       className="btn"
                       onClick={() =>
                         patch((d) => {
-                          const last = d.sets.at(-1)
+                          // Leave unknown historical numbers blank in the required fields.
+                          const previous = d.sets.at(-1) ?? (current ? d : undefined)
                           d.sets.push({
                             id: uid(),
-                            weight: d.load === 'bodyweight' ? 0 : (last?.weight ?? d.weight ?? NaN),
-                            reps: last?.reps ?? d.reps ?? 8,
+                            weight: d.load === 'bodyweight' ? 0 : (previous?.weight ?? NaN),
+                            reps: previous?.reps ?? (current ? 8 : NaN),
                           })
                         })
                       }

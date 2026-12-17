@@ -43,6 +43,18 @@
 .sd-summary div:last-child strong {
   color: var(--blue);
 }
+.sd-brief {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sd-brief b {
+  font-weight: 600;
+  color: var(--blue);
+}
+.sd-brief div {
+  margin-left: auto;
+}
 .sd-times {
   margin-top: -6px;
 }

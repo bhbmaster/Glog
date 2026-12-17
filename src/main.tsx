@@ -14,6 +14,7 @@ import {
 import './style.css'
 import { type Log, type Update, type Start, blank, day } from './model'
 import { session, sample } from './training'
+import { shift } from './stats'
 import { parse, stringify } from './yaml'
 import { seal, unseal, isSealed } from './protect'
 import * as vault from './vault'
@@ -24,6 +25,7 @@ import Plan from './Plan'
 import Data from './Data'
 import Settings from './Settings'
 import Profile from './Profile'
+import QuickLog from './QuickLog'
 import SessionDetail from './SessionDetail'
 
 const nav = [
@@ -34,7 +36,11 @@ const nav = [
   ['Data', ArrowLeftRight],
 ] as const
 type Page = (typeof nav)[number][0]
-const getPage = (): Page => nav.find(([p]) => p.toLowerCase() === location.hash.slice(1))?.[0] || 'Train'
+// A standalone demo never opens the private database, even on a locked device.
+const demo = new URLSearchParams(location.search).get('demo') === 'year'
+const defaultDate = () => (demo ? shift(day(), -1) : day())
+const getPage = (): Page =>
+  nav.find(([p]) => p.toLowerCase() === location.hash.slice(1))?.[0] || (demo ? 'Progress' : 'Train')
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Unable to save changes')
 function Brand() {
   return (
@@ -60,10 +66,10 @@ function rescue(yaml: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 function App() {
-  const [log, setLog] = useState<Log>(),
+  const [log, setLog] = useState<Log | undefined>(() => (demo ? sample() : undefined)),
     [status, mark] = useState<'ready' | 'busy' | 'error'>('ready')
   const [page, setPage] = useState(getPage),
-    [date, setDate] = useState(day()),
+    [date, setDate] = useState(defaultDate),
     [show, setShow] = useState(false),
     [profile, setProfile] = useState(''),
     [view, setView] = useState(''),
@@ -73,11 +79,10 @@ function App() {
     [password, pass] = useState(''),
     [guard, setGuard] = useState(false),
     [safe, setSafe] = useState(false),
-    [demo, setDemo] = useState(false),
+    [visitDate, setVisitDate] = useState(''),
     [fallback, setFallback] = useState('')
   const rev = useRef(0),
-    real = useRef<Log>(blank()),
-    current = useRef<Log>(blank()),
+    current = useRef<Log>(log ?? blank()),
     key = useRef(''),
     sequence = useRef(Promise.resolve()),
     seq = useRef(0),
@@ -89,14 +94,14 @@ function App() {
     to.current = window.setTimeout(() => flash(''), 3000)
   }, [])
   function go(p: Page, d?: string) {
-    if (p === 'Daily') setDate(d || day())
+    if (p === 'Daily') setDate(d || defaultDate())
     setPage(p)
     location.hash = p.toLowerCase()
     window.scrollTo(0, 0)
   }
   function activate(data: Log, p = '') {
     key.current = p
-    real.current = current.current = data
+    current.current = data
     setLog(data)
     setSafe(!!p)
     problem('')
@@ -105,18 +110,19 @@ function App() {
     pass('')
   }
   useEffect(() => {
-    vault
-      .read()
-      .then(({ yaml, rev: r }) => {
-        rev.current = r
-        setFallback(yaml)
-        if (isSealed(yaml)) {
-          lock(yaml)
-          return
-        }
-        activate(yaml ? parse(yaml) : blank())
-      })
-      .catch((e) => problem(message(e)))
+    if (!demo)
+      vault
+        .read()
+        .then(({ yaml, rev: r }) => {
+          rev.current = r
+          setFallback(yaml)
+          if (isSealed(yaml)) {
+            lock(yaml)
+            return
+          }
+          activate(yaml ? parse(yaml) : blank())
+        })
+        .catch((e) => problem(message(e)))
     const navigate = () => {
       setPage(getPage())
       window.scrollTo(0, 0)
@@ -168,7 +174,6 @@ function App() {
     current.current = next
     setLog(next)
     if (!demo) {
-      real.current = next
       save(yaml)
       if (!rev.current) void vault.persist()
     }
@@ -200,14 +205,7 @@ function App() {
       toast('Finish saving before switching logs')
       return
     }
-    setView('')
-    setShow(false)
-    setProfile('')
-    setDemo(!demo)
-    problem('')
-    current.current = demo ? real.current : sample()
-    setLog(current.current)
-    go(demo ? 'Train' : 'Progress')
+    location.assign(demo ? './#train' : './?demo=year#progress')
   }
   const start: Start = (r) => {
     setView('')
@@ -325,7 +323,7 @@ function App() {
       </header>
       {demo && (
         <div className="gl-banner">
-          Demo log · Changes stay in this preview <button onClick={swap}>Exit demo</button>
+          Demo year · Resets on reload <button onClick={swap}>Exit demo</button>
         </div>
       )}
       {active && page !== 'Train' && (
@@ -363,6 +361,7 @@ function App() {
         {page === 'Train' && (
           <Train
             {...props}
+            openVisit={() => setVisitDate(day())}
             start={start}
             openSession={setView}
             openPlan={() => go('Plan')}
@@ -372,19 +371,27 @@ function App() {
           />
         )}
         {page === 'Daily' && (
-          <Daily key={date} {...props} initialDate={date} openSession={setView} openProfile={setProfile} />
+          <Daily
+            openVisit={setVisitDate}
+            key={date}
+            {...props}
+            initialDate={date}
+            openSession={setView}
+            openProfile={setProfile}
+          />
         )}
         {page === 'Plan' && <Plan {...props} start={start} />}
         {page === 'Progress' && (
           <Progress
             {...props}
+            isDemo={demo}
             openProfile={openProfile}
             openSession={setView}
             openDay={(d) => go('Daily', d)}
             demo={demo ? undefined : swap}
           />
         )}
-        {page === 'Data' && <Data {...props} />}
+        {page === 'Data' && <Data {...props} isDemo={demo} />}
       </div>
       {show && (
         <Settings
@@ -402,6 +409,7 @@ function App() {
         />
       )}
       {view && <SessionDetail {...props} id={view} start={start} onClose={() => setView('')} />}
+      {visitDate && <QuickLog {...props} initialDate={visitDate} onClose={() => setVisitDate('')} />}
       {profile && <Profile {...props} initialDate={profile} onClose={() => setProfile('')} />}
       <div role="status" aria-live="polite" className={msg ? 'gl-toast' : ''}>
         {msg}

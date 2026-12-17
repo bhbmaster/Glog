@@ -1,8 +1,18 @@
 # Glog
 
-[Open Glog](https://bhbmaster.github.io/Glog/) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
+[Open Glog](https://bhbmaster.github.io/Glog/) · [Try a sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
 
 Glog is a phone and desktop training journal. There is no account or log server. The app saves a YAML document in this browser's IndexedDB. After the first online visit, a service worker caches the app for offline use. On iPhone open the site in Safari and choose **Share → Add to Home Screen**. Use the same browser or installed copy each time.
+
+## Explore a year
+
+The demo opens **Progress → Year** with a fictional 365-day journal ending yesterday. It includes six blocks, lighter weeks, a trip, gym visits, meals, weigh-ins and other daily records. Tap any month, legend count or exercise to inspect its workouts. Use **Training** to compare sets or **Timeline** to line up daily trends. The demo runs in memory without opening your personal log. Reload to reset it or tap **Exit demo**.
+
+## Quick visits
+
+Tap **Train → Log a visit → Save visit** to record attendance. Tap any exercise names before saving to record what you did. Date, name, duration and notes are optional to change. You can also use **Daily → Gym visit** on a previous day, or edit a saved visit to add sets later.
+
+**Progress → Year** covers 365 days through your latest completed workout. Each visit counts once, including multiple visits on one day. A named exercise counts once per workout. Missing duration, reps, sets and weight stay unknown. Only recorded working sets feed lifting totals, comparisons and records.
 
 ## First workout
 

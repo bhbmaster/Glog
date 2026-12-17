@@ -1,3 +1,4 @@
+import { loggedSeconds } from './stats'
 import {
   convert,
   newestSession,
@@ -6,7 +7,6 @@ import {
   match,
   uid,
   volume,
-  blank,
   type Session,
   type Routine,
   type Movement,
@@ -82,19 +82,7 @@ export function session(r: Routine | Session, log: Log): Session {
   }
 }
 export function elapsed(s: Session, now = Date.now()) {
-  return (
-    s.seconds ??
-    (s.start && (s.active || s.end)
-      ? Math.max(
-          0,
-          Math.floor(
-            ((s.pausedAt ? Date.parse(s.pausedAt) : s.end ? Date.parse(s.end) : now) -
-              Date.parse(s.start)) /
-              1000,
-          ) - (s.pausedSeconds || 0),
-        )
-      : 0)
-  )
+  return loggedSeconds(s, now) ?? 0
 }
 export function fmt(n: number) {
   const s = Math.max(0, Math.floor(n))
@@ -143,63 +131,4 @@ export function end(w: Session) {
   delete w.restAt
   delete w.current
 }
-export function sample(): Log {
-  const log = blank()
-  for (let d = 0; d < 56; d++) {
-    const date = new Date()
-    date.setDate(date.getDate() - d)
-    date.setHours(10, 0, 0, 0)
-    const i = Math.floor(d / 7),
-      dt = day(date)
-    if (d % 2 === 0)
-      log.entries.push({
-        id: uid(),
-        date: dt,
-        name: 'Weight',
-        kind: 'body',
-        unit: 'lb',
-        amount: Math.round((181 + i * 0.45 + Math.sin(d)) * 10) / 10,
-      })
-    if (d % 6 !== 0)
-      log.entries.push({
-        id: uid(),
-        date: dt,
-        name: 'Daily meals',
-        kind: 'meal',
-        calories: 2310 + d * 3,
-        protein: 152 + (d % 11),
-        carbs: 286,
-        fat: 65,
-      })
-    if (d % 7 === 0 || d % 7 === 3) {
-      const upper = d % 7 === 0
-      const dtw: Session = {
-        id: uid(),
-        date: dt,
-        name: upper ? 'Upper body' : 'Lower body',
-        seconds: 2060 + i * 67,
-        start: date.toISOString(),
-        block: i < 4 ? 'Build' : 'Base',
-        exercises: [],
-      }
-      const names = upper
-        ? ['Bench press', 'Barbell row', 'Shoulder press', 'Lat pulldown']
-        : ['Squat', 'Deadlift', 'Leg curl']
-      dtw.exercises = names.map((name, k) => {
-        const weight = upper ? [185, 145, 90, 100][k] - 5 * i : [245, 275, 95][k] - 5 * i
-        return {
-          ...lift(name, 'lb'),
-          weight,
-          sets: [8, 8, 7].map((reps, j) => ({
-            id: uid(),
-            weight,
-            reps: reps - (j && d % 3 === 1 ? 1 : 0),
-            time: new Date(+date + 1000 * (k * 410 + 120 * j + 90)).toISOString(),
-          })),
-        }
-      })
-      log.workouts.push(dtw)
-    }
-  }
-  return log
-}
+export { sample } from './demo'

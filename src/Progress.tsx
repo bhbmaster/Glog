@@ -1,10 +1,13 @@
-import { useId, useMemo, useRef, useState, useEffect } from 'react'
+import { useMemo, useState } from 'react'
 import type { Props, Entry, Session, Unit, Movement } from './model'
 import { day, newestSession } from './model'
 import { formatHeight, heightCm, latestBody, relativeLoad, weightIn } from './body'
 import {
   compare,
   dayNumber,
+  detailLevel,
+  levelLabels,
+  loggedSeconds,
   labKey,
   movementKey,
   recordSets,
@@ -22,11 +25,14 @@ import {
   Trophy,
 } from 'lucide-react'
 import './progress.css'
+import Plot, { number, dateText } from './Plot'
+import Year from './Year'
 
 type P = Props & {
   openDay: (date: string) => void
   openSession: (id: string) => void
   openProfile: () => void
+  isDemo: boolean
   demo?: () => void
 }
 type ViewProps = Pick<P, 'openDay' | 'openSession' | 'demo'> & {
@@ -34,15 +40,6 @@ type ViewProps = Pick<P, 'openDay' | 'openSession' | 'demo'> & {
   entries: Entry[]
   unit: Unit
 }
-type Value = { date: string; val?: number }
-type Segment = { date: string; endDate?: string; name: string }
-const number = (x: number, digits = 1) => x.toLocaleString('en-US', { maximumFractionDigits: digits })
-const dateText = (date: string, long = false) =>
-  new Date(date + 'T12:00:00').toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: long ? 'numeric' : undefined,
-  })
 const niceDate = (s: Session) => dateText(s.date, true) + (s.active ? ' · Live' : '')
 const byTime = (a?: string, b?: string) =>
   a && b ? Date.parse(a) - Date.parse(b) : Number(!!a) - Number(!!b)
@@ -57,7 +54,6 @@ const loadMode = (m: Movement) =>
     assisted: ' · assisted',
     bodyweight: ' · bodyweight',
   })[m.load ?? 'total']
-const isoDay = (idx: number) => new Date(idx * 86400000).toISOString().slice(0, 10)
 function range<T extends { date: string }>(rows: T[], span: number) {
   const last = rows.at(-1)
   return span && last ? rows.filter((r) => r.date >= shift(last.date, 1 - span)) : rows
@@ -114,232 +110,6 @@ function Span({ value, onChange }: { value: number; onChange: (n: number) => voi
   )
 }
 
-/** One cursor shared by the timeline tracks. Missing samples leave gaps instead of false zeroes. */
-function Plot({
-  points,
-  at,
-  pick,
-  title,
-  accent = 'var(--blue)',
-  short = false,
-  bands = [],
-  gap = 21,
-  precision = 1,
-}: {
-  points: Value[]
-  at: number
-  pick: (i: number) => void
-  title: string
-  accent?: string
-  short?: boolean
-  bands?: Segment[]
-  gap?: number
-  precision?: number
-}) {
-  const box = useRef<HTMLDivElement>(null)
-  const id = 'p' + useId().replaceAll(':', '')
-  const [width, resize] = useState(520)
-  useEffect(() => {
-    if (!box.current) return
-    const observer = new ResizeObserver((entries) =>
-      resize(Math.max(160, Math.round(entries[0].contentRect.width))),
-    )
-    observer.observe(box.current)
-    return () => observer.disconnect()
-  }, [])
-  const height = short ? 120 : 218,
-    padT = 12,
-    padB = height - 29
-  const start = dayNumber(points[0].date),
-    end = dayNumber(points[points.length - 1].date)
-  const places = points.map((p) => dayNumber(p.date))
-  let min = Infinity,
-    max = -Infinity
-  for (const p of points)
-    if (p.val != null) {
-      min = Math.min(min, p.val)
-      max = Math.max(max, p.val)
-    }
-  if (min === Infinity) {
-    min = 0
-    max = 1
-  }
-  // Pick round, stable axis values without flattening closely spaced measurements.
-  const margin = Math.max((max - min) * 0.14, max === min ? Math.abs(max) * 0.08 : 0, 10 ** -precision)
-  const low = min >= 0 ? Math.max(0, min - margin) : min - margin,
-    high = max + margin
-  const rawStep = (high - low) / (short ? 2 : 4)
-  const base = 10 ** Math.floor(Math.log10(rawStep))
-  const step = Math.max(
-    10 ** -precision,
-    base * ([1, 2, 2.5, 5, 10].find((n) => base * n >= rawStep) ?? 10),
-  )
-  const lo = Math.floor(low / step) * step,
-    hi = Math.ceil(high / step) * step
-  const head = width < 410 ? 49 : 61,
-    tail = width - 12
-  const x = (d: number) =>
-    end === start ? (head + tail) / 2 : head + ((d - start) / (end - start)) * (tail - head)
-  const y = (v: number) => padB - ((v - lo) / (hi - lo)) * (padB - padT)
-  const selected = points[at]
-  const pos = x(places[at])
-  const groups: { x: number; y: number; idx: number }[][] = []
-  let prev = -Infinity
-  points.forEach((p, i) => {
-    if (p.val == null) return
-    if (places[i] - prev > gap) groups.push([])
-    groups[groups.length - 1].push({ x: x(places[i]), y: y(p.val), idx: i })
-    prev = places[i]
-  })
-  const ticks = short ? 2 : Math.round((hi - lo) / step) + 1
-  const axis = (n: number) =>
-    Math.abs(n) >= 1e6
-      ? n.toExponential(1)
-      : Math.abs(n) >= 10000
-        ? number(n / 1000, 1) + 'k'
-        : number(n, precision)
-  const seek = (clientX: number) => {
-    if (!box.current) return
-    const target = clientX - box.current.getBoundingClientRect().left
-    let best = 0
-    for (let i = 1; i < places.length; i++)
-      if (Math.abs(x(places[i]) - target) <= Math.abs(x(places[best]) - target)) best = i
-    if (best !== at) pick(best)
-  }
-  return (
-    <div
-      className="pg-plot"
-      ref={box}
-      role="slider"
-      tabIndex={0}
-      aria-label={title}
-      aria-valuemin={1}
-      aria-valuemax={points.length}
-      aria-valuenow={at + 1}
-      aria-valuetext={
-        dateText(selected.date, true) +
-        ' ' +
-        (selected.val == null ? 'unlogged' : number(selected.val, precision))
-      }
-      onKeyDown={(e) => {
-        const choice = (
-          { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: points.length - 1 } as Record<
-            string,
-            number
-          >
-        )[e.key]
-        if (choice != null) {
-          e.preventDefault()
-          pick(Math.max(0, Math.min(points.length - 1, choice)))
-        }
-      }}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId)
-        seek(e.clientX)
-      }}
-      onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e.clientX)
-      }}
-    >
-      <svg width="100%" height={height} viewBox={'0 0 ' + width + ' ' + height} aria-hidden>
-        <defs>
-          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <stop stopColor={accent} stopOpacity=".18" />
-            <stop offset="1" stopColor={accent} stopOpacity=".015" />
-          </linearGradient>
-        </defs>
-        {bands.map((band, i) => {
-          const b = dayNumber(band.date),
-            e = dayNumber(band.endDate || day())
-          if (b > end || e < start) return null
-          const a = x(Math.max(b, start)),
-            z = x(Math.min(e, end))
-          return (
-            <rect
-              key={i}
-              x={a}
-              width={Math.max(3, z - a)}
-              y={padT}
-              height={padB - padT}
-              fill="var(--amber)"
-              opacity=".13"
-            />
-          )
-        })}
-        {Array.from({ length: ticks }, (_, i) => {
-          const v = lo + ((hi - lo) * i) / (ticks - 1)
-          return (
-            <g key={i}>
-              <line
-                x1={head}
-                x2={tail}
-                y1={y(v)}
-                y2={y(v)}
-                stroke="var(--line)"
-                strokeDasharray={i ? '3 4' : undefined}
-              />
-              <text x={head - 8} textAnchor="end" y={y(v) + 4}>
-                {axis(v)}
-              </text>
-            </g>
-          )
-        })}
-        {groups.map((g, i) => {
-          const path = 'M' + g.map((p) => p.x + ',' + p.y).join(' L')
-          return (
-            <g key={i}>
-              {!short && g.length > 1 && (
-                <path
-                  d={path + ' L' + g[g.length - 1].x + ',' + padB + ' H' + g[0].x + ' Z'}
-                  fill={'url(#' + id + ')'}
-                />
-              )}
-              <path
-                d={path}
-                stroke={accent}
-                strokeWidth={short ? 1.8 : 2.4}
-                fill="none"
-                strokeLinejoin="round"
-              />
-              {(points.length < 75 || g.length === 1) &&
-                g.map((p) => <circle key={p.idx} cx={p.x} cy={p.y} r={short ? 2.7 : 3.5} fill={accent} />)}
-            </g>
-          )
-        })}
-        <line x1={pos} x2={pos} y1={padT} y2={padB} stroke={accent} opacity=".7" strokeDasharray="4 3" />
-        {selected.val != null && (
-          <g>
-            <circle cx={pos} cy={y(selected.val)} r="10" fill={accent} opacity=".2" />
-            <circle
-              cx={pos}
-              cy={y(selected.val)}
-              r="5"
-              fill={accent}
-              stroke="var(--panel)"
-              strokeWidth="2"
-            />
-          </g>
-        )}
-        {(end === start
-          ? [start]
-          : end - start >= 3 && width >= 262
-            ? [start, Math.round((start + end) / 2), end]
-            : [start, end]
-        ).map((d) => (
-          <text
-            key={d}
-            x={x(d)}
-            textAnchor={end === start ? 'middle' : d === start ? 'start' : d === end ? 'end' : 'middle'}
-            y={height - 5}
-          >
-            {end - start > 300 ? isoDay(d).slice(0, 7) : dateText(isoDay(d))}
-          </text>
-        ))}
-      </svg>
-    </div>
-  )
-}
-
 function Empty({ demo, openDay }: { demo?: () => void; openDay: (d: string) => void }) {
   return (
     <div className="panel pg-empty">
@@ -380,6 +150,10 @@ function minutes(e: Entry) {
   }
 }
 
+function durationLabel(s: Session) {
+  const seconds = loggedSeconds(s)
+  return seconds != null ? number(seconds / 60) + ' min' : ''
+}
 /** Watch workouts can have duration, but no measured repetitions or load. */
 function Activity({
   sessions,
@@ -394,7 +168,10 @@ function Activity({
 }) {
   const [cursor, point] = useState('')
   const duration = track('Training time', 'min', 'blue', 14)
-  for (const s of sessions) if (s.seconds != null) add(duration, s.date, s.seconds / 60)
+  for (const s of sessions) {
+    const seconds = loggedSeconds(s)
+    if (seconds != null) add(duration, s.date, seconds / 60)
+  }
   for (const e of entries) add(duration, e.date, minutes(e))
   const points = Array.from(duration.values, ([date, val]) => ({ date, val })).sort((a, b) =>
     a.date.localeCompare(b.date),
@@ -445,10 +222,12 @@ function Training({
   openDay,
   demo,
   onMonth,
-}: ViewProps & { onMonth: (month: string) => void }) {
-  const [choice, choose] = useState('')
-  const [metric, setMetric] = useState('volume')
-  const [scope, setScope] = useState(0)
+  isDemo,
+  initialChoice,
+}: ViewProps & { onMonth: (month: string) => void; isDemo: boolean; initialChoice: string }) {
+  const [choice, choose] = useState(initialChoice)
+  const [metric, setMetric] = useState(isDemo || initialChoice ? 'load' : 'volume')
+  const [scope, setScope] = useState(isDemo || initialChoice ? 365 : 0)
   const [pin, setPin] = useState('')
   const [base, setBase] = useState('')
   const [expand, showAll] = useState(false)
@@ -505,7 +284,9 @@ function Training({
     setBase('')
   }
   const baseline =
-    all.find((r) => r.session.id === base && r.session.id !== row.session.id) ?? all[all.indexOf(row) - 1]
+    all.find((r) => r.session.id === base && r.session.id !== row.session.id) ??
+    all[all.indexOf(row) - 1] ??
+    all[1]
   const pair = baseline ? compare(row.session, baseline.session, m, unit) : null
   const comparable = !!pair && (active === 'volume' || active === 'reps')
   const d =
@@ -1041,6 +822,7 @@ function History({
         {!all.length && <p className="muted">No workouts logged {month ? 'this month' : 'yet'}.</p>}
         {all.slice(page * 12, page * 12 + 12).map((s) => {
           const sum = sessionSummary(s, unit)
+          const seconds = loggedSeconds(s)
           return (
             <button key={s.id} className="pg-session" onClick={() => openSession(s.id)}>
               <span>
@@ -1056,13 +838,17 @@ function History({
                     <small>
                       {sum.sets} {label('sets', sum.sets)}
                       {sum.volume > 0 ? ' · ' + sum.reps + ' ' + label('reps', sum.reps) : ''}
-                      {s.seconds ? ' · ' + Math.round(s.seconds / 60) + 'm' : ''}
+                      {seconds != null ? ' · ' + number(seconds / 60) + 'm' : ''}
                     </small>
                   </>
                 ) : (
                   <>
-                    {s.seconds ? number(s.seconds / 60) + ' min' : '—'}
-                    <small>No working sets</small>
+                    {detailLevel(s) === 'sets' ? 'Warm-ups only' : levelLabels[detailLevel(s)]}
+                    <small>
+                      {[s.exercises.map((m) => m.name).join(', '), durationLabel(s)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </small>
                   </>
                 )}
               </span>
@@ -1163,7 +949,8 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
     for (const s of sessions) {
       const row = sessionSummary(s, unit)
       if (row.sets) add(sets, s.date, row.sets)
-      if (s.seconds != null) add(duration, s.date, s.seconds / 60)
+      const seconds = loggedSeconds(s)
+      if (seconds != null) add(duration, s.date, seconds / 60)
       if (
         s.exercises.some(
           (m) =>
@@ -1319,11 +1106,13 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
             <button key={s.id} className="pg-sourcerow" onClick={() => openSession(s.id)}>
               <span>
                 {s.name} ·{' '}
-                {s.exercises.length
-                  ? sessionSummary(s, unit).sets + ' working sets'
-                  : s.seconds
-                    ? number(s.seconds / 60) + ' min'
-                    : 'Workout'}
+                {detailLevel(s) === 'sets'
+                  ? sessionSummary(s, unit).sets
+                    ? sessionSummary(s, unit).sets + ' working sets'
+                    : 'Warm-ups only'
+                  : [s.exercises.map((m) => m.name).join(', ') || 'Visit only', durationLabel(s)]
+                      .filter(Boolean)
+                      .join(' · ')}
               </span>
               <ArrowUpRight size={16} />
             </button>
@@ -1418,8 +1207,11 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
   )
 }
 
-export default function Progress({ log, openDay, openSession, openProfile, demo }: P) {
-  const [tab, switchTo] = useState('Training')
+export default function Progress({ log, openDay, openSession, openProfile, demo, isDemo }: P) {
+  const [tab, switchTo] = useState(() =>
+    isDemo || log.workouts.some((w) => !w.active && detailLevel(w) !== 'sets') ? 'Year' : 'Training',
+  )
+  const [initialChoice, setChoice] = useState('')
   const [month, setMonth] = useState('')
   const sessions = useMemo(
     () =>
@@ -1445,11 +1237,12 @@ export default function Progress({ log, openDay, openSession, openProfile, demo 
       <div className="page-title between">
         <h1>Progress</h1>
         <div className="pg-nav">
-          {['Training', 'Timeline', 'History'].map((k) => (
+          {['Year', 'Training', 'Timeline', 'History'].map((k) => (
             <button
               key={k}
               aria-pressed={tab === k}
               onClick={() => {
+                setChoice('')
                 switchTo(k)
                 setMonth('')
               }}
@@ -1459,9 +1252,25 @@ export default function Progress({ log, openDay, openSession, openProfile, demo 
           ))}
         </div>
       </div>
-      {tab === 'Training' ? (
+      {tab === 'Year' ? (
+        <Year
+          {...props}
+          openTraining={(key) => {
+            setChoice(key)
+            switchTo('Training')
+            window.scrollTo(0, 0)
+          }}
+          openHistory={() => {
+            setMonth('')
+            switchTo('History')
+            window.scrollTo(0, 0)
+          }}
+        />
+      ) : tab === 'Training' ? (
         <Training
           {...props}
+          isDemo={isDemo}
+          initialChoice={initialChoice}
           onMonth={(m) => {
             switchTo('History')
             setMonth(m)

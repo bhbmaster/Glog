@@ -29,7 +29,7 @@ workouts:
 Use one UTF-8 YAML document up to 12 MiB. Indent with spaces. The format remains `glog: 1`. Omit unknown optional values or leave them blank. Unknown keys, anchors, aliases, tags and duplicate keys are rejected to catch conversion mistakes.
 
 - **Workouts** require a real calendar date. A missing name defaults to “Workout”. You can import a dated summary without exercises. Optional fields include `start`, `end`, `seconds`, `source`, `block` and `note`.
-- **Exercises** need a name. Specify `unit` as `lb` or `kg` for weighted exercises. List `sets` in completion order, or omit them if you have only a summary or routine.
+- **Exercises** can be a list of names, detailed records or both. List `sets` in completion order. Include `unit` (`lb` or `kg`) for weighted sets, starting weights and load increments. See [visits and exercise lists](#visits-and-exercise-lists) for minimal examples.
 - **Sets** need a positive whole number of reps. A weighted set also needs a nonnegative numeric weight. For explicit `load: bodyweight`, reps alone are enough. Repeat a row for every completed set. Optional fields include `type` (`warmup` or `work`), `time`, `seconds`, measured `watts`, `effort` from 0 to 10 and `note`.
 - **Times** accept quoted local hours and minutes or a full ISO timestamp with a timezone offset. Use full timestamps for sessions crossing midnight.
 - **IDs** can be omitted on initial import. Glog generates repeatable IDs for unchanged records. Preserve IDs in subsequent edits so changes are recognized.
@@ -48,7 +48,7 @@ Use a consistent name for each variation. Glog matches the name and load type to
 
 For a one-arm movement with a single implement, choose `total` and record each side separately. For alternating curls with two dumbbells, `each` means reps **per arm**. Body mass never contributes to external lifting volume.
 
-**Incomplete logs** can retain partial details in a `note` on the workout or exercise. For example, if you know you did curls but have no weight or unit, write `note: "Curls, 3 sets of 10, load unknown"` on the workout. Omit the incomplete sets. The preview summarizes coverage. Missing times and watts stay absent. A full export includes normalized lists, generated IDs and zero external weight for reps-only sets.
+**Incomplete logs** can retain partial details in a `note` on the workout or exercise. Omit the incomplete sets. The preview summarizes coverage. Missing times and watts stay absent. A full export includes normalized lists, generated IDs and zero external weight for reps-only sets.
 
 ## Daily entries
 
@@ -71,6 +71,25 @@ entries:
   - {date: "2026-03-10", kind: body, name: "Height", amount: 178, unit: cm}
   - {date: "2026-03-15", time: "07:15", kind: body, name: "Body weight", amount: 82, unit: kg}
 ```
+
+## Visits and exercise lists
+
+Use one workout per visit. A date is enough to record attendance. Add just the exercises you remember, and include measured sets only where available.
+
+```yaml
+glog: 1
+workouts:
+  - date: "2026-03-16"
+  - date: "2026-03-18"
+    exercises: ["Bench press", "Dumbbell curl"]
+  - date: "2026-03-20"
+    exercises:
+      - "Leg press"
+      - {name: "Dumbbell curl", note: "3 sets of 10, weight unknown"}
+      - {name: "Dip", load: bodyweight, sets: [{reps: 8}]}
+```
+
+`"Dumbbell curl"` and `{name: "Dumbbell curl"}` mean the same thing. Each saves an exercise with no sets, reps or lifting volume. Glog uses the catalog’s load type for recognized names and `total` for custom names. The display unit comes from the file’s `settings.unit` or defaults to `lb`. These defaults only apply to exercise names without measurements. For a reps-only set, specify `load: bodyweight` explicitly.
 
 ## Backups and privacy
 

@@ -50,6 +50,7 @@ type TrainProps = Props & {
   openSession: (id: string) => void
   openPlan: () => void
   openData: () => void
+  openVisit: () => void
   openSettings: () => void
   demo?: () => void
 }
@@ -256,6 +257,7 @@ export default function Train({
   openSession,
   openPlan,
   openData,
+  openVisit,
   openSettings,
   start,
   demo,
@@ -265,14 +267,18 @@ export default function Train({
   const recent = useMemo(
     () =>
       log.workouts
-        .filter((w) => !w.active && w.exercises.length)
+        .filter((w) => !w.active)
         .reverse()
         .sort(newestSession),
     [log.workouts],
   )
+  // Keep a quick report in history without making it the next lifting
+  // prescription. A named visit can still be repeated on explicit request.
+  const repeatable = recent.filter((w) => w.exercises.length)
+  const measured = recent.find((w) => w.exercises.some((m) => m.sets.some((t) => t.type !== 'warmup')))
   const fallback = useMemo(
-    () => session(recent[0] || log.routines[0] || starter(unit), log),
-    [recent, unit, log],
+    () => session(measured || log.routines[0] || starter(unit), log),
+    [measured, unit, log],
   )
   const [pick, choose] = useState(0),
     [dialog, modal] = useState<Dialog>(),
@@ -408,7 +414,7 @@ export default function Train({
     close()
     if (dialog === 'add') window.scrollTo(0, 0)
   }
-  const suggested = !active && !recent.length && !log.routines.length
+  const suggested = !active && !measured && !log.routines.length
   const next = w.exercises.findIndex((v, i) => i !== idx && done(v) < (v.target || 3))
   const completed = m && done(m) >= (m.target || 3)
   const openSet = (s?: LiftSet) => {
@@ -443,6 +449,20 @@ export default function Train({
     if (!change(end)) return
     close()
     toast('Workout finished · ' + n + (n === 1 ? ' set · ' : ' sets · ') + totalLabel)
+  }
+  const finishReport = (withExercises: boolean) => {
+    if (
+      !change((x) => {
+        end(x)
+        x.exercises = withExercises
+          ? x.exercises.map(({ name, unit, load }) => ({ name, unit, load, sets: [] }))
+          : []
+        if (!withExercises) x.name = 'Gym visit'
+      })
+    )
+      return
+    close()
+    toast(withExercises ? 'Exercises logged without sets' : 'Visit logged')
   }
   const doneTotal = w.exercises.reduce((t, e) => t + done(e), 0),
     targetTotal = w.exercises.reduce((t, e) => t + (e.target || 3), 0)
@@ -499,6 +519,13 @@ export default function Train({
           )}
         </div>
       </header>
+      {!active && (
+        <button type="button" className="t-visit" onClick={openVisit}>
+          <Check size={17} /> <strong>Log a visit</strong>
+          <span>Exercises optional · No sets needed</span>
+          <ChevronRight size={16} />
+        </button>
+      )}
       <div className="t-layout">
         <div className="t-focus">
           {m ? (
@@ -843,8 +870,8 @@ export default function Train({
                 <Play size={15} />
               </button>
             ))}
-            {!!recent.length && <p className="eyebrow">Repeat a session</p>}
-            {recent.slice(0, 6).map((r) => (
+            {!!repeatable.length && <p className="eyebrow">Repeat a session</p>}
+            {repeatable.slice(0, 6).map((r) => (
               <button className="btn between" key={r.id} onClick={() => begin(r)}>
                 {r.name} · {r.date}
                 <RotateCcw size={15} />
@@ -910,16 +937,30 @@ export default function Train({
           <div className="stack">
             <h3>{w.name}</h3>
             <p>
-              {n} {n === 1 ? 'set' : 'sets'} · {totalLabel} · {fmt(elapsed(w, clock))}
+              {n ? n + (n === 1 ? ' set' : ' sets') + ' · ' + totalLabel : 'No sets recorded'} ·{' '}
+              {fmt(elapsed(w, clock))}
             </p>
             {n ? (
               <button className="btn primary" onClick={finish}>
                 <Check size={17} /> Finish workout
               </button>
             ) : (
-              <button className="btn danger" onClick={() => modal('discard')}>
-                Discard empty workout
-              </button>
+              <>
+                <button type="button" className="btn primary" onClick={() => finishReport(false)}>
+                  Save visit only
+                </button>
+                {!!w.exercises.length && (
+                  <>
+                    <p className="muted">Did all of these? {w.exercises.map((e) => e.name).join(' · ')}</p>
+                    <button type="button" className="btn" onClick={() => finishReport(true)}>
+                      Save exercise names without sets
+                    </button>
+                  </>
+                )}
+                <button className="btn danger" onClick={() => modal('discard')}>
+                  Discard empty workout
+                </button>
+              </>
             )}
             <button className="btn" onClick={close}>
               Keep training

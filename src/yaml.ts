@@ -1,4 +1,5 @@
 import { isAlias, isMap, isScalar, isSeq, Lexer, parseDocument } from 'yaml'
+import { loadFor } from './exercises'
 import { publicWorkouts } from './sample'
 import {
   blank,
@@ -334,8 +335,27 @@ function completeImport(input: Dict) {
   }
   function exercises(row: Dict) {
     omitEmptyId(row)
+    if (Array.isArray(row.exercises)) {
+      for (const [i, item] of row.exercises.entries()) {
+        if (typeof item === 'string') row.exercises[i] = { name: item }
+      }
+    }
     rows(row.exercises, (move) => {
       fill(move, 'sets', [])
+      // An exercise name can document a visit without recording any numbers.
+      // Never infer a unit or load convention for measured sets from a name.
+      if (
+        missing(move.unit) &&
+        Array.isArray(move.sets) &&
+        move.sets.length === 0 &&
+        missing(move.weight) &&
+        missing(move.reps) &&
+        missing(move.step)
+      ) {
+        fill(move, 'unit', displayUnit)
+        if (typeof move.name === 'string' && move.name.length <= 2048 && missing(move.load))
+          fill(move, 'load', loadFor(move.name))
+      }
       const body = move.load === 'bodyweight'
       if (body) fill(move, 'unit', displayUnit)
       rows(move.sets, (set) => {

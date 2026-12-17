@@ -1,0 +1,87 @@
+.ql-form .ql-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.ql-date input {
+  width: min(70%, 184px);
+}
+.ql-heading {
+  margin-bottom: 10px;
+}
+.ql-heading span {
+  font-size: 13px;
+}
+.ql-choices,
+.ql-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ql-choices .btn {
+  padding: 9px 11px;
+  text-align: left;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.ql-choices .btn small {
+  display: block;
+  color: var(--muted);
+  font-weight: 440;
+}
+.ql-choices .btn[aria-pressed='true'] {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, var(--panel));
+  border-color: var(--blue);
+}
+.ql-choices .ql-find {
+  grid-column: 1 / -1;
+  color: var(--blue);
+  background: transparent;
+  justify-content: center;
+}
+.ql-details summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--muted);
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+.ql-details summary::-webkit-details-marker {
+  display: none;
+}
+.ql-details[open] svg {
+  transform: rotate(180deg);
+}
+.ql-fields {
+  grid-template-columns: minmax(0, 1fr) 94px;
+  gap: 12px;
+}
+.ql-fields .field:last-child {
+  grid-column: 1 / -1;
+}
+.ql-form [role='alert'] {
+  color: var(--red);
+  font-size: 13px;
+}
+.ql-save {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  margin: -10px 0 -10px;
+  padding: 10px 0;
+}
+.ql-save .btn {
+  width: 100%;
+  min-height: 48px;
+}
+@media (max-width: 390px) {
+  .ql-choices .btn {
+    padding-inline: 7px;
+    gap: 5px;
+  }
+}

@@ -296,7 +296,7 @@ export default function Settings({
             }}
           >
             <FlaskConical size={16} />
-            {isDemo ? 'Return to my log' : 'Explore sample workouts'}
+            {isDemo ? 'Return to my log' : 'Explore a year of sample workouts'}
           </button>
           <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>
             {dirty

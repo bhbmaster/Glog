@@ -1,3 +1,4 @@
+import { loggedSeconds } from './stats'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Activity,
@@ -30,6 +31,7 @@ import './daily.css'
 type Kind = Entry['kind']
 type Creator = (kind: Kind) => void
 type JournalProps = Props & {
+  openVisit: (date: string) => void
   initialDate?: string
   openSession: (id: string) => void
   openProfile: (date: string) => void
@@ -117,14 +119,16 @@ function describe(e: Entry) {
 function workoutDetails(s: Session, unit: Unit) {
   const sets = s.exercises.flatMap((m) => m.sets.map((item) => volume(m, item, unit)))
   const v = sets.reduce((a, b) => a + b, 0)
-  const minutes =
-    s.seconds !== undefined
-      ? Math.round(s.seconds / 60)
-      : s.start && s.end
-        ? Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000)
-        : undefined
+  const seconds = loggedSeconds(s)
+  const minutes = seconds == null ? undefined : Math.round(seconds / 60)
   return [
-    s.active ? 'In progress' : 'Workout',
+    s.active
+      ? 'In progress'
+      : sets.length
+        ? 'Workout'
+        : s.exercises.length
+          ? s.exercises.map((m) => m.name).join(' · ')
+          : 'Visit only',
     sets.length ? sets.length + ' set' + (sets.length === 1 ? '' : 's') : '',
     v
       ? pretty(v) + ' ' + unit + ' lifted'
@@ -332,7 +336,15 @@ function Supplements({
 }
 
 type Change = { entry: Entry; previous?: Entry; deleted?: boolean }
-export default function Daily({ log, update, toast, initialDate, openSession, openProfile }: JournalProps) {
+export default function Daily({
+  log,
+  update,
+  toast,
+  initialDate,
+  openSession,
+  openProfile,
+  openVisit,
+}: JournalProps) {
   const [date, setDate] = useState(initialDate || day())
   const [picking, setPicking] = useState(false)
   const [editing, setEditing] = useState<Entry>()
@@ -621,6 +633,9 @@ export default function Daily({ log, update, toast, initialDate, openSession, op
               )}
             </div>
             <div className="dj-keypad">
+              <button className="btn" onClick={() => openVisit(date)}>
+                <Dumbbell size={17} /> Gym visit
+              </button>
               {addKinds
                 .filter((k) => k !== 'meal' && k !== 'supplement')
                 .map((k) => {
@@ -655,6 +670,15 @@ export default function Daily({ log, update, toast, initialDate, openSession, op
       {picking && (
         <Modal title="Add entry" onClose={() => setPicking(false)}>
           <div className="dj-keypad dj-menu">
+            <button
+              className="btn"
+              onClick={() => {
+                setPicking(false)
+                openVisit(date)
+              }}
+            >
+              <Dumbbell size={18} /> Gym visit
+            </button>
             {addKinds.map((k) => {
               const Icon = kinds[k].icon
               return (
