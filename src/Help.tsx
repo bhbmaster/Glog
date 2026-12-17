@@ -322,8 +322,52 @@ const settings: Guide = {
   ],
 }
 
-const guides = [...tabs, settings]
-const data = tabs.find((tab) => tab.name === 'Data')!
+const quickStart: Guide = {
+  name: 'Quick start',
+  icon: Laptop,
+  intro: 'Switch between iPhone and PC with Dropbox, then log a workout.',
+  topics: [
+    [
+      'Set up Dropbox once',
+      [
+        'Glog saves in this browser. Dropbox syncs the file you save. Use one device at a time.',
+        'On your PC, make a private **Glog** folder in Dropbox. On your iPhone, sign in to the same Dropbox account.',
+        'On iPhone, open **Files → Browse → … → Edit**, turn on **Dropbox** and tap **Done**.',
+        'On the device with your latest log, finish any workout. Tap **Data → Export YAML → Full backup**. For private data, choose **Protect with a passphrase** on each export.',
+        'Download the backup and move it into **Dropbox → Glog**. On iPhone you can also use **Share file → Save to Files**. Tap **Prepare to share** first if shown.',
+      ],
+      'sync export iOS Windows computer setup start',
+    ],
+    [
+      'Switch between phone and PC',
+      [
+        'Wait for Dropbox to finish uploading before you switch.',
+        'On the other device, open **Data → Choose a file** and pick the newest backup in **Dropbox → Glog**.',
+        'Keep **Merge with my log**. Check **Use file settings** if you want the saved gyms, goals and pinned routine. Review conflicts, then tap **Confirm import**.',
+        'Check **Progress → History**. After your next change, export a fresh full backup to that folder before switching back.',
+      ],
+      'sync iPhone desktop download import restore Dropbox',
+    ],
+    [
+      'Log your workout fast',
+      [
+        'Open Train. Use your routine or pick a lift with Browse all.',
+        'Check the weight and reps. Tap **Log set** after each set. The first set starts the clock. Tap **Next** to move on.',
+        'For stairs in your routine, check the minutes and tap **Log time**. At the end, tap **Finish** and confirm.',
+        'Followed the plan? **Log exercise** fills the remaining sets for one lift. **Log day** finishes the whole routine. Review before confirming.',
+        'Missing numbers? **Count only** records one set. **Log a visit → Save visit** records attendance, with optional exercise names.',
+      ],
+      'train gym logging routine quick time workout reps steps cardio',
+    ],
+    [
+      'Log daily details and see results',
+      '**Daily → Add entry** saves meals, supplements, weight, sleep and labs by date. Use **Progress → History** to check workouts, **Training** for lift charts and **Recovery** for the muscle map.',
+      'food nutrition stats charts log',
+    ],
+  ],
+}
+
+const guides = [quickStart, ...tabs, settings]
 
 function Words({ text }: { text: string }) {
   return text.split('**').map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))
@@ -413,8 +457,8 @@ export default function Help({ close, page }: { close: () => void; page?: string
   const count = results.reduce((n, group) => n + group.topics.length, 0)
   const demos =
     home || (filter && matches('demo example fictional sample workouts year test data download YAML'))
-  function show(next: Guide, source = next.name) {
-    last.current = source
+  function show(next: Guide) {
+    last.current = next.name
     select(next)
     requestAnimationFrame(() => back.current?.focus())
   }
@@ -430,7 +474,7 @@ export default function Help({ close, page }: { close: () => void; page?: string
     return (
       <button
         type="button"
-        className="help-row"
+        className={info === quickStart ? 'help-row help-transfer' : 'help-row'}
         key={info.name}
         aria-current={page === info.name ? 'page' : undefined}
         data-guide={info.name}
@@ -468,22 +512,10 @@ export default function Help({ close, page }: { close: () => void; page?: string
         <div className="help-scroll" ref={list} key={filter || guide?.name}>
           {home ? (
             <>
+              {row(quickStart)}
               <div className="help-list" aria-label="Guides to the five tabs" role="group">
                 {tabs.map(row)}
               </div>
-              <button
-                type="button"
-                className="help-transfer help-row"
-                data-guide="Transfer"
-                onClick={() => show(data, 'Transfer')}
-              >
-                <Laptop size={20} />
-                <span>
-                  <b>Switch between phone and PC</b>Save and open the same file with Dropbox, Google Drive or
-                  Files.
-                </span>
-                <ChevronRight size={16} />
-              </button>
               {row(settings)}
             </>
           ) : (
@@ -509,6 +541,16 @@ export default function Help({ close, page }: { close: () => void; page?: string
                 </section>
               ))}
             </>
+          )}
+          {guide === quickStart && !filter && (
+            <a
+              className="gl-link help-docs"
+              href="https://github.com/bhbmaster/Glog/blob/main/docs/quick-start.md"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <BookOpen size={16} /> Quick guide on GitHub
+            </a>
           )}
           {demos && <Samples />}
           {(home || results.some(({ name }) => name === 'Data')) && (

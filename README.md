@@ -1,12 +1,16 @@
 # Glog
 
-[Open Glog](https://bhbmaster.github.io/Glog/) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Try Recovery](https://bhbmaster.github.io/Glog/?demo=mixed#recovery) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
+[Open Glog](https://bhbmaster.github.io/Glog/) · [Quick start for iPhone, PC and Dropbox](docs/quick-start.md) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Try Recovery](https://bhbmaster.github.io/Glog/?demo=mixed#recovery) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
 
 Glog is a phone and desktop training journal. There is no account or log server. The app saves a YAML document in this browser's IndexedDB. After the first online visit, a service worker caches the app for offline use. On iPhone open the site in Safari and choose **Share → Add to Home Screen**. Use the same browser or installed copy each time.
 
 Made by **Kostia (bhbmaster)** · [GitHub](https://github.com/bhbmaster/Glog)
 
 ## Get started
+
+**[Quick guide to Dropbox and logging](docs/quick-start.md)** · In the app, tap **? Help → Quick start**.
+
+Glog saves automatically in this browser. To switch devices, use **Data → Export YAML → Full backup** and save it in a private Dropbox folder. Wait for Dropbox to sync. On the other device, open **Data → Choose a file**, select the newest backup, then **Merge with my log → Confirm import**. Repeat after editing before you switch back.
 
 On **Train**, the four exercises belong to a starter routine. Tap **Browse all 216** to search the entire library or tap **Cardio** or **Sports**. Tap the workout title to change routines. After the last set, the main button takes you to the next unfinished exercise or lets you finish. You can still choose **Log extra set**. The **? Help** button opens a short guide and the demos.
 

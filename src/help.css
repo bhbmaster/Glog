@@ -107,8 +107,8 @@
   border-radius: 12px;
   padding: 12px;
 }
-.help-transfer + .help-row {
-  border: 0;
+.help-list + .help-row {
+  border-top: 1px solid var(--line);
 }
 .help-topics h3 {
   margin: 12px 0;
