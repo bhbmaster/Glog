@@ -6,7 +6,7 @@ This document proposes a build order. All milestones are pending.
 
 Serve an installable, responsive web app from a dedicated HTTPS hostname. Cache the application shell and core exercise list after first load. Keep the public source checkout separate from user data. A personal account should be optional.
 
-Use a local transactional store such as IndexedDB. Give every session, set and correction a stable ID. Store the set, updated session and timer anchor in one transaction. Show Saved only after commit. On failure, keep the draft and offer Retry. Request persistent storage where available and display the last successful export. [Browser storage has quotas and can be evicted.](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)
+Use a local transactional store such as IndexedDB. Give every session, set and correction a stable ID. Store the set, updated session and timer anchor in one transaction. Show Saved only after commit. On failure, keep the draft and offer Retry. Request persistent storage where available. [Browser storage has quotas and can be evicted.](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)
 
 **Acceptance tests**
 
@@ -19,7 +19,7 @@ Use a local transactional store such as IndexedDB. Give every session, set and c
 
 Build the day view, matched-set comparison, rep records and block comparison on the same saved records. Each chart point links back to its inputs. Compare a previous session from the phone or use keyboard navigation on desktop.
 
-Offer an encrypted, versioned **.glog** backup. Use a reviewed encryption format with authenticated encryption and passphrase-based key derivation. Explain passphrase recovery limits before the first export. Keep encryption keys separate from the backup. Save to Files or a folder the user chooses outside the repository. Make media optional. A workout-only export uses an allowlist and excludes private notes, labs and routines.
+Offer an encrypted, versioned **.glog** backup. Display the date of the last successful export. Use a reviewed encryption format with authenticated encryption and passphrase-based key derivation. Explain passphrase recovery limits before the first export. Keep encryption keys separate from the backup. Save to Files or a folder the user chooses outside the repository. Make media optional. A workout-only export uses an allowlist and excludes private notes, labs and routines.
 
 Import into a staging area, validate the file, preview additions and edits, then merge atomically. Use stable IDs, edit ancestry and deletion markers. Keep independent edits. Ask which version to keep if the same field changed on both devices. Save a recovery point before merging. File transfer is manual. Optional encrypted synchronization can build on these rules later.
 
