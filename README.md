@@ -1,28 +1,35 @@
 # Glog
 
-[Open Glog](https://bhbmaster.github.io/Glog/) · [Try a sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
+[Open Glog](https://bhbmaster.github.io/Glog/) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
 
 Glog is a phone and desktop training journal. There is no account or log server. The app saves a YAML document in this browser's IndexedDB. After the first online visit, a service worker caches the app for offline use. On iPhone open the site in Safari and choose **Share → Add to Home Screen**. Use the same browser or installed copy each time.
 
+## Get started
+
+On **Train**, the four exercises belong to a starter routine. Tap **Browse all 216** to search the entire library or tap **Cardio** or **Sports**. Tap the workout title to change routines. The **? Help** button opens a short guide and the demos.
+
+| What you did | How to save it |
+| --- | --- |
+| One set | Check weight and reps, then **Log set**. Tap **Count only** if you only know you did a set. |
+| One exercise as planned | **Log exercise**. Check the remaining sets, adjust the numbers and confirm. You can also count the sets without numbers. The workout stays open. |
+| A whole routine | **Log day**. Check the remaining sets, uncheck skipped lifts and confirm to finish. When logging a past workout from Train, you can change the date and enter minutes. |
+| A simple gym visit | **Log a visit → Save visit**. Exercise names, set counts, duration and notes are optional. |
+| Cardio or sports | Pick an activity or search for “basketball practice”. Tap **Save activity**. Add any readings you have. |
+
+**Start workout** starts the timer. Logging your first individual set also starts it. **Finish** ends the session. **Undo** reverses the last shortcut. You can also edit saved records in **Progress → History**. Each confirmed batch adds only the remaining working sets. Batch sets use the confirmed measurements and have no individual timestamps.
+
 ## Explore a year
 
-The demo opens **Progress → Year** with a fictional 365-day journal ending yesterday. It includes six blocks, lighter weeks, a trip, gym visits, meals, weigh-ins and other daily records. Tap any month, legend count or exercise to inspect its workouts. Use **Training** to compare sets or **Timeline** to line up daily trends. The demo runs in memory without opening your personal log. Reload to reset it or tap **Exit demo**.
+- [Lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) shows a rolling year of 181 gym visits and 64 activities. Try filtering the cardio panel to Running or Basketball.
+- [Open the original training year](https://bhbmaster.github.io/Glog/?demo=year#progress) loads the exact [fictional YAML snapshot](tests/fixtures/glog-demo-year.yaml) with 181 workouts from December 2025 through December 2026. Download the YAML from Help or [open the raw file](https://raw.githubusercontent.com/bhbmaster/Glog/main/tests/fixtures/glog-demo-year.yaml).
 
-## Quick visits
+Both demos run in memory, separately from your personal log. Reload to reset or tap **Exit demo**. You can explore both without importing anything.
 
-Tap **Train → Log a visit → Save visit** to record attendance. Tap any exercise names before saving to record what you did. Date, name, duration and notes are optional to change. You can also use **Daily → Gym visit** on a previous day, or edit a saved visit to add sets later.
-
-**Progress → Year** covers 365 days through your latest completed workout. Each visit counts once, including multiple visits on one day. A named exercise counts once per workout. Missing duration, reps, sets and weight stay unknown. Only recorded working sets feed lifting totals, comparisons and records.
-
-## First workout
-
-Check the movement, weight and reps before lifting. The starter routine is an editable example. Tap **Start workout** to time the whole session or **Log set** to start timing at the first recorded set. Adjust either number with the minus and plus controls or type a value. Each tap saves a completion time and starts the rest countdown. Use **Undo** or open a saved set to correct it. **Finish** closes the session.
-
-For a single lift, tap **+** next to **Start workout**. Pick an exercise and tap **Log set**. During a workout, **+ Add** goes straight to the next movement. Recent choices remember your last working weight and reps. The next set keeps the previous working rep count, even if it differed from the target.
+**Progress → Year** covers 365 days through your latest completed workout. Tap a month, legend count or exercise to see its workouts. Compare two consecutive 28-day periods and tap either period for its records. Multiple workouts on one day count as one training day. Only recorded measurements contribute to lifting volume and rep records. The cardio panel computes pace and speed from workouts with both distance and time. **Training** compares lifts. **Timeline** lines up activity and daily trends.
 
 ## Exercise library
 
-Browse 163 movements by body area, or type a few words such as `db curls`, `wide pull ups`, `decline bicycle` or `machine lateral raise`. Tap a result to use it, or the sliders to change the unit or load type. **Custom** accepts your own names. Use **Plan → Skip squats** when generating a block to substitute alternatives like leg press. Saving the block remembers the choice.
+Browse 163 strength exercises by body area and 53 cardio and sports activities, or type a few words such as `db curls`, `wide pull ups`, `decline bicycle` or `machine lateral raise`. Tap a result to use it, or the sliders to change the unit or load type. **Custom** accepts your own names. Use **Plan → Skip squats** when generating a block to substitute alternatives like leg press. Saving the block remembers the choice.
 
 Grip, angle and equipment are part of the exercise name. A wide-grip pull-up and a narrow-grip pull-up have independent histories. Search aliases help you find movements without renaming old records. Use the same name and load type consistently across imports. See the [load conventions](docs/yaml.md#loads-and-variations).
 

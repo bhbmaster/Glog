@@ -1,4 +1,7 @@
-import { loggedSeconds } from './stats'
+import { recordedMovements, loggedSeconds, activityLabel, activitySummary, unmeasuredSets } from './stats'
+import ActivityLog from './ActivityLog'
+import ExercisePicker from './ExercisePicker'
+import type { ActivityChoice } from './activities'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Activity,
@@ -44,7 +47,7 @@ const kinds: Record<Kind, { label: string; icon: LucideIcon; name: string; hint:
   lab: { label: 'Lab', icon: FlaskConical, name: 'Marker', hint: 'Ferritin' },
   cycle: { label: 'Cycle', icon: CalendarRange, name: 'Cycle or phase', hint: 'Any custom phase' },
   note: { label: 'Note', icon: NotebookPen, name: 'Title', hint: 'How did today feel?' },
-  activity: { label: 'Activity', icon: Activity, name: 'Activity', hint: 'Evening walk' },
+  activity: { label: 'Activity note', icon: Activity, name: 'Activity', hint: 'Evening walk' },
 }
 const nutrients = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const
 const nutrientNames = {
@@ -117,6 +120,8 @@ function describe(e: Entry) {
   return details.filter(Boolean).join(' · ') || kinds[e.kind].label
 }
 function workoutDetails(s: Session, unit: Unit) {
+  if (s.activity) return activitySummary(s)
+  const extra = unmeasuredSets(s)
   const sets = s.exercises.flatMap((m) => m.sets.map((item) => volume(m, item, unit)))
   const v = sets.reduce((a, b) => a + b, 0)
   const seconds = loggedSeconds(s)
@@ -127,9 +132,12 @@ function workoutDetails(s: Session, unit: Unit) {
       : sets.length
         ? 'Workout'
         : s.exercises.length
-          ? s.exercises.map((m) => m.name).join(' · ')
+          ? recordedMovements(s)
+              .map((m) => m.name)
+              .join(' · ')
           : 'Visit only',
     sets.length ? sets.length + ' set' + (sets.length === 1 ? '' : 's') : '',
+    extra ? extra + (extra === 1 ? ' counted set' : ' counted sets') : '',
     v
       ? pretty(v) + ' ' + unit + ' lifted'
       : sets.length
@@ -347,6 +355,8 @@ export default function Daily({
 }: JournalProps) {
   const [date, setDate] = useState(initialDate || day())
   const [picking, setPicking] = useState(false)
+  const [library, browse] = useState(false)
+  const [activity, setActivity] = useState<ActivityChoice>()
   const [editing, setEditing] = useState<Entry>()
   const [undo, setUndo] = useState<Change>()
   const lastTap = useRef({ id: '', at: 0 })
@@ -579,7 +589,8 @@ export default function Daily({
             )}
             {timeline.map((row) => {
               const item = row.item
-              const Icon = row.type === 'entry' ? kinds[row.item.kind].icon : Dumbbell
+              const Icon =
+                row.type === 'entry' ? kinds[row.item.kind].icon : row.item.activity ? Activity : Dumbbell
               const inner = (
                 <>
                   <span className="dj-clock">{clock(row.time) || '—'}</span>
@@ -587,7 +598,7 @@ export default function Daily({
                     <Icon size={17} />
                   </div>
                   <div className="dj-entry-text">
-                    <strong>{item.name}</strong>
+                    <strong>{row.type === 'workout' ? activityLabel(row.item) : item.name}</strong>
                     <span>
                       {row.type === 'entry'
                         ? describe(row.item)
@@ -636,6 +647,10 @@ export default function Daily({
               <button className="btn" onClick={() => openVisit(date)}>
                 <Dumbbell size={17} /> Gym visit
               </button>
+              <button className="btn" onClick={() => browse(true)}>
+                <Activity size={16} />
+                Cardio / sports
+              </button>
               {addKinds
                 .filter((k) => k !== 'meal' && k !== 'supplement')
                 .map((k) => {
@@ -667,6 +682,30 @@ export default function Daily({
           )}
         </div>
       </div>
+      {library && (
+        <ExercisePicker
+          log={log}
+          onClose={() => browse(false)}
+          title="Cardio & sports"
+          initialArea="cardio"
+          activitiesOnly
+          onPick={() => {}}
+          onActivity={(item) => {
+            browse(false)
+            setActivity(item)
+          }}
+        />
+      )}
+      {activity && (
+        <ActivityLog
+          log={log}
+          update={update}
+          toast={toast}
+          initialDate={date}
+          choice={activity}
+          onClose={() => setActivity(undefined)}
+        />
+      )}
       {picking && (
         <Modal title="Add entry" onClose={() => setPicking(false)}>
           <div className="dj-keypad dj-menu">
@@ -678,6 +717,16 @@ export default function Daily({
               }}
             >
               <Dumbbell size={18} /> Gym visit
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                setPicking(false)
+                browse(true)
+              }}
+            >
+              <Activity size={16} />
+              Cardio / sports
             </button>
             {addKinds.map((k) => {
               const Icon = kinds[k].icon

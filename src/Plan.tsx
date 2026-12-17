@@ -45,7 +45,8 @@ function fromWorkout(w: Session): Routine {
       const last = work.at(-1)
       return {
         ...m,
-        target: work.length || m.target || 3,
+        unmeasured: undefined,
+        target: Math.min(10_000, work.length + (m.unmeasured ?? 0)) || m.target || 3,
         reps: last?.reps || m.reps || 8,
         weight: last?.weight ?? m.weight,
         sets: [],
@@ -763,7 +764,9 @@ export default function Plan(props: Props & { start: Start }) {
   const block = activeRoutine ? activeRoutine.block || '' : blocks[0]
   const group = routines.filter((r) => (r.block || '') === block)
   const history = log.workouts
-    .filter((w) => !w.active && w.exercises.some((m) => m.sets.length))
+    .filter(
+      (w) => !w.active && w.exercises.some((m) => m.unmeasured || m.sets.some((t) => t.type !== 'warmup')),
+    )
     .reverse()
     .sort(newestSession)
   const done = history.filter((w) => (w.block || '') === block && group.some((r) => r.name === w.name))

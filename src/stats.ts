@@ -70,14 +70,45 @@ export function shift(date: string, days: number) {
   return new Date((dayNumber(date) + days) * 86400000).toISOString().slice(0, 10)
 }
 
+export function unmeasuredSets(s: Session) {
+  return s.exercises.reduce((count, m) => count + (m.unmeasured ?? 0), 0)
+}
+export function activityLabel(s: Session) {
+  const mode = s.activity?.mode
+  return mode ? s.name + ' · ' + mode[0].toUpperCase() + mode.slice(1) : s.name
+}
+export function activitySummary(s: Session) {
+  const a = s.activity
+  const seconds = loggedSeconds(s)
+  const measures = [
+    a?.distance != null && a.distanceUnit ? a.distance + ' ' + a.distanceUnit : '',
+    seconds != null
+      ? seconds < 60
+        ? Math.round(seconds) + 's'
+        : Math.round(seconds / 6) / 10 + ' min'
+      : '',
+    a?.floors != null ? a.floors + ' floors' : '',
+  ]
+  return (
+    measures.filter(Boolean).join(' · ') ||
+    (a?.category === 'sport' ? 'Sport' : a?.category === 'cardio' ? 'Cardio' : 'Activity')
+  )
+}
+
 // A completed workout can be useful even when all we know is the date.
 export function detailLevel(s: Session) {
-  if (s.exercises.some((m) => m.sets.length)) return 'sets'
+  if (s.activity || s.source === 'Glog daily activity') return 'activity'
+  if (s.exercises.some((m) => m.sets.length || m.unmeasured)) return 'sets'
   return s.exercises.length ? 'exercises' : 'visit'
 }
 
 export type Level = ReturnType<typeof detailLevel>
-export const levelLabels = { sets: 'Sets logged', exercises: 'Exercises only', visit: 'Visit only' }
+export const levelLabels = {
+  activity: 'Activities',
+  sets: 'Sets logged',
+  exercises: 'Exercises only',
+  visit: 'Visit only',
+}
 
 // Without a duration or two timestamps there is no measured training time.
 // Pass a clock only for a live timer, never for a historical report.
@@ -96,7 +127,7 @@ export function recordedMovements(s: Session) {
   const namesOnly = !s.active && detailLevel(s) === 'exercises'
   return s.exercises.filter((m) => {
     const hasPlan = m.target != null || m.reps != null || m.weight != null || m.step != null
-    return m.sets.length || namesOnly || (!s.active && !hasPlan)
+    return m.sets.length || m.unmeasured || namesOnly || (!s.active && !hasPlan)
   })
 }
 
@@ -104,7 +135,7 @@ export function reportedExercises(s: Session) {
   const names = new Map<string, Movement>()
   for (const m of recordedMovements(s)) {
     const key = m.name.toLowerCase().trim()
-    if (m.sets.length || !names.has(key)) names.set(key, m)
+    if (m.sets.length || m.unmeasured || !names.has(key)) names.set(key, m)
   }
   return Array.from(names.values())
 }
@@ -115,7 +146,7 @@ export function yearStats(sessions: Session[], unit: Unit) {
   if (!end) return
   const first = shift(end, -364)
   const list = completed.filter((s) => s.date >= first)
-  const levels = { sets: 0, exercises: 0, visit: 0 }
+  const levels = { sets: 0, exercises: 0, visit: 0, activity: 0 }
   const months = new Map<string, typeof levels>()
   for (let date = first; date <= end && months.size < 13;) {
     months.set(date.slice(0, 7), { ...levels })
@@ -128,6 +159,7 @@ export function yearStats(sessions: Session[], unit: Unit) {
     reps = 0,
     volume = 0,
     seconds = 0,
+    unmeasured = 0,
     timed = 0
   let hasWeightedSet = false
   for (const s of list) {
@@ -136,6 +168,7 @@ export function yearStats(sessions: Session[], unit: Unit) {
     months.get(s.date.slice(0, 7))![level]++
     const summary = sessionSummary(s, unit)
     sets += summary.sets
+    unmeasured += unmeasuredSets(s)
     reps += summary.reps
     volume += summary.volume
     const duration = loggedSeconds(s)
@@ -158,7 +191,7 @@ export function yearStats(sessions: Session[], unit: Unit) {
         ids: new Set<string>(),
       }
       row.count++
-      if (!m.sets.length) row.namesOnly++
+      if (!m.sets.length && !m.unmeasured) row.namesOnly++
       row.ids.add(s.id)
       exercises.set(key, row)
     }
@@ -178,6 +211,7 @@ export function yearStats(sessions: Session[], unit: Unit) {
     volume,
     seconds,
     timed,
+    unmeasured,
     hasWeightedSet,
     days: new Set(list.map((s) => s.date)).size,
   }

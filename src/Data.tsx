@@ -220,7 +220,7 @@ function ExportForm({
               <small>
                 {complete
                   ? count(complete, 'workout') +
-                    ' with names, identifiers, dates, movements, sets and times. Omits notes, camera power estimates and all daily records including height and weight.'
+                    ' with names, identifiers, dates, movements, sets, times and activity measurements such as heart rate. Omits notes, camera power estimates and all daily records including height and weight.'
                   : 'Finish a workout to enable this option.'}
               </small>
             </span>

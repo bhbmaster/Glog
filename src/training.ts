@@ -54,13 +54,14 @@ export function history(log: Log, m: Movement, omit = '') {
 export function template(r: Routine | Session, log: Log): Movement[] {
   return r.exercises.map((m) => {
     const last = history(log, m)[0]?.e
+    const { unmeasured: _completed, ...spec } = m
     const target = m.sets.filter((s) => s.type !== 'warmup')
     const set = target[0] || last?.sets.find((s) => s.type !== 'warmup')
     const defaultWeight = set ? convert(set.weight, target.length ? m.unit : last!.unit, m.unit) : undefined
     return {
-      ...m,
+      ...spec,
       sets: [],
-      target: target.length || m.target || 3,
+      target: Math.min(10_000, target.length + (m.unmeasured ?? 0)) || m.target || 3,
       reps: target[0]?.reps || m.reps || set?.reps || 8,
       weight:
         target[0]?.weight ??
@@ -100,7 +101,7 @@ export function nfmt(n: number) {
   return n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 }
 export function done(m: Movement) {
-  return m.sets.filter((s) => s.type !== 'warmup').length
+  return m.sets.filter((s) => s.type !== 'warmup').length + (m.unmeasured ?? 0)
 }
 export function addSet(w: Session, index: number, set: LiftSet) {
   const m = w.exercises[index]

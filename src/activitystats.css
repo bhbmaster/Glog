@@ -1,0 +1,90 @@
+.ac-report {
+  grid-column: 1 / -1;
+}
+.ac-report h3 {
+  color: var(--green);
+}
+.ac-grid {
+  display: grid;
+  grid-template-columns: minmax(275px, 0.8fr) minmax(0, 1.4fr);
+  align-items: start;
+  gap: 22px;
+}
+.ac-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ac-metrics button {
+  text-align: left;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ac-metrics button:only-child {
+  grid-column: 1 / -1;
+}
+.ac-metrics button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--green) 7%, var(--panel));
+  border-color: color-mix(in srgb, var(--green) 48%, var(--line));
+}
+.ac-metrics button[aria-pressed='true'] strong {
+  color: var(--green);
+}
+.ac-metrics button:hover {
+  border-color: var(--green);
+}
+.ac-metrics span,
+.ac-metrics small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ac-metrics strong,
+.ac-label b {
+  font-size: clamp(18px, 2vw, 22px);
+  letter-spacing: -0.04em;
+}
+.ac-summary p {
+  margin-top: 10px;
+}
+.ac-detail,
+.ac-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.ac-label {
+  gap: 1px;
+}
+.ac-detail .pg-sourcerow > span {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.ac-detail .pg-sourcerow span span {
+  font-size: 12px;
+  color: var(--ink);
+}
+@media (max-width: 740px) {
+  .ac-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .ac-report .pg-smallselect {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .ac-metrics button {
+    padding: 8px 10px;
+  }
+  .ac-metrics strong {
+    font-size: 17px;
+  }
+  .ac-label {
+    flex: 1;
+  }
+}

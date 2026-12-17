@@ -1,7 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, History, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
+import {
+  Check,
+  Activity,
+  ArrowLeft,
+  History,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trophy,
+  X,
+} from 'lucide-react'
+import { match } from './model'
 import type { Load, Log, Movement, Unit } from './model'
 import { areas, loadFor } from './exercises'
+import { searchActivities, type ActivityChoice } from './activities'
 import { exerciseChoices, loadNames, prepareMovement, recentMovements, type Choice } from './picker'
 import { nfmt } from './training'
 import Modal from './Modal'
@@ -11,6 +23,11 @@ type Options = {
   log: Log
   onClose: () => void
   onPick: (m: Movement) => void
+  selected?: Movement[]
+  onRemove?: (m: Movement) => void
+  onActivity?: (item: ActivityChoice) => void
+  activitiesOnly?: boolean
+  initialArea?: ActivityChoice['category']
   title?: string
 }
 
@@ -22,21 +39,57 @@ const loadHelp: Record<Load, string> = {
   bodyweight: 'Log reps alone. Body weight stays out of lifting volume.',
 }
 
-export default function ExercisePicker({ log, onClose, onPick, title = 'Add exercise' }: Options) {
+export default function ExercisePicker({
+  log,
+  onClose,
+  onPick,
+  selected,
+  onRemove,
+  onActivity,
+  initialArea,
+  activitiesOnly,
+  title = 'Add exercise',
+}: Options) {
   const [query, search] = useState('')
-  const [area, filter] = useState('')
+  const [area, filter] = useState<string>(onActivity && initialArea ? initialArea : '')
+  const category = area === 'cardio' || area === 'sport' ? area : undefined
+  const areaName = (s: string) => (s === 'cardio' ? 'Cardio' : s === 'sport' ? 'Sports' : s || 'All')
   const [editing, configure] = useState<Choice>()
   const [unit, changeUnit] = useState(log.settings.unit)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const recent = useMemo(() => recentMovements(log), [log])
-  const choices = useMemo(() => exerciseChoices(query.trim(), area, recent), [query, area, recent])
+  const includeActivities = !!onActivity
+  const choices = useMemo<(Choice | ActivityChoice)[]>(() => {
+    if (category || activitiesOnly) return searchActivities(query, category)
+    const lifts = exerciseChoices(query.trim(), area, recent)
+    if (!includeActivities || area) return lifts
+    const other = searchActivities(query)
+    if (query.trim()) {
+      const first = other[0]
+      if (first && (first.name.toLowerCase() === query.toLowerCase().trim() || first.mode || !lifts.length))
+        return [...other, ...lifts]
+      return [...lifts.slice(0, 4), ...other, ...lifts.slice(4)]
+    }
+    // Show a sample of each kind without requiring the user to change filters.
+    const preview = [...other.slice(0, 2), ...other.filter((a) => a.category === 'sport').slice(0, 2)]
+    return [
+      ...lifts.slice(0, 4),
+      ...preview,
+      ...lifts.slice(4),
+      ...other.filter((a) => !preview.includes(a)),
+    ]
+  }, [query, area, category, recent, includeActivities, activitiesOnly])
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0
   }, [query, area])
 
-  const pick = (c: Choice) => onPick(prepareMovement(c, unit, recent))
-  const custom = () => configure({ name: query.trim(), load: loadFor(query) })
+  const pick = (c: Choice | ActivityChoice) =>
+    'category' in c ? onActivity?.(c) : onPick(prepareMovement(c, unit, recent))
+  const custom = () =>
+    category || activitiesOnly
+      ? onActivity?.({ name: query.trim(), category: category ?? 'cardio' })
+      : configure({ name: query.trim(), load: loadFor(query) })
   const back = () => {
     configure(undefined)
     changeUnit(log.settings.unit)
@@ -50,7 +103,13 @@ export default function ExercisePicker({ log, onClose, onPick, title = 'Add exer
           className="stack"
           onSubmit={(e) => {
             e.preventDefault()
-            if (editing.name.trim()) pick({ ...editing, name: editing.name.trim() })
+            if (editing.name.trim()) {
+              pick({ ...editing, name: editing.name.trim() })
+              if (selected) {
+                back()
+                search('')
+              }
+            }
           }}
         >
           <label className="field">
@@ -113,7 +172,17 @@ export default function ExercisePicker({ log, onClose, onPick, title = 'Add exer
             autoComplete="off"
             autoCapitalize="none"
             maxLength={120}
-            placeholder="Search lifts, grips or equipment"
+            placeholder={
+              category === 'sport'
+                ? 'Try basketball practice'
+                : category === 'cardio'
+                  ? 'Try running or cycling'
+                  : activitiesOnly
+                    ? 'Search cardio or sports'
+                    : onActivity
+                      ? 'Search lifts, cardio or sports'
+                      : 'Search lifts, grips or equipment'
+            }
             value={query}
             onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => {
@@ -138,30 +207,43 @@ export default function ExercisePicker({ log, onClose, onPick, title = 'Add exer
             </button>
           )}
         </div>
-        <div className="ep-filters" role="group" aria-label="Body area">
-          {['', ...areas].map((name) => (
-            <button
-              type="button"
-              key={name}
-              aria-pressed={name === area}
-              onClick={() => filter(area === name ? '' : name)}
-            >
-              {name || 'All'}
-            </button>
-          ))}
+        <div
+          className={'ep-filters' + (onActivity ? ' ep-expanded' : '')}
+          role="group"
+          aria-label={onActivity ? 'Activity or body area' : 'Body area'}
+        >
+          {['', ...(onActivity ? ['cardio', 'sport'] : []), ...(activitiesOnly ? [] : areas)].map(
+            (name) => (
+              <button
+                type="button"
+                key={name}
+                aria-pressed={name === area}
+                onClick={() => filter(area === name && !activitiesOnly ? '' : name)}
+              >
+                {areaName(name)}
+              </button>
+            ),
+          )}
         </div>
         <div className="between ep-summary">
           <span className="eyebrow" aria-live="polite">
-            {choices.length} {choices.length === 1 ? 'exercise' : 'exercises'}
+            {choices.length}{' '}
+            {onActivity
+              ? choices.length === 1
+                ? 'result'
+                : 'results'
+              : choices.length === 1
+                ? 'exercise'
+                : 'exercises'}
           </span>
           <button type="button" className="gl-link" onClick={custom}>
-            <Plus size={15} /> Custom
+            <Plus size={15} /> {onActivity && !area ? 'Custom lift' : 'Custom'}
           </button>
         </div>
         <div ref={list} className="ep-results">
           {!choices.length && (
             <div className="gl-empty stack">
-              <p>No matching exercises{area ? ' in ' + area : ''}.</p>
+              <p>No matches{area ? ' in ' + areaName(area) : ''}.</p>
               {area && (
                 <button className="btn" type="button" onClick={() => filter('')}>
                   Search all areas
@@ -175,13 +257,36 @@ export default function ExercisePicker({ log, onClose, onPick, title = 'Add exer
             </div>
           )}
           {choices.slice(0, 300).map((choice) => {
+            if ('category' in choice) {
+              const Icon = choice.category === 'cardio' ? Activity : Trophy
+              return (
+                <div key={choice.category + choice.name} className="ep-row ep-activity">
+                  <button type="button" className="ep-add" onClick={() => pick(choice)}>
+                    <Icon size={19} />
+                    <span>
+                      <strong>
+                        {choice.name}
+                        {choice.mode && ' ' + choice.mode}
+                      </strong>
+                      <small>{areaName(choice.category)}</small>
+                    </span>
+                  </button>
+                </div>
+              )
+            }
             const { name, recent: known } = choice
             const m = prepareMovement(choice, unit, recent)
+            const picked = selected?.some((item) => match(item, m))
             const mode = loadNames[m.load || 'total']
             return (
               <div key={JSON.stringify([name, m.load])} className="ep-row">
-                <button type="button" className="ep-add" onClick={() => onPick(m)}>
-                  <Plus size={19} />
+                <button
+                  type="button"
+                  className="ep-add"
+                  aria-pressed={picked}
+                  onClick={() => (picked ? onRemove?.(m) : onPick(m))}
+                >
+                  {picked ? <Check size={19} /> : <Plus size={19} />}
                   <span>
                     <strong>{name}</strong>
                     <small>
@@ -215,6 +320,12 @@ export default function ExercisePicker({ log, onClose, onPick, title = 'Add exer
             <p className="muted">Showing 300 results. Refine the search to see more.</p>
           )}
         </div>
+        {selected && (
+          <button type="button" className="btn primary ep-done" onClick={onClose}>
+            <Check size={16} />
+            Done · {selected.length} selected
+          </button>
+        )}
       </div>
     </Modal>
   )

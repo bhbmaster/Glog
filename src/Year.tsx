@@ -3,6 +3,10 @@ import { ArrowUpRight, CalendarCheck2, ChevronRight, Clock3, Dumbbell, Layers3 }
 import type { Movement, Session, Unit } from './model'
 import {
   detailLevel,
+  reportedExercises,
+  activityLabel,
+  activitySummary,
+  unmeasuredSets,
   levelLabels,
   movementKey,
   sessionSummary,
@@ -11,6 +15,8 @@ import {
   type Level,
 } from './stats'
 import Modal from './Modal'
+import PeriodCompare from './PeriodCompare'
+import ActivityStats from './ActivityStats'
 import Plot, { dateText, number } from './Plot'
 import './year.css'
 
@@ -23,15 +29,20 @@ type Props = {
   demo?: () => void
 }
 type Report = NonNullable<ReturnType<typeof yearStats>>
-const colors = { sets: 'var(--blue)', exercises: 'var(--green)', visit: 'var(--amber)' }
-const levels: Level[] = ['sets', 'exercises', 'visit']
+const colors = {
+  activity: '#bd9aff',
+  sets: 'var(--blue)',
+  exercises: 'var(--green)',
+  visit: 'var(--amber)',
+}
+const levels: Level[] = ['sets', 'exercises', 'visit', 'activity']
 const monthLabel = (s: string, year = false) =>
   new Date(s + '-01T12:00:00').toLocaleDateString('en-US', {
     month: 'short',
     year: year ? 'numeric' : undefined,
   })
 const count = (n: number) => (n === 1 ? '1 workout' : number(n) + ' workouts')
-const total = (m: Report['levels']) => m.sets + m.exercises + m.visit
+const total = (m: Report['levels']) => m.sets + m.exercises + m.visit + m.activity
 
 type Drill = { title: string; ids: Set<string>; namesOnly?: number }
 
@@ -62,7 +73,9 @@ function Frequency({ data, show }: { data: Report; show: (d: Drill) => void }) {
                 m.exercises +
                 ' exercises only, ' +
                 m.visit +
-                ' visit only'
+                ' visit only, ' +
+                m.activity +
+                ' activities'
               }
               disabled={!n}
               title={title + ' · ' + count(n)}
@@ -91,27 +104,29 @@ function Frequency({ data, show }: { data: Report; show: (d: Drill) => void }) {
           )
         })}
       </div>
-      <div className="yr-legend">
-        {levels.map((level) => (
-          <button
-            key={level}
-            disabled={!data.levels[level]}
-            onClick={() =>
-              show({
-                title: levelLabels[level],
-                ids: new Set(data.list.filter((s) => detailLevel(s) === level).map((s) => s.id)),
-              })
-            }
-          >
-            <span>
-              <i style={{ background: colors[level] }} />
-              {levelLabels[level]}
-            </span>
-            <strong>
-              {data.levels[level]} <ChevronRight size={14} />
-            </strong>
-          </button>
-        ))}
+      <div className={'yr-legend' + (data.levels.activity ? ' yr-four' : '')}>
+        {levels
+          .filter((level) => level !== 'activity' || data.levels.activity > 0)
+          .map((level) => (
+            <button
+              key={level}
+              disabled={!data.levels[level]}
+              onClick={() =>
+                show({
+                  title: levelLabels[level],
+                  ids: new Set(data.list.filter((s) => detailLevel(s) === level).map((s) => s.id)),
+                })
+              }
+            >
+              <span>
+                <i style={{ background: colors[level] }} />
+                {levelLabels[level]}
+              </span>
+              <strong>
+                {data.levels[level]} <ChevronRight size={14} />
+              </strong>
+            </button>
+          ))}
       </div>
     </section>
   )
@@ -241,13 +256,21 @@ function Rows({ list, unit, openSession }: Pick<Props, 'unit' | 'openSession'> &
       {list.map((s) => {
         const level = detailLevel(s)
         const stat = sessionSummary(s, unit)
-        const title = level === 'exercises' ? s.exercises.map((e) => e.name).join(' · ') : s.name
+        const n = stat.sets + unmeasuredSets(s)
+        const title =
+          level === 'exercises' || (s.name === 'Gym visit' && n > 0 && !stat.sets)
+            ? reportedExercises(s)
+                .map((e) => e.name)
+                .join(' · ')
+            : activityLabel(s)
         const detail =
-          level !== 'sets'
-            ? levelLabels[level]
-            : stat.sets
-              ? stat.sets + ' work ' + (stat.sets === 1 ? 'set' : 'sets')
-              : 'Warm-ups only'
+          level === 'activity'
+            ? activitySummary(s)
+            : level !== 'sets'
+              ? levelLabels[level]
+              : n
+                ? n + (stat.sets ? ' work' : ' counted') + (n === 1 ? ' set' : ' sets')
+                : 'Warm-ups only'
         return (
           <button key={s.id} onClick={() => openSession(s.id)}>
             <i style={{ background: colors[level] }} />
@@ -294,8 +317,12 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
     {
       Icon: Layers3,
       title: 'Working sets',
-      value: sets ? number(sets) : '—',
-      note: sets ? number(reps) + ' reps' : 'No working sets logged',
+      value: sets + data.unmeasured ? number(sets + data.unmeasured) : '—',
+      note: data.unmeasured
+        ? number(sets) + ' detailed · ' + number(data.unmeasured) + ' count only'
+        : sets
+          ? number(reps) + ' reps'
+          : 'No working sets logged',
     },
     {
       Icon: Dumbbell,
@@ -330,11 +357,15 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
           </div>
         ))}
       </div>
-      <div className="yr-grid">
+      <div className={'yr-grid' + (sets ? '' : ' yr-no-lifts')}>
         <Frequency data={data} show={show} />
         {sets > 0 && (
           <Milestone data={data} unit={unit} openSession={openSession} openTraining={openTraining} />
         )}
+        {data.levels.activity > 0 && (
+          <ActivityStats sessions={data.list} unit={unit} openSession={openSession} />
+        )}
+        <PeriodCompare sessions={data.list} unit={unit} openSession={openSession} />
         <section className="panel pg-card">
           <div className="between">
             <h2>Recent workouts</h2>
@@ -388,8 +419,8 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
         )}
       </div>
       <p className="pg-info">
-        The year ends on the last completed workout. Every visit counts. Sets, volume and time use only
-        recorded details.
+        The year ends on the last completed workout. Every visit counts. Reps and volume use only detailed
+        working sets. Time uses recorded durations.
       </p>
       {drill && (
         <Modal title={drill.title} onClose={() => show(undefined)}>

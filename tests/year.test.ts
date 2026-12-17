@@ -20,7 +20,7 @@ test('one fictional year is portable YAML, with comparable bench records and two
   assert.equal(data.days, 181)
   assert.equal(data.first, shift(today, -365))
   assert.equal(data.end, shift(today, -1))
-  assert.deepEqual(data.levels, { sets: 148, exercises: 21, visit: 12 })
+  assert.deepEqual(data.levels, { sets: 148, exercises: 21, visit: 12, activity: 0 })
   assert.deepEqual(data.list.slice(-3).map(detailLevel), ['visit', 'exercises', 'sets'])
   assert.equal(data.timed, 148)
   assert.ok(data.volume > 2_000_000 && data.sets > 2_000)
@@ -75,7 +75,7 @@ workouts:
   const data = yearStats(log.workouts, 'lb')!
   assert.equal(data.days, 2)
   assert.equal(data.list.length, 3)
-  assert.deepEqual(data.levels, { sets: 0, exercises: 1, visit: 2 })
+  assert.deepEqual(data.levels, { sets: 0, exercises: 1, visit: 2, activity: 0 })
   assert.equal(data.movements.length, 2)
   assert.ok(data.movements.every((m) => m.count === 1 && m.namesOnly === 1))
   assert.equal(data.hasWeightedSet, false)

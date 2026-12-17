@@ -3,6 +3,7 @@ import { loadFor } from './exercises'
 import { publicWorkouts } from './sample'
 import {
   blank,
+  type ActivityDetails,
   type Entry,
   type LiftSet,
   type Log,
@@ -211,6 +212,7 @@ const set = fields<LiftSet>({
   id,
   weight,
   reps,
+  planned: opt(bool),
   time: timestamp,
   type: opt(choices('work', 'warmup')),
   seconds: positive,
@@ -223,6 +225,7 @@ const movement = fields<Movement>({
   unit,
   load: opt(choices('total', 'each', 'added', 'assisted', 'bodyweight')),
   sets: list(set),
+  unmeasured: opt(number(1, Number.MAX_SAFE_INTEGER, true)),
   target: opt(reps),
   reps: opt(reps),
   weight: opt(weight),
@@ -231,11 +234,29 @@ const movement = fields<Movement>({
   note,
 })
 const exercises = list(movement)
+const count = opt(number(0, Number.MAX_SAFE_INTEGER, true))
+const activity = fields<ActivityDetails>({
+  category: choices('cardio', 'sport'),
+  mode: opt(choices('practice', 'game', 'race', 'training')),
+  distance: positive,
+  distanceUnit: opt(choices('mi', 'km', 'm', 'yd')),
+  calories: positive,
+  avgHeartRate: opt(number(1)),
+  effort: opt(number(0, 10)),
+  elevation: positive,
+  elevationUnit: opt(choices('ft', 'm')),
+  steps: count,
+  floors: count,
+  level: positive,
+  intervals: count,
+  watts: opt(number(0, 1e6)),
+})
 const workout = fields<Session>({
   id,
   date,
   name,
   exercises,
+  activity: opt(activity),
   start: timestamp,
   end: timestamp,
   seconds: positive,
@@ -417,6 +438,12 @@ function validate(input: Dict): Log {
       }
       if (ids.has(row.id)) bad(path + '.id', 'Duplicate ID or ID already in deleted.')
       ids.add(row.id)
+      if ('activity' in row && row.activity && (row.active || row.exercises.length)) {
+        bad(
+          path + '.activity',
+          'Save cardio or sports as a completed workout. Put lifts in a separate workout on the same date.',
+        )
+      }
       if ('active' in row && row.active) {
         if (active) bad(path + '.active', 'Only one workout may be active.')
         active = true

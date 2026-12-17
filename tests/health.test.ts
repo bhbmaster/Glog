@@ -125,3 +125,66 @@ test('Apple height and weight at the same instant remain independent, optional a
   assert.equal((await apple(data, { ...opts, height: false })).log.entries.length, 1)
   assert.equal((await apple(data, { ...opts, weight: false, height: true })).log.entries[0].name, 'Height')
 })
+
+function activityXml(type: string, attrs = '') {
+  return workout.replace('TraditionalStrengthTraining', type).replace('sourceName=', attrs + ' sourceName=')
+}
+
+test('Apple activity names and categories match the library without changing source IDs', async () => {
+  const cases = [
+    ['Running', 'Running', 'cardio'],
+    ['Walking', 'Walking', 'cardio'],
+    ['Cycling', 'Cycling', 'cardio'],
+    ['Basketball', 'Basketball', 'sport'],
+    ['StairClimbing', 'Stair machine', 'cardio'],
+    ['CrossCountrySkiing', 'Cross-country skiing', 'cardio'],
+    ['TableTennis', 'Table tennis', 'sport'],
+    ['HighIntensityIntervalTraining', 'HIIT', 'cardio'],
+    ['AmericanFootball', 'Football', 'sport'],
+  ]
+  const { log } = await apple(xml(cases.map(([type]) => activityXml(type)).join('')))
+  assert.equal(log.workouts.length, cases.length)
+  for (const [index, [type, name, category]] of cases.entries()) {
+    const session = log.workouts[index]
+    assert.equal(session.id, 'apple-workout-' + Date.parse(session.start!) + '-' + type)
+    assert.equal(session.name, name)
+    assert.deepEqual(session.activity, { category })
+    assert.deepEqual(session.exercises, [])
+  }
+  assert.equal(merge(parse(stringify(log)), log).duplicates, cases.length)
+})
+
+test('Apple workout metrics require a supported explicit unit and positive numeric value', async () => {
+  for (const unit of ['mi', 'km', 'm', 'yd']) {
+    const attrs =
+      'totalDistance="3.75" totalDistanceUnit="' +
+      unit +
+      '" totalEnergyBurned="211.5" totalEnergyBurnedUnit="kcal"'
+    const { log } = await apple(xml(activityXml('Running', attrs)))
+    assert.deepEqual(parse(stringify(log)).workouts[0].activity, {
+      category: 'cardio',
+      distance: 3.75,
+      distanceUnit: unit,
+      calories: 211.5,
+    })
+  }
+  const { log } = await apple(
+    xml(
+      activityXml(
+        'Swimming',
+        'totalDistance="200" totalDistanceUnit="ft" totalEnergyBurned="411" totalEnergyBurnedUnit="kJ"',
+      ) +
+        activityXml(
+          'Rowing',
+          'totalDistance="-1" totalDistanceUnit="m" totalEnergyBurned="NaN" totalEnergyBurnedUnit="kcal"',
+        ) +
+        activityXml('Walking', 'totalDistance="2" totalEnergyBurned="320"') +
+        activityXml('UnknownWalkingSport', 'totalDistance="3" totalDistanceUnit="mi"') +
+        workout,
+    ),
+  )
+  for (const session of log.workouts.slice(0, 3)) assert.deepEqual(session.activity, { category: 'cardio' })
+  assert.equal(log.workouts[3].name, 'Unknown Walking Sport')
+  assert.equal(log.workouts[3].activity, undefined)
+  assert.equal(log.workouts[4].activity, undefined)
+})

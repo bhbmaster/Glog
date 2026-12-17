@@ -55,6 +55,31 @@
 .sd-brief div {
   margin-left: auto;
 }
+.sd-activity {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+  row-gap: 18px;
+}
+.sd-counted,
+.sd-count-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.sd-counted {
+  font-size: 14px;
+}
+.sd-count-edit {
+  align-items: flex-end;
+}
+.sd-count-edit .field {
+  width: min(170px, 100%);
+}
+.sd-count-edit p {
+  width: 100%;
+}
 .sd-times {
   margin-top: -6px;
 }

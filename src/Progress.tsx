@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react'
 import type { Props, Entry, Session, Unit, Movement } from './model'
-import { day, newestSession } from './model'
+import { day, match, newestSession } from './model'
 import { formatHeight, heightCm, latestBody, relativeLoad, weightIn } from './body'
 import {
   compare,
   dayNumber,
   detailLevel,
+  unmeasuredSets,
+  activityLabel,
+  activitySummary,
   levelLabels,
   loggedSeconds,
   labKey,
@@ -27,6 +30,7 @@ import {
 import './progress.css'
 import Plot, { number, dateText } from './Plot'
 import Year from './Year'
+import { activities } from './activities'
 
 type P = Props & {
   openDay: (date: string) => void
@@ -150,6 +154,37 @@ function minutes(e: Entry) {
   }
 }
 
+function workoutInfo(s: Session, unit: Unit) {
+  if (s.activity) return activitySummary(s)
+  const simple = unmeasuredSets(s)
+  const n = sessionSummary(s, unit).sets + simple
+  if (n)
+    return n + (n === 1 ? ' working set' : ' working sets') + (simple ? ' · ' + simple + ' count only' : '')
+  if (detailLevel(s) === 'sets') return 'Warm-ups only'
+  return [s.exercises.map((m) => m.name).join(', ') || 'Visit only', durationLabel(s)]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+// Older Daily activity notes still contribute to attendance. They remain
+// editable in Daily and are never copied into the saved workouts array.
+function dailyActivities(entries: Entry[]): Session[] {
+  return entries
+    .filter((e) => e.kind === 'activity' && e.status !== 'skipped' && e.status !== 'planned' && !isRest(e))
+    .map((e) => {
+      const duration = minutes(e)
+      const found = activities.find((a) => a.name.toLowerCase() === e.name.trim().toLowerCase())
+      return {
+        id: e.id,
+        date: e.date,
+        name: e.name,
+        exercises: [],
+        source: 'Glog daily activity',
+        ...(duration && duration > 0 ? { seconds: duration * 60 } : {}),
+        ...(found ? { activity: { category: found.category } } : {}),
+      }
+    })
+}
 function durationLabel(s: Session) {
   const seconds = loggedSeconds(s)
   return seconds != null ? number(seconds / 60) + ' min' : ''
@@ -214,6 +249,10 @@ function Activity({
   )
 }
 
+function countOnly(session: Session, movement: Movement) {
+  return session.exercises.reduce((sum, m) => sum + (match(m, movement) ? (m.unmeasured ?? 0) : 0), 0)
+}
+
 function Training({
   sessions,
   entries,
@@ -226,7 +265,7 @@ function Training({
   initialChoice,
 }: ViewProps & { onMonth: (month: string) => void; isDemo: boolean; initialChoice: string }) {
   const [choice, choose] = useState(initialChoice)
-  const [metric, setMetric] = useState(isDemo || initialChoice ? 'load' : 'volume')
+  const [metric, setMetric] = useState(isDemo || initialChoice ? 'load' : '')
   const [scope, setScope] = useState(isDemo || initialChoice ? 365 : 0)
   const [pin, setPin] = useState('')
   const [base, setBase] = useState('')
@@ -236,7 +275,7 @@ function Training({
     for (let i = sessions.length - 1; i >= 0; i--)
       for (const m of sessions[i].exercises) {
         const k = movementKey(m)
-        if (!map.has(k) && m.sets.some((s) => s.type !== 'warmup')) map.set(k, m)
+        if (!map.has(k) && (m.unmeasured || m.sets.some((s) => s.type !== 'warmup'))) map.set(k, m)
       }
     return map
   }, [sessions])
@@ -250,14 +289,17 @@ function Training({
   const kind = m.load ?? 'total'
   const body = kind === 'bodyweight',
     assist = kind === 'assisted'
-  const all = sessions
+  const counted = sessions
     .map((session) => {
       const rows = workingSets(session, unit, m)
       const summary = summarize(rows)
+      const simple = countOnly(session, m)
       return {
         session,
         rows,
         ...summary,
+        simple,
+        sets: summary.sets + simple,
         load: rows.length
           ? rows.reduce((v, r) => (assist ? Math.min(v, r.weight) : Math.max(v, r.weight)), rows[0].weight)
           : 0,
@@ -265,20 +307,28 @@ function Training({
       }
     })
     .filter((r) => r.sets)
-  const history = range(all, scope)
+  // A count without measurements belongs on the set trend only. Keep all
+  // other trends, comparisons and PRs scoped to recorded working sets.
+  const measured = counted.filter((r) => r.rows.length)
   const names = new Map<string, [string, string]>()
-  if (!body && !assist) names.set('volume', ['Volume', unit])
-  names.set('reps', ['Reps', 'reps'])
-  if (!body) names.set('load', [assist ? 'Least assistance' : 'Top load', unit])
+  if (measured.length) {
+    if (!body && !assist) names.set('volume', ['Volume', unit])
+    names.set('reps', ['Reps', 'reps'])
+    if (!body) names.set('load', [assist ? 'Least assistance' : 'Top load', unit])
+  }
   names.set('sets', ['Sets', 'sets'])
-  if (all.some((r) => r.watts !== undefined)) names.set('watts', ['Power', 'W'])
-  const active = (names.has(metric) ? metric : 'reps') as 'volume' | 'load' | 'sets' | 'reps' | 'watts'
+  if (measured.some((r) => r.watts !== undefined)) names.set('watts', ['Power', 'W'])
+  const initialMetric = counted.at(-1)?.simple ? 'sets' : names.has('volume') ? 'volume' : 'reps'
+  const active = (names.has(metric) ? metric : initialMetric) as
+    'volume' | 'load' | 'sets' | 'reps' | 'watts'
+  const all = active === 'sets' ? counted : measured
+  const history = range(all, scope)
   const [title, suffix] = names.get(active)!
   const points = history.map((row) => ({ date: row.date, val: row[active] }))
   const found = history.findIndex((row) => row.session.id === pin)
   const idx = found < 0 ? history.length - 1 : found
   const row = history[idx]
-  const relative = relativeLoad(entries, row.session, m, row.load, unit)
+  const relative = active === 'sets' ? undefined : relativeLoad(entries, row.session, m, row.load, unit)
   const selectRow = (i: number) => {
     setPin(history[i].session.id)
     setBase('')
@@ -287,7 +337,7 @@ function Training({
     all.find((r) => r.session.id === base && r.session.id !== row.session.id) ??
     all[all.indexOf(row) - 1] ??
     all[1]
-  const pair = baseline ? compare(row.session, baseline.session, m, unit) : null
+  const pair = baseline && active !== 'sets' ? compare(row.session, baseline.session, m, unit) : null
   const comparable = !!pair && (active === 'volume' || active === 'reps')
   const d =
     pair && comparable
@@ -298,8 +348,7 @@ function Training({
         ? row[active] - baseline[active]
         : undefined
   const prs = recordSets(sessions, m, unit)
-  const bestRep = prs.reduce((p, r) => (p.reps > r.reps ? p : r))
-  const rows = body ? [bestRep] : prs
+  const rows = body ? prs.slice(-1) : prs
   const isSame =
     pair &&
     baseline &&
@@ -367,6 +416,8 @@ function Training({
                   : title + ' per session'}
             {' · '}
             {history.length} {history.length === 1 ? 'session' : 'sessions'}
+            {active === 'sets' && row.simple > 0 && <> · {number(row.simple)} count only</>}
+            {active !== 'sets' && counted.some((r) => r.simple) && ' · Detailed sets only'}
           </div>
           <Plot title={title + ' by workout'} points={points} at={idx} pick={selectRow} />
           <button className="pg-sourcerow" onClick={() => openSession(row.session.id)}>
@@ -385,7 +436,7 @@ function Training({
             </div>
           )}
           <div className="pg-divider" />
-          {baseline && pair ? (
+          {baseline ? (
             <>
               <div className="between">
                 <div>
@@ -432,55 +483,78 @@ function Training({
                       ' matched ' +
                       label('sets', pair.n) +
                       (isSame ? '' : ' · different loads')
-                    : 'Full sessions'}
+                    : active === 'sets'
+                      ? number(baseline.sets) + ' → ' + number(row.sets) + ' working sets'
+                      : 'Detailed sets'}
                 </span>
               </div>
-              <div className="pg-setgrid">
-                <span>Set</span>
-                <span>{dateText(baseline.date)}</span>
-                <span>{dateText(row.date)}</span>
-                <span>
-                  {active === 'watts'
-                    ? 'Δ W'
-                    : active === 'load'
-                      ? 'Δ ' + unit
-                      : body || active === 'reps' || assist || active === 'sets'
-                        ? 'Δ reps'
-                        : 'Δ vol.'}
-                </span>
-                {Array.from({ length: Math.max(row.sets, baseline.sets) }, (_, i) => {
-                  const a = row.rows[i],
-                    b = baseline.rows[i]
-                  const diff =
-                    a && b
-                      ? active === 'watts'
-                        ? a.set.watts != null && b.set.watts != null
-                          ? a.set.watts - b.set.watts
-                          : undefined
-                        : active === 'load'
-                          ? a.weight - b.weight
-                          : active === 'volume'
-                            ? a.volume - b.volume
-                            : a.set.reps - b.set.reps
-                      : undefined
-                  const cell = (r: typeof a) =>
-                    !r
-                      ? '—'
-                      : active === 'watts'
-                        ? r.set.watts != null
-                          ? number(r.set.watts) + ' W'
-                          : '—'
-                        : liftString(r.weight, r.set.reps)
-                  return (
-                    <div key={i}>
-                      <span>{i + 1}</span>
-                      <span>{cell(b)}</span>
-                      <span>{cell(a)}</span>
-                      <span>{diff == null ? '—' : Math.abs(diff) < 0.05 ? '0' : delta(diff)}</span>
+              {active === 'sets' ? (
+                <div className="pg-halves">
+                  {[baseline, row].map((item) => (
+                    <div className="pg-grouptotal" key={item.session.id}>
+                      <span className="pg-info">{dateText(item.date, true)}</span>
+                      <b>
+                        {number(item.sets)} {label('sets', item.sets)}
+                      </b>
+                      <span className="pg-info">
+                        {[
+                          item.rows.length ? number(item.rows.length) + ' detailed' : '',
+                          item.simple ? number(item.simple) + ' count only' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
                     </div>
-                  )
-                })}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="pg-setgrid">
+                  <span>Set</span>
+                  <span>{dateText(baseline.date)}</span>
+                  <span>{dateText(row.date)}</span>
+                  <span>
+                    {active === 'watts'
+                      ? 'Δ W'
+                      : active === 'load'
+                        ? 'Δ ' + unit
+                        : body || active === 'reps' || assist
+                          ? 'Δ reps'
+                          : 'Δ vol.'}
+                  </span>
+                  {Array.from({ length: Math.max(row.rows.length, baseline.rows.length) }, (_, i) => {
+                    const a = row.rows[i],
+                      b = baseline.rows[i]
+                    const diff =
+                      a && b
+                        ? active === 'watts'
+                          ? a.set.watts != null && b.set.watts != null
+                            ? a.set.watts - b.set.watts
+                            : undefined
+                          : active === 'load'
+                            ? a.weight - b.weight
+                            : active === 'volume'
+                              ? a.volume - b.volume
+                              : a.set.reps - b.set.reps
+                        : undefined
+                    const cell = (r: typeof a) =>
+                      !r
+                        ? '—'
+                        : active === 'watts'
+                          ? r.set.watts != null
+                            ? number(r.set.watts) + ' W'
+                            : '—'
+                          : liftString(r.weight, r.set.reps)
+                    return (
+                      <div key={i}>
+                        <span>{i + 1}</span>
+                        <span>{cell(b)}</span>
+                        <span>{cell(a)}</span>
+                        <span>{diff == null ? '—' : Math.abs(diff) < 0.05 ? '0' : delta(diff)}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
               <button className="pg-link" onClick={() => openSession(baseline.session.id)}>
                 View {dateText(baseline.date)} workout <ArrowUpRight size={15} />
               </button>
@@ -490,38 +564,40 @@ function Training({
           )}
         </section>
         <div className="stack pg-side">
-          <section className="panel pg-card">
-            <div className="between">
-              <h2>Rep records</h2>
-              <Trophy size={20} color="var(--amber)" />
-            </div>
-            <p className="pg-info">
-              {body
-                ? 'Most reps in a set'
-                : (assist ? 'Lowest assistance' : 'Best load') +
-                  ' by exact rep count · ' +
-                  unit +
-                  (kind === 'each' ? ' per hand' : '')}{' '}
-              · all time
-            </p>
-            <div className="pg-prlist">
-              {rows.slice(0, expand ? rows.length : 6).map((pr) => (
-                <button className="pg-pr" key={pr.reps} onClick={() => openSession(pr.session.id)}>
-                  <span>
-                    {pr.reps} {label('reps', pr.reps)}
-                  </span>
-                  <strong>{body ? 'Best' : number(pr.weight) + ' ' + unit}</strong>
-                  <span>{dateText(pr.session.date, true)}</span>
-                  <ArrowUpRight size={15} />
+          {rows.length > 0 && (
+            <section className="panel pg-card">
+              <div className="between">
+                <h2>Rep records</h2>
+                <Trophy size={20} color="var(--amber)" />
+              </div>
+              <p className="pg-info">
+                {body
+                  ? 'Most reps in a set'
+                  : (assist ? 'Lowest assistance' : 'Best load') +
+                    ' by exact rep count · ' +
+                    unit +
+                    (kind === 'each' ? ' per hand' : '')}{' '}
+                · all time
+              </p>
+              <div className="pg-prlist">
+                {rows.slice(0, expand ? rows.length : 6).map((pr) => (
+                  <button className="pg-pr" key={pr.reps} onClick={() => openSession(pr.session.id)}>
+                    <span>
+                      {pr.reps} {label('reps', pr.reps)}
+                    </span>
+                    <strong>{body ? 'Best' : number(pr.weight) + ' ' + unit}</strong>
+                    <span>{dateText(pr.session.date, true)}</span>
+                    <ArrowUpRight size={15} />
+                  </button>
+                ))}
+              </div>
+              {rows.length > 6 && (
+                <button className="pg-link" onClick={() => showAll(!expand)}>
+                  {expand ? 'Show less' : 'All ' + rows.length + ' records'}
                 </button>
-              ))}
-            </div>
-            {rows.length > 6 && (
-              <button className="pg-link" onClick={() => showAll(!expand)}>
-                {expand ? 'Show less' : 'All ' + rows.length + ' records'}
-              </button>
-            )}
-          </section>
+              )}
+            </section>
+          )}
           <Blocks sessions={sessions} unit={unit} m={m} />
         </div>
       </div>
@@ -554,16 +630,19 @@ function Blocks({ sessions, unit, m }: { sessions: Session[]; unit: Unit; m: Mov
     const first = named ? subset[0].date : start
     const last = named ? subset[subset.length - 1].date : end
     const byWeek = new Map<number, number>()
-    let n = 0
+    let n = 0,
+      simple = 0
     for (const session of subset) {
-      const count = workingSets(session, unit, m).length
+      const extra = countOnly(session, m)
+      const count = workingSets(session, unit, m).length + extra
       if (!count) continue
+      simple += extra
       const week = Math.floor((dayNumber(session.date) - dayNumber(first)) / 7)
       byWeek.set(week, (byWeek.get(week) ?? 0) + count)
       n++
     }
     const totals = summarize(subset.flatMap((s) => workingSets(s, unit, m)))
-    return { first, last, byWeek, n, ...totals }
+    return { first, last, byWeek, n, ...totals, simple, sets: totals.sets + simple }
   }
   const l = group(b, true),
     r = group(a, false)
@@ -575,9 +654,16 @@ function Blocks({ sessions, unit, m }: { sessions: Session[]; unit: Unit; m: Mov
       <span className="pg-info" style={{ color: c }}>
         {label}
       </span>
-      <b>{g.n ? g.sets + ' ' + (g.sets === 1 ? 'set' : 'sets') : '—'}</b>
+      <b>{g.n ? number(g.sets) + ' ' + (g.sets === 1 ? 'set' : 'sets') : '—'}</b>
       <span className="pg-info">
-        {g.n ? (low ? g.reps + ' reps' : number(g.volume) + ' ' + unit) : 'No sets logged'}
+        {g.n
+          ? [
+              g.sets > g.simple ? (low ? number(g.reps) + ' reps' : number(g.volume) + ' ' + unit) : '',
+              g.simple ? number(g.simple) + ' count only' : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : 'No sets logged'}
       </span>
       <span className="pg-info">
         {dateText(g.first)} – {dateText(g.last)}
@@ -594,7 +680,10 @@ function Blocks({ sessions, unit, m }: { sessions: Session[]; unit: Unit; m: Mov
           </button>
         )}
       </div>
-      <p className="pg-info">{m.name} · working sets per week</p>
+      <p className="pg-info">
+        {m.name} · working sets per week
+        {l.simple + r.simple > 0 && '. Only detailed sets contribute reps and volume.'}
+      </p>
       {named && (
         <div className="pg-halves">
           <select aria-label="Earlier block" value={b} onChange={(e) => setBefore(e.target.value)}>
@@ -822,28 +911,36 @@ function History({
         {!all.length && <p className="muted">No workouts logged {month ? 'this month' : 'yet'}.</p>}
         {all.slice(page * 12, page * 12 + 12).map((s) => {
           const sum = sessionSummary(s, unit)
+          const simple = unmeasuredSets(s)
           const seconds = loggedSeconds(s)
           return (
             <button key={s.id} className="pg-session" onClick={() => openSession(s.id)}>
               <span>
-                <strong>{s.name}</strong>
+                <strong>{activityLabel(s)}</strong>
                 <small>{niceDate(s)}</small>
               </span>
               <span>
-                {sum.sets ? (
+                {detailLevel(s) === 'activity' ? (
+                  activitySummary(s)
+                ) : sum.sets ? (
                   <>
                     {sum.volume > 0
                       ? number(sum.volume) + ' ' + unit
                       : number(sum.reps) + ' ' + label('reps', sum.reps)}
                     <small>
-                      {sum.sets} {label('sets', sum.sets)}
+                      {sum.sets + simple} {label('sets', sum.sets + simple)}
+                      {simple ? ' · ' + simple + ' count only' : ''}
                       {sum.volume > 0 ? ' · ' + sum.reps + ' ' + label('reps', sum.reps) : ''}
                       {seconds != null ? ' · ' + number(seconds / 60) + 'm' : ''}
                     </small>
                   </>
                 ) : (
                   <>
-                    {detailLevel(s) === 'sets' ? 'Warm-ups only' : levelLabels[detailLevel(s)]}
+                    {simple
+                      ? simple + (simple === 1 ? ' counted set' : ' counted sets')
+                      : detailLevel(s) === 'sets'
+                        ? 'Warm-ups only'
+                        : levelLabels[detailLevel(s)]}
                     <small>
                       {[s.exercises.map((m) => m.name).join(', '), durationLabel(s)]
                         .filter(Boolean)
@@ -948,7 +1045,8 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
     const extra = new Map<string, Track>()
     for (const s of sessions) {
       const row = sessionSummary(s, unit)
-      if (row.sets) add(sets, s.date, row.sets)
+      const known = row.sets + unmeasuredSets(s)
+      if (known) add(sets, s.date, known)
       const seconds = loggedSeconds(s)
       if (seconds != null) add(duration, s.date, seconds / 60)
       if (
@@ -1105,14 +1203,7 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
           {work.map((s) => (
             <button key={s.id} className="pg-sourcerow" onClick={() => openSession(s.id)}>
               <span>
-                {s.name} ·{' '}
-                {detailLevel(s) === 'sets'
-                  ? sessionSummary(s, unit).sets
-                    ? sessionSummary(s, unit).sets + ' working sets'
-                    : 'Warm-ups only'
-                  : [s.exercises.map((m) => m.name).join(', ') || 'Visit only', durationLabel(s)]
-                      .filter(Boolean)
-                      .join(' · ')}
+                {activityLabel(s)} · {workoutInfo(s, unit)}
               </span>
               <ArrowUpRight size={16} />
             </button>
@@ -1209,14 +1300,16 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
 
 export default function Progress({ log, openDay, openSession, openProfile, demo, isDemo }: P) {
   const [tab, switchTo] = useState(() =>
-    isDemo || log.workouts.some((w) => !w.active && detailLevel(w) !== 'sets') ? 'Year' : 'Training',
+    isDemo || log.workouts.some((w) => !w.active) || log.entries.some((e) => e.kind === 'activity')
+      ? 'Year'
+      : 'Training',
   )
   const [initialChoice, setChoice] = useState('')
   const [month, setMonth] = useState('')
   const sessions = useMemo(
     () =>
       log.workouts
-        .filter((s) => !s.active || s.exercises.some((m) => m.sets.length))
+        .filter((s) => !s.active || s.exercises.some((m) => m.sets.length || m.unmeasured))
         .slice()
         .sort((a, b) => newestSession(b, a)),
     [log.workouts],
@@ -1232,6 +1325,20 @@ export default function Progress({ log, openDay, openSession, openProfile, demo,
       .sort((a, b) => a.date.localeCompare(b.date) || byTime(a.time, b.time))
   }, [log.entries, log.settings.hidePrivate])
   const props = { sessions, entries, unit: log.settings.unit, openDay, openSession, demo }
+  const legacy = useMemo(() => dailyActivities(entries), [entries])
+  const combined = useMemo(
+    () => (legacy.length ? [...sessions, ...legacy].sort((a, b) => newestSession(b, a)) : sessions),
+    [sessions, legacy],
+  )
+  const fullProps = {
+    ...props,
+    sessions: combined,
+    openSession: (id: string) => {
+      const entry = legacy.find((e) => e.id === id)
+      if (entry) openDay(entry.date)
+      else openSession(id)
+    },
+  }
   return (
     <div className="pg-app stack">
       <div className="page-title between">
@@ -1254,7 +1361,7 @@ export default function Progress({ log, openDay, openSession, openProfile, demo,
       </div>
       {tab === 'Year' ? (
         <Year
-          {...props}
+          {...fullProps}
           openTraining={(key) => {
             setChoice(key)
             switchTo('Training')
@@ -1278,7 +1385,7 @@ export default function Progress({ log, openDay, openSession, openProfile, demo,
           }}
         />
       ) : tab === 'History' ? (
-        <History {...props} month={month} setMonth={setMonth} />
+        <History {...fullProps} month={month} setMonth={setMonth} />
       ) : (
         <>
           {!log.settings.hidePrivate && (

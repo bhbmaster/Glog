@@ -1,7 +1,8 @@
 import { SaxesParser } from 'saxes'
 import { Unzip, UnzipInflate } from 'fflate'
+import { activities } from './activities'
 import { blank } from './model'
-import type { Entry, Log, Session } from './model'
+import type { ActivityDetails, Entry, Log, Session } from './model'
 
 export type HealthOptions = {
   from: string
@@ -24,6 +25,41 @@ const XML_LIMIT = 2 * 1024 * 1024 * 1024
 const hour = 3_600_000
 const source = 'Apple Health'
 type Segment = { start: number; end: number; wake: string }
+
+// Avoid keyword searches here. An unknown Health type must never inherit a
+// matched sport, and a workout type alone does not indicate a race or game.
+const activityKey = (name: string) => name.toLowerCase().replace(/[ _-]/g, '')
+const byName = new Map(activities.map((choice) => [activityKey(choice.name), choice]))
+const appleNames = new Map([
+  ['AmericanFootball', 'Football'],
+  ['DownhillSkiing', 'Skiing'],
+  ['HighIntensityIntervalTraining', 'HIIT'],
+  ['SkatingSports', 'Skating'],
+  ['StairClimbing', 'Stair machine'],
+  ['Stairs', 'Stair machine'],
+  ['SurfingSports', 'Surfing'],
+])
+
+function measured(value?: string) {
+  if (!value || !/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value.trim())) return
+  const amount = Number(value)
+  if (amount > 0 && amount <= Number.MAX_SAFE_INTEGER) return amount
+}
+
+function workoutFields(type: string, attrs: Record<string, string>) {
+  const choice = byName.get(activityKey(appleNames.get(type) || type))
+  if (!choice) return { name: type.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/_/g, ' ') }
+  const activity: ActivityDetails = { category: choice.category }
+  const distance = measured(attrs.totalDistance)
+  const unit = attrs.totalDistanceUnit?.trim()
+  if (distance && (unit === 'mi' || unit === 'km' || unit === 'm' || unit === 'yd')) {
+    activity.distance = distance
+    activity.distanceUnit = unit
+  }
+  const calories = measured(attrs.totalEnergyBurned)
+  if (calories && attrs.totalEnergyBurnedUnit?.trim() === 'kcal') activity.calories = calories
+  return { name: choice.name, activity }
+}
 
 // Keep the calendar day at the source. Converting to the reading device's time
 // zone before choosing a day can move an evening workout into the next day.
@@ -108,7 +144,6 @@ function healthReader(options: HealthOptions) {
       if (!inDates(start.date)) return
       const type = a.workoutActivityType?.replace(/^HKWorkoutActivityType/, '').trim() || 'Workout'
       if (!/^[A-Za-z0-9_ ]{1,96}$/.test(type)) return skip('Unrecognized workout name.')
-      const name = type.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/_/g, ' ')
       const unit = a.durationUnit?.toLowerCase()
       const factor =
         unit === 'min' ? 60 : unit === 's' || unit === 'sec' ? 1 : unit === 'h' || unit === 'hr' ? 3600 : 0
@@ -118,7 +153,7 @@ function healthReader(options: HealthOptions) {
       if (seconds <= 0) return skip('A workout has no duration.')
       add({
         id: 'apple-workout-' + start.ms + '-' + type,
-        name,
+        ...workoutFields(type, a),
         date: start.date,
         start: start.time,
         end: end.time,

@@ -275,3 +275,27 @@
     letter-spacing: 0.03em;
   }
 }
+.yr-legend.yr-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.yr-no-lifts .yr-frequency {
+  grid-column: 1/-1;
+}
+@media (max-width: 475px) {
+  .yr-legend.yr-four {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+  }
+  .yr-four button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 38px;
+    padding: 0;
+  }
+  .yr-four strong {
+    margin: 0;
+    gap: 1px;
+    font-size: 14px;
+  }
+}

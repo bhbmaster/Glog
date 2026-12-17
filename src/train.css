@@ -436,14 +436,6 @@
   .t-page {
     gap: 16px;
   }
-  .t-quick.btn {
-    min-width: 42px;
-    padding: 8px;
-    color: var(--blue);
-  }
-  .t-quick.btn span {
-    display: none;
-  }
   .t-change.btn {
     display: none;
   }
@@ -627,39 +619,249 @@
     display: none;
   }
 }
-.t-visit {
+.t-discover,
+.t-batch,
+.t-shortcut-saved,
+.t-discover button,
+.t-batch button,
+.t-shortcut-saved button {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 10px 15px;
-  min-height: 44px;
-  margin: -6px 0;
-  background: #131f2e;
-  border: 1px solid #263d56;
-  border-radius: 12px;
+}
+.t-discover {
+  gap: 5px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 5px;
+  border-radius: 14px;
+  margin-block: -6px;
+}
+.t-discover button,
+.t-batch button,
+.t-shortcut-saved button {
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 570;
+  min-height: 43px;
+  color: var(--muted);
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.t-discover button {
+  padding: 6px 17px;
+  color: var(--ink);
+}
+.t-discover button:first-child {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, var(--panel));
+}
+.t-discover button:nth-child(4) {
+  margin-left: auto;
+  color: var(--green);
+}
+.t-discover button:hover,
+.t-batch button:not(:disabled):hover {
+  background: var(--raised);
+  color: var(--blue);
+}
+.t-batch {
+  gap: 4px;
+  padding: 6px 0 2px;
+  border-bottom: 1px solid var(--line);
+}
+.t-batch button {
+  flex: 1;
   color: var(--blue);
   font-size: 13px;
-  text-align: left;
+  gap: 6px;
 }
-.t-visit span {
-  flex: 1;
+.t-batch button:first-child {
   color: var(--muted);
 }
-.t-visit:hover {
-  background: #182a40;
+.t-batch button:disabled {
+  opacity: 0.4;
 }
-@media (max-width: 450px) {
-  .t-visit {
-    padding: 9px;
-    gap: 6px;
+.t-shortcut-saved {
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--green) 25%, transparent);
+  background: color-mix(in srgb, var(--green) 7%, transparent);
+  border-radius: 12px;
+  padding: 2px 14px;
+}
+.t-shortcut-saved button {
+  color: var(--green);
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.t-shortcut-saved button:last-child {
+  flex-shrink: 0;
+  color: var(--ink);
+}
+.t-unknown {
+  margin-top: 10px;
+}
+.batch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px 72px;
+  gap: 9px;
+  align-items: center;
+}
+.batch-row b,
+.batch-row small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.batch-row small,
+.batch-intro p,
+.batch-form .muted {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+  margin-top: 4px;
+}
+.batch-row .field {
+  gap: 3px;
+  font-size: 12px;
+}
+.batch-row input {
+  padding-inline: 9px;
+  min-width: 0;
+}
+.batch-list {
+  display: grid;
+  gap: 12px;
+}
+.batch-warn,
+.batch-form [role='alert'] {
+  font-size: 14px;
+  color: var(--amber);
+}
+.batch-save {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding: 8px 0;
+  display: grid;
+  gap: 5px;
+}
+.batch-save .gl-link {
+  min-height: 40px;
+  justify-content: center;
+}
+@media (max-width: 680px) {
+  .t-discover {
+    padding: 3px;
+    gap: 0;
+    border-radius: 11px;
+    justify-content: space-around;
+  }
+  .t-discover button {
+    flex: 1;
+    min-height: 41px;
+    font-size: 12px;
+    padding: 4px 7px;
+    gap: 5px;
+  }
+  .t-discover button:nth-child(4) {
+    margin-left: 0;
+  }
+  .t-discover button:nth-child(n + 2) svg {
+    display: none;
+  }
+  .t-discover button:first-child svg {
+    width: 15px;
+  }
+  .t-batch button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .t-batch button svg {
+    width: 14px;
+  }
+  .t-shortcut-saved button {
     font-size: 12px;
   }
-  .t-visit span {
-    font-size: 11px;
-    text-align: right;
-    text-wrap: balance;
+}
+@media (max-width: 390px) {
+  .t-discover button {
+    font-size: 11.5px;
+    padding-inline: 5px;
   }
-  .t-visit strong {
-    flex-shrink: 0;
+  .t-batch button {
+    font-size: 12px;
+  }
+  .t-batch button svg,
+  .t-discover button:first-child svg {
+    display: none;
+  }
+  .batch-row {
+    grid-template-columns: minmax(0, 1fr) 67px 55px;
+    font-size: 13px;
+    gap: 6px;
+  }
+}
+.batch-lift {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  cursor: pointer;
+  min-height: 45px;
+}
+.batch-lift input[type='checkbox'] {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+.batch-skip span,
+.batch-skip .field {
+  opacity: 0.48;
+}
+.batch-form .gl-grid2 {
+  grid-template-columns: minmax(0, 1fr) 95px;
+}
+.batch-form .gl-grid2 input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 390px) {
+  .batch-form .gl-grid2 {
+    grid-template-columns: minmax(0, 1fr) 76px;
+  }
+  .batch-form .gl-grid2 input {
+    padding-inline: 6px;
+  }
+  .batch-lift {
+    gap: 5px;
+  }
+}
+@media (min-width: 816px) and (max-height: 820px) {
+  .gl-main:has(.t-page) {
+    padding-top: 17px;
+  }
+  .t-page {
+    gap: 18px;
+  }
+  .t-log {
+    padding-top: 17px;
+  }
+  .bar-art {
+    max-width: 415px;
+    margin-block: 4px 10px;
+  }
+  .t-options {
+    height: 44px;
+  }
+}
+@media (max-height: 705px) and (max-width: 815px) {
+  .bar-art {
+    max-width: 246px;
+    margin-block: 3px 7px;
+  }
+  .gl-main:has(.t-page) {
+    padding-top: 12px;
   }
 }

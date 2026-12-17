@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
-import { Check, ChevronDown, Plus, Search } from 'lucide-react'
+import { Check, ChevronDown, Minus, Plus, Search, X } from 'lucide-react'
 import {
   day,
   iso,
@@ -11,7 +11,7 @@ import {
   type Props,
   type Session,
 } from './model'
-import { loadFor } from './exercises'
+import { catalog, loadFor } from './exercises'
 import { loadNames } from './picker'
 import { movementKey, reportedExercises } from './stats'
 import ExercisePicker from './ExercisePicker'
@@ -59,7 +59,10 @@ function visit(date: string, exercises: Movement[], name: string, minutes: strin
     id: uid(),
     date,
     name: name.trim() || 'Gym visit',
-    exercises: exercises.map(movementOnly),
+    exercises: exercises.map((m) => ({
+      ...movementOnly(m),
+      ...(m.unmeasured ? { unmeasured: m.unmeasured } : {}),
+    })),
     ...(minutes.trim() ? { seconds: Number(minutes) * 60 } : {}),
     ...(note.trim() ? { note: note.trim() } : {}),
     updated: iso(),
@@ -76,15 +79,23 @@ export default function QuickLog({ log, update, toast, initialDate, onClose }: Q
   const [error, setError] = useState('')
   const saved = useRef(false)
   const common = useMemo(() => suggestions(log), [log])
-  const choices = [...common, ...selected.filter((m) => !common.some((c) => match(m, c)))]
 
   function pick(m: Movement) {
-    setSelected((previous) => {
-      const index = previous.findIndex((s) => match(s, m))
-      if (index === -1) return [...previous, movementOnly(m)]
-      return previous.map((s, i) => (i === index ? movementOnly(m) : s))
-    })
-    setPicker(false)
+    setSelected((previous) =>
+      previous.some((s) => match(s, m)) ? previous : [...previous, movementOnly(m)],
+    )
+  }
+  function remove(m: Movement) {
+    setSelected((previous) => previous.filter((s) => !match(s, m)))
+  }
+  function count(m: Movement, delta: 1 | -1) {
+    setSelected((previous) =>
+      previous.map((s) => {
+        if (!match(s, m)) return s
+        const next = (s.unmeasured ?? 0) + delta
+        return next > 0 ? { ...s, unmeasured: next } : movementOnly(s)
+      }),
+    )
   }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -116,38 +127,86 @@ export default function QuickLog({ log, update, toast, initialDate, onClose }: Q
           </label>
           <div>
             <div className="ql-heading between">
-              <h3>Exercises</h3>
+              <h3>Quick picks</h3>
               <span className="muted" aria-live="polite">
                 {selected.length ? selected.length + ' selected' : 'Optional'}
               </span>
             </div>
-            <div className="ql-choices" role="group" aria-label="Exercises">
-              {choices.map((m) => {
+            <div className="ql-choices" role="group" aria-label="Quick picks">
+              {common.map((m) => {
                 const chosen = selected.some((s) => match(s, m))
-                const variant = choices.some(
-                  (other) => other !== m && other.name.toLowerCase() === m.name.toLowerCase(),
-                )
                 return (
                   <button
                     className="btn"
                     type="button"
                     key={movementKey(m)}
                     aria-pressed={chosen}
-                    onClick={() => (chosen ? setSelected(selected.filter((s) => !match(s, m))) : pick(m))}
+                    onClick={() => (chosen ? remove(m) : pick(m))}
                   >
                     {chosen ? <Check size={16} /> : <Plus size={16} />}
                     <span>
                       {m.name}
-                      {variant && <small>{loadNames[m.load ?? 'total']}</small>}
+                      {m.load !== loadFor(m.name) && <small>{loadNames[m.load ?? 'total']}</small>}
                     </span>
                   </button>
                 )
               })}
               <button type="button" className="btn ql-find" onClick={() => setPicker(true)}>
-                <Search size={16} /> Find or create an exercise
+                <Search size={16} /> Browse all {catalog.length} lifts
               </button>
             </div>
           </div>
+          {!!selected.length && (
+            <section className="ql-counts" aria-label="Selected exercises">
+              <div className="between">
+                <h3>Selected lifts</h3>
+                <span className="muted">Sets optional</span>
+              </div>
+              {selected.map((m) => {
+                const mode = m.load ?? 'total'
+                const variant =
+                  mode !== loadFor(m.name) ||
+                  selected.some((s) => s !== m && s.name.toLowerCase() === m.name.toLowerCase())
+                const label = m.name + (variant ? ', ' + loadNames[mode] : '')
+                return (
+                  <div className="ql-lift" key={movementKey(m)}>
+                    <button
+                      type="button"
+                      className="ql-remove"
+                      aria-label={'Remove ' + label}
+                      onClick={() => remove(m)}
+                    >
+                      <X size={15} />
+                      <span>
+                        {m.name}
+                        {variant && <small>{loadNames[mode]}</small>}
+                      </span>
+                    </button>
+                    <div className="ql-stepper">
+                      <button
+                        type="button"
+                        aria-label={'Subtract a set from ' + label}
+                        disabled={!m.unmeasured}
+                        onClick={() => count(m, -1)}
+                      >
+                        <Minus size={18} />
+                      </button>
+                      <output aria-label={label + ' set count'}>
+                        {m.unmeasured ? m.unmeasured + (m.unmeasured === 1 ? ' set' : ' sets') : '—'}
+                      </output>
+                      <button
+                        type="button"
+                        aria-label={'Add a set to ' + label}
+                        onClick={() => count(m, 1)}
+                      >
+                        <Plus size={18} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </section>
+          )}
           <details className="ql-details">
             <summary>
               Name, duration &amp; notes <ChevronDown size={17} />
@@ -194,7 +253,16 @@ export default function QuickLog({ log, update, toast, initialDate, onClose }: Q
           </div>
         </form>
       </Modal>
-      {picker && <ExercisePicker log={log} onPick={pick} onClose={() => setPicker(false)} />}
+      {picker && (
+        <ExercisePicker
+          log={log}
+          title="Choose exercises"
+          selected={selected}
+          onPick={pick}
+          onRemove={remove}
+          onClose={() => setPicker(false)}
+        />
+      )}
     </>
   )
 }

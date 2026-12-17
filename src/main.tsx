@@ -7,13 +7,17 @@ import {
   ClipboardList,
   ArrowLeftRight,
   Settings2,
+  CircleHelp,
   LockKeyhole,
   ShieldAlert,
   Download,
 } from 'lucide-react'
 import './style.css'
 import { type Log, type Update, type Start, blank, day } from './model'
-import { session, sample } from './training'
+import { session } from './training'
+import { mixedDemo } from './mixedDemo'
+import exampleUrl from '../tests/fixtures/glog-demo-year.yaml?url'
+import Help from './Help'
 import { shift } from './stats'
 import { parse, stringify } from './yaml'
 import { seal, unseal, isSealed } from './protect'
@@ -37,8 +41,10 @@ const nav = [
 ] as const
 type Page = (typeof nav)[number][0]
 // A standalone demo never opens the private database, even on a locked device.
-const demo = new URLSearchParams(location.search).get('demo') === 'year'
-const defaultDate = () => (demo ? shift(day(), -1) : day())
+const example = new URLSearchParams(location.search).get('demo')
+const savedYear = example === 'year'
+const demo = savedYear || example === 'mixed'
+const defaultDate = () => (savedYear ? '2026-12-15' : demo ? shift(day(), -1) : day())
 const getPage = (): Page =>
   nav.find(([p]) => p.toLowerCase() === location.hash.slice(1))?.[0] || (demo ? 'Progress' : 'Train')
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Unable to save changes')
@@ -66,11 +72,12 @@ function rescue(yaml: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 function App() {
-  const [log, setLog] = useState<Log | undefined>(() => (demo ? sample() : undefined)),
+  const [log, setLog] = useState<Log | undefined>(() => (example === 'mixed' ? mixedDemo() : undefined)),
     [status, mark] = useState<'ready' | 'busy' | 'error'>('ready')
   const [page, setPage] = useState(getPage),
     [date, setDate] = useState(defaultDate),
     [show, setShow] = useState(false),
+    [help, setHelp] = useState(false),
     [profile, setProfile] = useState(''),
     [view, setView] = useState(''),
     [alert, problem] = useState(''),
@@ -110,7 +117,15 @@ function App() {
     pass('')
   }
   useEffect(() => {
-    if (!demo)
+    if (savedYear) {
+      fetch(exampleUrl)
+        .then((r) => {
+          if (!r.ok) throw Error('Unable to open the saved demo. Try again online.')
+          return r.text()
+        })
+        .then((text) => activate(parse(text)))
+        .catch((e) => problem(message(e)))
+    } else if (!demo)
       vault
         .read()
         .then(({ yaml, rev: r }) => {
@@ -205,7 +220,7 @@ function App() {
       toast('Finish saving before switching logs')
       return
     }
-    location.assign(demo ? './#train' : './?demo=year#progress')
+    location.assign(demo ? './#train' : './?demo=mixed#progress')
   }
   const start: Start = (r) => {
     setView('')
@@ -253,7 +268,7 @@ function App() {
             </button>
           </form>
         ) : (
-          !alert && <p className="muted">Opening local log…</p>
+          !alert && <p className="muted">{demo ? 'Opening sample year…' : 'Opening local log…'}</p>
         )}
         {alert && (
           <>
@@ -266,16 +281,22 @@ function App() {
             <button className="btn" onClick={() => location.reload()}>
               Retry
             </button>
-            <button
-              className="btn ghost"
-              onClick={async () => {
-                const prev = await vault.previous()
-                if (prev) rescue(prev)
-                else problem('No recovery copy available.')
-              }}
-            >
-              Download previous copy
-            </button>
+            {demo ? (
+              <button className="btn" onClick={swap}>
+                Exit demo
+              </button>
+            ) : (
+              <button
+                className="btn ghost"
+                onClick={async () => {
+                  const prev = await vault.previous()
+                  if (prev) rescue(prev)
+                  else problem('No recovery copy available.')
+                }}
+              >
+                Download previous copy
+              </button>
+            )}
           </>
         )}
       </section>
@@ -315,6 +336,10 @@ function App() {
                       : 'On this device'}
               </span>
             </button>
+            <button className="help-open" aria-label="Help" title="Help" onClick={() => setHelp(true)}>
+              <CircleHelp size={20} />
+              <span>Help</span>
+            </button>
             <button className="icon-btn" aria-label="Settings" onClick={() => setShow(true)}>
               <Settings2 size={21} />
             </button>
@@ -323,7 +348,8 @@ function App() {
       </header>
       {demo && (
         <div className="gl-banner">
-          Demo year · Resets on reload <button onClick={swap}>Exit demo</button>
+          {savedYear ? 'Saved year' : 'Mixed demo'} · Resets on reload{' '}
+          <button onClick={swap}>Exit demo</button>
         </div>
       )}
       {active && page !== 'Train' && (
@@ -393,6 +419,7 @@ function App() {
         )}
         {page === 'Data' && <Data {...props} isDemo={demo} />}
       </div>
+      {help && <Help close={() => setHelp(false)} />}
       {show && (
         <Settings
           {...props}

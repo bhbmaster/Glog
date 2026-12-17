@@ -28,7 +28,7 @@ workouts:
 
 Use one UTF-8 YAML document up to 12 MiB. Indent with spaces. The format remains `glog: 1`. Omit unknown optional values or leave them blank. Unknown keys, anchors, aliases, tags and duplicate keys are rejected to catch conversion mistakes.
 
-- **Workouts** require a real calendar date. A missing name defaults to “Workout”. You can import a dated summary without exercises. Optional fields include `start`, `end`, `seconds`, `source`, `block` and `note`.
+- **Workouts** require a real calendar date. A missing name defaults to “Workout”. You can import a dated summary without exercises. Optional fields include `start`, `end`, `seconds`, `source`, `block`, `note` and [activity details](#cardio-and-sports).
 - **Exercises** can be a list of names, detailed records or both. List `sets` in completion order. Include `unit` (`lb` or `kg`) for weighted sets, starting weights and load increments. See [visits and exercise lists](#visits-and-exercise-lists) for minimal examples.
 - **Sets** need a positive whole number of reps. A weighted set also needs a nonnegative numeric weight. For explicit `load: bodyweight`, reps alone are enough. Repeat a row for every completed set. Optional fields include `type` (`warmup` or `work`), `time`, `seconds`, measured `watts`, `effort` from 0 to 10 and `note`.
 - **Times** accept quoted local hours and minutes or a full ISO timestamp with a timezone offset. Use full timestamps for sessions crossing midnight.
@@ -48,7 +48,7 @@ Use a consistent name for each variation. Glog matches the name and load type to
 
 For a one-arm movement with a single implement, choose `total` and record each side separately. For alternating curls with two dumbbells, `each` means reps **per arm**. Body mass never contributes to external lifting volume.
 
-**Incomplete logs** can retain partial details in a `note` on the workout or exercise. Omit the incomplete sets. The preview summarizes coverage. Missing times and watts stay absent. A full export includes normalized lists, generated IDs and zero external weight for reps-only sets.
+**Incomplete logs** can retain partial details in a `note` on the workout or exercise. When you know how many sets you finished, you can also [record the count](#completed-set-counts) without filling in missing values. Missing times and watts stay absent. A full export includes normalized lists, generated IDs and zero external weight for reps-only sets.
 
 ## Daily entries
 
@@ -74,7 +74,7 @@ entries:
 
 ## Visits and exercise lists
 
-Use one workout per visit. A date is enough to record attendance. Add just the exercises you remember, and include measured sets only where available.
+For a gym visit, a date is enough to record attendance. Add just the exercises you remember, and include measured sets only where available.
 
 ```yaml
 glog: 1
@@ -91,12 +91,59 @@ workouts:
 
 `"Dumbbell curl"` and `{name: "Dumbbell curl"}` mean the same thing. Each saves an exercise with no sets, reps or lifting volume. Glog uses the catalog’s load type for recognized names and `total` for custom names. The display unit comes from the file’s `settings.unit` or defaults to `lb`. These defaults only apply to exercise names without measurements. For a reps-only set, specify `load: bodyweight` explicitly.
 
+## Completed set counts
+
+Glog leaves notes as text. To count the three curl sets described in the note above, use `unmeasured` for the number of additional completed sets without enough detail to list individually. Give a positive whole number. Leave the field out when the number is unknown or zero. Never include sets already listed under `sets` in this count.
+
+```yaml
+glog: 1
+workouts:
+  - date: "2026-03-22"
+    name: "Upper body"
+    exercises:
+      - {name: "Dumbbell curl", unmeasured: 3}
+      - name: "Bench press"
+        unit: lb
+        sets:
+          - {weight: 185, reps: 8, planned: true}
+          - {weight: 185, reps: 8, planned: true}
+        unmeasured: 1
+```
+
+This workout has six completed sets. Only the two bench sets with recorded weights and reps contribute to lifting volume. Use `planned: true` only for sets you confirmed as completed together at the prescribed values. Leave out individual set times unless recorded. Store future workouts under `routines`.
+
+## Cardio and sports
+
+Give each completed activity its own workout with an `activity` section. Only `category` is required inside it. Choose `cardio` or `sport`. Put the activity name, date, optional duration in seconds and any notes on the workout. If you also lifted, put those exercises in a separate workout on the same date. Record each duration once. Pace and speed require a distance, its unit and a duration for the same activity.
+
+```yaml
+glog: 1
+workouts:
+  - date: "2026-03-23"
+    name: "Basketball"
+    activity: {category: sport, mode: game}
+  - date: "2026-03-25"
+    name: "Running"
+    seconds: 1680
+    exercises: []
+    activity:
+      category: cardio
+      mode: training
+      distance: 5
+      distanceUnit: km
+      elevation: 35
+      elevationUnit: m
+      effort: 6
+```
+
+Optional `mode` values are `practice`, `game`, `race` and `training`. Use `distanceUnit` of `mi`, `km`, `m` or `yd` and `elevationUnit` of `ft` or `m` when known. Other optional readings include `calories`, `avgHeartRate` in beats per minute, `effort` from 0 to 10, `level` and `watts`. Use whole numbers for `steps`, `floors` and `intervals`. Omit any unknown values. Existing daily entries with `kind: activity` still work. Record each session once to avoid counting its duration twice.
+
 ## Backups and privacy
 
 **Merge** keeps local settings, including the planner’s optional `skipSquats` preference. Height and weight travel with your entries. Choosing the incoming version of a conflict replaces the whole record, including any missing notes.
 
 **Replace** is for full backups. Partial imports with inferred IDs, names or lists can only be merged. Save a snapshot of your current log first, then confirm replacement. This overwrites local data and settings.
 
-**Workout-only** exports include completed sessions, names, dates, IDs, timing and set measurements. They exclude active sessions, all notes, camera power estimates, daily records, training block labels, routines, settings and deletion history. Pure bodyweight sets share zero external weight. Reimporting an unchanged projection preserves your private notes. Check the remaining names and IDs for private details.
+**Workout-only** exports include completed sessions, names, dates, IDs, timing, set counts, confirmed batch markers, measurements and activity details such as heart rate. They exclude active sessions, all notes, camera power estimates, daily records, training block labels, routines, settings and deletion history. Pure bodyweight sets share zero external weight. Reimporting an unchanged projection preserves your private notes. Check the remaining names, IDs and readings for private details.
 
 **Encrypted** backups contain a YAML envelope labeled `glog_backup` with version 1. The original YAML is protected with AES-256-GCM and a key derived with PBKDF2-HMAC-SHA256 using 600,000 iterations. Choose a unique passphrase of at least 12 characters. Save the exact passphrase separately. Glog cannot recover it. Leave the encrypted document unchanged and open it through **Data**. The passphrase protects that file only.

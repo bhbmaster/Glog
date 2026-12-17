@@ -4,6 +4,8 @@ export type LiftSet = {
   id: string
   weight: number
   reps: number
+  // Completed in a batch at confirmed values. Individual timestamps may be absent.
+  planned?: boolean
   time?: string
   type?: 'work' | 'warmup'
   seconds?: number
@@ -16,6 +18,8 @@ export type Movement = {
   unit: Unit
   load?: Load
   sets: LiftSet[]
+  // Additional completed sets that have no individual row in sets.
+  unmeasured?: number
   target?: number
   reps?: number
   weight?: number
@@ -23,11 +27,28 @@ export type Movement = {
   group?: string
   note?: string
 }
+export type ActivityDetails = {
+  category: 'cardio' | 'sport'
+  mode?: 'practice' | 'game' | 'race' | 'training'
+  distance?: number
+  distanceUnit?: 'mi' | 'km' | 'm' | 'yd'
+  calories?: number
+  avgHeartRate?: number
+  effort?: number
+  elevation?: number
+  elevationUnit?: 'ft' | 'm'
+  steps?: number
+  floors?: number
+  level?: number
+  intervals?: number
+  watts?: number
+}
 export type Session = {
   id: string
   date: string
   name: string
   exercises: Movement[]
+  activity?: ActivityDetails
   start?: string
   end?: string
   seconds?: number

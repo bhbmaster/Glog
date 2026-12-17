@@ -1,0 +1,92 @@
+.help-guide.stack {
+  gap: 17px;
+}
+.help-guide section,
+.help-guide summary,
+.help-guide a {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.help-guide section {
+  align-items: flex-start;
+}
+.help-guide section svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--blue);
+}
+.help-guide p {
+  font-size: 14px;
+  line-height: 1.52;
+  margin-top: 5px;
+  color: var(--muted);
+}
+.help-guide b,
+.help-guide summary {
+  color: var(--ink);
+  font-weight: 550;
+}
+.help-guide a {
+  text-decoration: none;
+}
+.help-guide .gl-link {
+  justify-content: center;
+  min-height: 36px;
+  gap: 6px;
+}
+.help-guide details {
+  border-top: 1px solid var(--line);
+  padding: 12px 0 0;
+}
+.help-guide summary {
+  cursor: pointer;
+  justify-content: space-between;
+  font-size: 14px;
+  list-style: none;
+}
+.help-guide summary::-webkit-details-marker {
+  display: none;
+}
+.help-guide details[open] svg {
+  transform: rotate(180deg);
+}
+.help-demos {
+  padding: 15px 16px 9px;
+  background: var(--bg);
+  display: grid;
+  gap: 8px;
+  border-radius: 14px;
+}
+.help-demos p {
+  margin: 0 0 6px;
+}
+.gl-account .help-open {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.gl-account .help-open:hover {
+  color: var(--blue);
+}
+@media (max-width: 970px) and (min-width: 741px), (max-width: 360px) {
+  .help-open span {
+    display: none;
+  }
+}
+@media (max-width: 860px) and (min-width: 741px) {
+  .gl-header {
+    gap: 11px;
+  }
+  .gl-header .gl-status span {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .gl-account {
+    gap: 10px;
+  }
+}

@@ -13,6 +13,8 @@ import {
   X,
 } from 'lucide-react'
 import Modal from './Modal'
+import ActivityLog from './ActivityLog'
+import { paceText, speedText } from './activityMetrics'
 import ExercisePicker from './ExercisePicker'
 import { loadNames, renamedMovement } from './picker'
 import {
@@ -27,7 +29,14 @@ import {
   type Unit,
 } from './model'
 import { elapsed, fmt, nfmt, template } from './training'
-import { detailLevel, sessionSummary } from './stats'
+import {
+  recordedMovements,
+  activityLabel,
+  detailLevel,
+  loggedSeconds,
+  sessionSummary,
+  unmeasuredSets,
+} from './stats'
 import './sessiondetail.css'
 
 type DetailProps = Props & { id: string; start: Start; onClose: () => void }
@@ -70,6 +79,51 @@ function labelWithoutWorkSets(s: Session) {
   if (level === 'exercises') return 'Exercises only'
   return s.start || s.end || hasTime(s) ? 'Timing only' : 'Visit only'
 }
+function ActivitySummary({ s }: { s: Session }) {
+  const activity = s.activity!
+  const duration = loggedSeconds(s)
+  const facts: [string, string][] = []
+  function show(label: string, value?: number, unit = '') {
+    if (value != null) facts.push([label, nfmt(value) + unit])
+  }
+  if (duration != null) {
+    const fraction = String(duration).match(/\.\d+$/)?.[0] ?? ''
+    facts.push(['Duration', fmt(duration) + fraction])
+  }
+  show(
+    'Distance',
+    activity.distance,
+    activity.distanceUnit ? ' ' + activity.distanceUnit : ' (unit unknown)',
+  )
+  const pace = paceText(activity, duration)
+  const speed = speedText(activity, duration)
+  if (pace) facts.push(['Pace', pace])
+  if (speed) facts.push(['Speed', speed])
+  show('Calories', activity.calories, ' kcal')
+  show('Avg heart rate', activity.avgHeartRate, ' bpm')
+  show('Effort', activity.effort, '/10')
+  show(
+    'Elevation gain',
+    activity.elevation,
+    activity.elevationUnit ? ' ' + activity.elevationUnit : ' (unit unknown)',
+  )
+  show('Steps', activity.steps)
+  show('Floors', activity.floors)
+  show('Level', activity.level)
+  show('Intervals', activity.intervals)
+  show('Power', activity.watts, ' W')
+  if (!facts.length) return null
+  return (
+    <div className="sd-summary sd-activity">
+      {facts.map(([label, value]) => (
+        <div key={label}>
+          <span>{label}</span>
+          <strong>{value}</strong>
+        </div>
+      ))}
+    </div>
+  )
+}
 function Summary({ s, unit }: { s: Session; unit: Unit }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -78,11 +132,16 @@ function Summary({ s, unit }: { s: Session; unit: Unit }) {
     return () => window.clearInterval(id)
   }, [s.active, s.pausedAt])
   const stats = sessionSummary(s, unit)
+  const counted = unmeasuredSets(s)
   if (!stats.sets) {
-    const count = s.exercises.length
+    const count = recordedMovements(s).length
     return (
       <div className="sd-summary sd-brief">
-        <b>{labelWithoutWorkSets(s)}</b>
+        <b>
+          {counted
+            ? nfmt(counted) + (counted === 1 ? ' set' : ' sets') + ' · Count only'
+            : labelWithoutWorkSets(s)}
+        </b>
         {count > 0 && (
           <span>
             {count} {count === 1 ? 'exercise' : 'exercises'}
@@ -99,6 +158,9 @@ function Summary({ s, unit }: { s: Session; unit: Unit }) {
   }
   const working = s.exercises.filter((m) => m.sets.some((t) => t.type !== 'warmup'))
   const external = working.some((m) => m.load !== 'bodyweight' && m.load !== 'assisted')
+  const exerciseCount = s.exercises.filter(
+    (m) => m.unmeasured || m.sets.some((t) => t.type !== 'warmup'),
+  ).length
   return (
     <div className="sd-summary">
       <div>
@@ -107,16 +169,22 @@ function Summary({ s, unit }: { s: Session; unit: Unit }) {
       </div>
       <div>
         <span>Work sets</span>
-        <strong>{stats.sets}</strong>
+        <strong>{nfmt(stats.sets + counted)}</strong>
       </div>
       <div>
-        <span>Reps</span>
+        <span>{counted ? 'Known reps' : 'Reps'}</span>
         <strong>{stats.reps}</strong>
       </div>
       <div>
         <span>{external ? 'Volume · ' + unit : 'Exercises'}</span>
-        <strong>{external ? nfmt(stats.volume) : working.length}</strong>
+        <strong>{external ? nfmt(stats.volume) : exerciseCount}</strong>
       </div>
+      {counted > 0 && (
+        <p className="sd-wide muted">
+          {nfmt(counted)} {counted === 1 ? 'set counts' : 'sets count'} toward work sets only. Reps and
+          volume use recorded details.
+        </p>
+      )}
       {external && working.some((m) => m.load === 'bodyweight' || m.load === 'assisted') && (
         <p className="sd-wide muted">Volume includes only external weight lifted in work sets.</p>
       )}
@@ -129,7 +197,7 @@ function LiftRecord({ m }: { m: Movement }) {
       <div className="between">
         <h3>{m.name}</h3>
         <span className="muted">
-          {m.sets.length ? loadNames[m.load ?? 'total'] : 'Sets not recorded'}
+          {m.sets.length ? loadNames[m.load ?? 'total'] : m.unmeasured ? 'Count only' : 'Sets not recorded'}
           {m.group ? ' · Group ' + m.group : ''}
         </span>
       </div>
@@ -137,6 +205,7 @@ function LiftRecord({ m }: { m: Movement }) {
       {m.sets.map((s, i) => {
         const extra = [
           s.type === 'warmup' ? 'Warm-up' : '',
+          s.planned ? 'Completed as planned' : '',
           s.effort == null ? '' : 'RPE ' + s.effort,
           s.seconds == null ? '' : nfmt(s.seconds) + ' s',
           s.watts == null
@@ -153,6 +222,15 @@ function LiftRecord({ m }: { m: Movement }) {
           </div>
         )
       })}
+      {!!m.unmeasured && (
+        <p className="sd-counted">
+          {nfmt(m.unmeasured)} {m.sets.length ? 'additional ' : ''}
+          {m.unmeasured === 1 ? 'set' : 'sets'}
+          <span className="muted">
+            {m.load === 'bodyweight' ? 'Reps not recorded' : 'Weight and reps not recorded'}
+          </span>
+        </p>
+      )}
     </section>
   )
 }
@@ -191,7 +269,10 @@ function SetEditor({
             onChange={(e) => {
               const w = e.currentTarget.valueAsNumber
               patch((row) => {
-                if (w !== row.weight) clearEstimate(row)
+                if (w !== row.weight) {
+                  clearEstimate(row)
+                  delete row.planned
+                }
                 row.weight = w
               })
             }}
@@ -208,6 +289,7 @@ function SetEditor({
           onChange={(e) => {
             const reps = e.currentTarget.valueAsNumber
             patch((row) => {
+              if (row.reps !== reps) delete row.planned
               row.reps = reps
             })
           }}
@@ -218,6 +300,7 @@ function SetEditor({
           onChange={(e) =>
             patch((row) => {
               row.type = e.target.value as LiftSet['type']
+              delete row.planned
             })
           }
         >
@@ -236,6 +319,7 @@ function SetEditor({
         onClick={() => setOpen(!open)}
       >
         {s.time ? clock(s.time) + ' · ' : ''}Details
+        {s.planned ? ' · As planned' : ''}
         {s.watts != null ? ' · ' + nfmt(s.watts) + ' W' : ''}
         <ChevronDown size={14} />
       </button>
@@ -332,9 +416,10 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
   const [error, setError] = useState('')
   const top = useRef<HTMLDivElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
+  const filled = useRef(new Set<string>())
   const current = session.active
   const s = draft || session
-  const canRepeat = s.exercises.length > 0
+  const canRepeat = !s.activity && s.exercises.length > 0
   // Identify previous loads by set ID so reordering or removing exercises cannot
   // attach a correction to the wrong lift. The editor does not move sets across lifts.
   const originalBySet = useMemo(
@@ -349,6 +434,11 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
   const remaining = draft && new Set(draft.exercises.flatMap((m) => m.sets.map((t) => t.id)))
   const removed = remaining
     ? session.exercises.reduce((total, m) => total + m.sets.filter((t) => !remaining.has(t.id)).length, 0)
+    : 0
+  const fewerCounted = draft
+    ? unmeasuredSets(session) -
+      unmeasuredSets(draft) -
+      [...filled.current].filter((id) => remaining?.has(id)).length
     : 0
   const otherActive = log.workouts.some((w) => w.active && w.id !== session.id)
   function change(f: (copy: Session) => void) {
@@ -369,6 +459,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
     focusTop()
   }
   function cancel() {
+    filled.current.clear()
     setDraft(null)
     setPickIndex(null)
     setError('')
@@ -384,7 +475,12 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
     saved.name = saved.name.trim()
     saved.exercises.forEach((m) => {
       m.name = m.name.trim()
-      if (relabeled(m)) m.sets.forEach(clearEstimate)
+      if (relabeled(m)) {
+        m.sets.forEach((t) => {
+          clearEstimate(t)
+          delete t.planned
+        })
+      }
       if (m.load === 'bodyweight' && m.sets.length) {
         if (originalBySet.get(m.sets[0]?.id)?.m.load !== 'bodyweight') m.weight = 0
         for (const t of m.sets) {
@@ -443,7 +539,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
       return
     }
     onClose()
-    toast('Workout deleted')
+    toast(session.activity ? 'Activity deleted' : 'Workout deleted')
   }
   function move(i: number, direction: number) {
     change((copy) => {
@@ -464,11 +560,26 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
       }
     })
   }
+  function appendSet(m: Movement, fromCount = false) {
+    const id = uid()
+    if (fromCount) {
+      if (!m.unmeasured) return
+      m.unmeasured = m.unmeasured - 1 || undefined
+      filled.current.add(id)
+    }
+    // Never assume a previous weight, rep count or time for a count-only set.
+    const previous = fromCount ? undefined : (m.sets.at(-1) ?? (current ? m : undefined))
+    m.sets.push({
+      id,
+      weight: m.load === 'bodyweight' ? 0 : (previous?.weight ?? NaN),
+      reps: previous?.reps ?? (current && !fromCount ? 8 : NaN),
+    })
+  }
   function pick(movement: Movement) {
     if (pickIndex == null) return
     const previous = s.exercises[pickIndex]
     setPickIndex(null)
-    if (previous?.sets.length) return
+    if (previous?.sets.length || previous?.unmeasured) return
     // A picker suggestion is a target for training, never a historical result.
     const chosen: Movement = current
       ? movement
@@ -488,8 +599,24 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
         addButton.current?.previousElementSibling?.scrollIntoView({ block: 'center' }),
       )
   }
+  if (draft && session.activity) {
+    return (
+      <ActivityLog
+        log={log}
+        update={update}
+        toast={toast}
+        choice={{ name: session.name, ...session.activity }}
+        existing={session}
+        onClose={cancel}
+      />
+    )
+  }
   const details = (
-    <Modal title={draft ? 'Edit workout' : 'Workout details'} onClose={onClose} wide>
+    <Modal
+      title={draft ? 'Edit workout' : s.activity ? 'Activity details' : 'Workout details'}
+      onClose={onClose}
+      wide
+    >
       <div className="sd-root" ref={top}>
         {!draft ? (
           <div className="stack">
@@ -497,19 +624,20 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
               <div>
                 <div className="eyebrow">
                   {dateText(s.date)}
+                  {s.activity && (s.activity.category === 'cardio' ? ' · Cardio' : ' · Sport')}
                   {current ? (s.pausedAt ? ' · Paused' : ' · Active') : ''}
                 </div>
-                <h2>{s.name}</h2>
+                <h2>{s.activity ? activityLabel(s) : s.name}</h2>
                 {(s.block || s.source) && (
                   <p className="muted">{[s.block, s.source].filter(Boolean).join(' · ')}</p>
                 )}
               </div>
               <button type="button" className="btn" onClick={edit}>
                 <Pencil size={16} />
-                Edit workout
+                {s.activity ? 'Edit activity' : 'Edit workout'}
               </button>
             </div>
-            <Summary s={s} unit={log.settings.unit} />
+            {s.activity ? <ActivitySummary s={s} /> : <Summary s={s} unit={log.settings.unit} />}
             {error && (
               <p role="alert" className="sd-warning">
                 {error}
@@ -585,10 +713,10 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                 </div>
               </form>
             )}
-            {s.exercises.map((m, i) => (
+            {(s.active ? s.exercises : recordedMovements(s)).map((m, i) => (
               <LiftRecord key={i} m={m} />
             ))}
-            {!s.exercises.length && (
+            {!s.activity && !s.exercises.length && (
               <p className="muted">Use Edit workout to add exercises whenever you like.</p>
             )}
             {!remove ? (
@@ -602,7 +730,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                   }}
                 >
                   <Trash2 size={16} />
-                  Delete workout
+                  {s.activity ? 'Delete activity' : 'Delete workout'}
                 </button>
               </div>
             ) : (
@@ -616,7 +744,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                     Confirm deletion
                   </button>
                   <button className="btn" type="button" onClick={() => setRemove(false)}>
-                    Keep workout
+                    {s.activity ? 'Keep activity' : 'Keep workout'}
                   </button>
                 </div>
               </div>
@@ -763,7 +891,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                     <div className="field sd-wide">
                       <div className="between">
                         <label htmlFor={'sd-name-' + i}>Exercise</label>
-                        {!m.sets.length && (
+                        {!m.sets.length && !m.unmeasured && (
                           <button
                             type="button"
                             className="gl-link sd-swap"
@@ -815,7 +943,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                             d.unit = e.target.value as Unit
                             if (!d.sets.length) {
                               d.weight = undefined
-                              d.step = d.unit === 'lb' ? 5 : 2.5
+                              if (current) d.step = d.unit === 'lb' ? 5 : 2.5
                             }
                           })
                         }
@@ -858,29 +986,45 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                         patch={(f) => patch((d) => f(d.sets[j]))}
                         remove={() =>
                           patch((d) => {
+                            if (filled.current.delete(t.id)) d.unmeasured = (d.unmeasured ?? 0) + 1
                             d.sets.splice(j, 1)
                           })
                         }
                       />
                     ))}
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() =>
-                        patch((d) => {
-                          // Leave unknown historical numbers blank in the required fields.
-                          const previous = d.sets.at(-1) ?? (current ? d : undefined)
-                          d.sets.push({
-                            id: uid(),
-                            weight: d.load === 'bodyweight' ? 0 : (previous?.weight ?? NaN),
-                            reps: previous?.reps ?? (current ? 8 : NaN),
-                          })
-                        })
-                      }
-                    >
+                    <button type="button" className="btn" onClick={() => patch((d) => appendSet(d))}>
                       <Plus size={16} />
-                      Add set
+                      {m.unmeasured ? 'Add another set' : 'Add set'}
                     </button>
+                  </div>
+                  <div className="sd-count-edit">
+                    <label className="field">
+                      Sets without details
+                      <input
+                        aria-label={m.name + ' sets without details'}
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        max={Number.MAX_SAFE_INTEGER}
+                        placeholder="Optional"
+                        value={m.unmeasured ?? ''}
+                        onChange={(e) =>
+                          patch((d) => {
+                            d.unmeasured = e.target.valueAsNumber || undefined
+                          })
+                        }
+                      />
+                    </label>
+                    {Number.isSafeInteger(m.unmeasured) && (m.unmeasured ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => patch((d) => appendSet(d, true))}
+                      >
+                        <Pencil size={15} /> Fill in one set
+                      </button>
+                    )}
+                    <p className="muted">Count only sets without a row above.</p>
                   </div>
                 </section>
               )
@@ -899,6 +1043,11 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
               {removed > 0 && (
                 <p className="sd-warning">
                   {removed} {removed === 1 ? 'set' : 'sets'} will be removed on save.
+                </p>
+              )}
+              {fewerCounted > 0 && (
+                <p className="sd-warning">
+                  {nfmt(fewerCounted)} fewer {fewerCounted === 1 ? 'set' : 'sets'} without details.
                 </p>
               )}
               <div className="between">
