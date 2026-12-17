@@ -1,6 +1,6 @@
 # Glog
 
-[Open Glog](https://bhbmaster.github.io/Glog/) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
+[Open Glog](https://bhbmaster.github.io/Glog/) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Try Recovery](https://bhbmaster.github.io/Glog/?demo=mixed#recovery) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
 
 Glog is a phone and desktop training journal. There is no account or log server. The app saves a YAML document in this browser's IndexedDB. After the first online visit, a service worker caches the app for offline use. On iPhone open the site in Safari and choose **Share → Add to Home Screen**. Use the same browser or installed copy each time.
 
@@ -41,11 +41,23 @@ Both demos run in memory, separately from your personal log. Reload to reset or 
 
 **Progress → Year** covers 365 days through your latest completed workout. Tap a month, legend count or exercise to see its workouts. Compare two consecutive 28-day periods and tap either period for its records. Multiple workouts on one day count as one training day. Only recorded measurements contribute to lifting volume and rep records. The cardio panel computes pace and speed from workouts with both distance and time. **Training** compares lifts. **Timeline** lines up activity and daily trends.
 
-## A workout for today
+## Recovery and a workout for today
+
+Open **Progress → Recovery** or [try the sample map](https://bhbmaster.github.io/Glog/?demo=mixed#recovery). Tap a muscle on the front or back view, or choose one of 14 groups in the list. You'll see when you trained it, the exercises involved and the working sets recorded over seven calendar days.
+
+Higher scores mean less recent work. Gray means no matching activity. A working set affects each main muscle and gives half that load to each supporting muscle. The effect fades by 35% each day. Count-only sets count in full. A recognized exercise name or timed activity can affect the estimate without adding sets. A visit alone still counts toward attendance. The map is a planning aid. It cannot measure soreness, injury or physical recovery.
 
 Choose **Train → Suggest**. Pick a time, equipment and focus. The preview includes your recent working sets by area and lets you swap or exclude lifts. Choose preferred lifts in **Preferences** to prioritize available variations for the selected focus. Set a goal and experience level under Preferences. Use **Remember settings** to keep those choices. Tap **Use workout** to load the list. You can change any target before recording a set.
 
-**Fresh muscles** prioritizes areas trained less recently using the last seven calendar days. This is a training history summary. It cannot measure physical recovery. New exercises start without an assumed load. Tap the book icon to see your exercise history and next target. After logging, you can rate how many reps you had left. A weight increase requires two completed targets at the same load with manageable effort recorded on each target set. Rest time adjustments apply to the current break.
+You can also tap **Suggest workout** on the map when no workout is active. **Fresh muscles** uses recent training to favor muscles with a light workload. New exercises start without an assumed load. Tap the book icon to see your exercise history and next target. After logging, you can rate how many reps you had left. A weight increase requires two completed targets at the same load with manageable effort recorded on each target set. Rest time adjustments apply to the current break.
+
+## Save a gym
+
+1. Go to **Settings → Default gym → New gym**. Give it a name like Home or Downtown.
+2. Choose a starting preset, then check the equipment you have. For an adjustable bench, check each supported angle. Floor exercises are always available.
+3. Tap **Save gym**. Changes under **Default gym** save immediately. Select a gym and tap **Edit gym** to update or remove it. You can switch gyms in **Train → Suggest** and **Plan**. Suggestions, swaps and new plans use the selected equipment. Saved routines and workout history stay intact.
+
+To transfer your [gym profiles](docs/yaml.md#saved-gyms), export a full backup and select **Use file settings** when merging it on your other device.
 
 ## Year in review
 
@@ -79,9 +91,21 @@ Open **Settings → Body profile**. Enter either weight or height, or both. Use 
 
 ## Move between devices
 
-1. On the first device, use **Data → Export YAML**. Choose a full backup for transfer. Save it to Files or another private location.
-2. On the other device, choose the file under **Data**. Review additions, conflicts and deletions. Merge preserves local settings. Replacement requires a full backup and explicit confirmation.
-3. For another gym app, use **Data → Workouts → Copy AI prompt**, provide the old log to a converter you trust, then paste its YAML and check the preview. Keep IDs when editing an export. Unchanged records import just once.
+Glog saves automatically in this browser. **File transfers are manual.** Use one device at a time and wait for Dropbox or Google Drive to finish uploading before switching.
+
+1. Finish your workout. Open **Data → Export YAML → Full backup**. On a phone, tap **Share file** and choose a private folder in [Files, Dropbox or Google Drive](docs/yaml.md#sharing-a-backup-between-devices). For encrypted files, tap **Prepare to share** first. If sharing is unavailable, download the file and move it from Downloads.
+2. On the next device, open **Data → Choose a file** and select the latest backup. Review the merge before logging. Full backups match records by ID only. When offered, check **Use file settings** to replace all local settings with those in the backup, including saved gyms, units, goals, preferences and your pinned routine.
+3. After training, export another full backup. Keep earlier copies until you've checked the latest one.
+
+If **Open journal** appears in Data, you can [link a full backup for this tab](docs/yaml.md#linked-journal-files). Use **Save to file** after making changes. This overwrites the selected file with the whole combined log, including your settings choices. Reopen and merge if the file changed. Glog has no live sync or cloud sign-in.
+
+For another gym app, use **Data → Workouts → Copy AI prompt**, provide the old log to a converter you trust, then paste its YAML and check the preview. Keep IDs when editing an export.
+
+## Clear or restore workout history
+
+Export a full backup first. **Settings → Workout history → Clear workout history** removes finished workouts, visits and completed activities from this browser. It keeps your current workout, routines, gyms, settings, rest days, plans, imported year reports and other daily entries.
+
+**Restore history** adds back missing records from the last clear while preserving current edits. You can restore once in this browser. Clearing again, changing local encryption or clearing site data removes the previous undo copy. [Deletion markers travel with full backups](docs/yaml.md#clearing-and-restoring-history).
 
 ## Privacy
 

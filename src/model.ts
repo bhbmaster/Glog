@@ -98,6 +98,7 @@ export type Routine = {
   note?: string
   updated?: string
 }
+export type GymProfile = { id: string; name: string; gear: string[] }
 export type Settings = {
   unit: Unit
   rest: number
@@ -107,6 +108,8 @@ export type Settings = {
   days?: number
   minutes?: number
   equipment?: string
+  gyms?: GymProfile[]
+  gymId?: string
   hidePrivate?: boolean
   skipSquats?: boolean
   experience?: string

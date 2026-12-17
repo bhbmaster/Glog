@@ -40,7 +40,19 @@ import {
   type Routine,
   type Load,
 } from './model'
-import { session, starter, elapsed, sum, nfmt, fmt, previousOccurrence, done, addSet, end } from './training'
+import {
+  session,
+  starter,
+  elapsed,
+  sum,
+  nfmt,
+  fmt,
+  previousOccurrence,
+  done,
+  addSet,
+  end,
+  completedWorkouts,
+} from './training'
 import ExercisePicker from './ExercisePicker'
 import { loadNames, renamedMovement } from './picker'
 import Bar from './Bar'
@@ -61,6 +73,7 @@ import LiftGuide from './LiftGuide'
 import { recordHint } from './lastSet'
 import './train.css'
 type TrainProps = Props & {
+  suggestOnOpen?: boolean
   start: Start
   openSession: (id: string) => void
   openPlan: () => void
@@ -331,16 +344,14 @@ export default function Train({
   openSettings,
   start,
   demo,
+  suggestOnOpen,
 }: TrainProps) {
   const unit = log.settings.unit,
     active = log.workouts.find((w) => w.active)
+  const today = day()
   const recent = useMemo(
-    () =>
-      log.workouts
-        .filter((w) => !w.active)
-        .reverse()
-        .sort(newestSession),
-    [log.workouts],
+    () => completedWorkouts(log.workouts, today).reverse().sort(newestSession),
+    [log.workouts, today],
   )
   // Keep a quick report in history without making it the next lifting
   // prescription. A named visit can still be repeated on explicit request.
@@ -375,7 +386,7 @@ export default function Train({
     draft?: typeof preview
     selected?: number
   }>()
-  const [dialog, modal] = useState<Dialog>(),
+  const [dialog, modal] = useState<Dialog | undefined>(suggestOnOpen && !active ? 'today' : undefined),
     [clock, tick] = useState(Date.now()),
     [savedName, rename] = useState('')
   const w = active || fallback,
@@ -793,7 +804,7 @@ export default function Train({
       <header className="page-title t-title">
         <div>
           <div className="eyebrow">
-            {dateName(active ? w.date : day())} <span>/</span>{' '}
+            {dateName(active ? w.date : today)} <span>/</span>{' '}
             {active
               ? w.pausedAt
                 ? 'Paused'
@@ -1281,6 +1292,8 @@ export default function Train({
       {dialog === 'today' && !active && (
         <Today
           log={log}
+          update={update}
+          toast={toast}
           close={close}
           useRoutine={(r, prefs, remember) => {
             if (
@@ -1291,6 +1304,7 @@ export default function Train({
                   goal,
                   minutes,
                   equipment,
+                  gymId: prefs.gymId,
                   skipSquats,
                   experience,
                   focus,

@@ -43,8 +43,10 @@ import {
   type RoutineRow,
 } from './routineEditor'
 import type { PlanPrefs } from './planner'
+import { completedWorkouts } from './training'
 import { loadNames, renamedMovement } from './picker'
 import ExercisePicker from './ExercisePicker'
+import GymPicker from './GymPicker'
 import Modal from './Modal'
 import './plan.css'
 
@@ -69,12 +71,15 @@ function newBlock(log: Log) {
   return 'Block ' + i
 }
 function defaultPrefs(log: Log): PlanPrefs {
-  const { goal, days, minutes, equipment } = log.settings
+  const { goal, days, minutes, equipment, gymId, gyms } = log.settings
+  const selected = gyms?.find((gym) => gym.id === gymId)
+  const preset = equipment && equipmentTypes.includes(equipment) ? equipment : 'Full gym'
   return {
     goal: goal && goals.includes(goal) ? goal : 'Strength',
     days: Math.min(days || 3, 6),
     minutes: Math.max(20, Math.min(90, 5 * Math.round((minutes || 45) / 5))),
-    equipment: equipment && equipmentTypes.includes(equipment) ? equipment : 'Full gym',
+    equipment: gymId && !selected ? 'Bodyweight' : preset,
+    gymId: selected?.id,
     block: newBlock(log),
     exclude: log.settings.exclude ?? [],
     skipSquats: !!log.settings.skipSquats,
@@ -136,18 +141,19 @@ function Generator({ log, update, toast, done }: { done: (id: string) => void } 
   const r = routines[pick]
   const hasEmpty = routines.some((x) => !x.exercises.length)
   const collision = log.routines.some((x) => x.block?.toLowerCase() === prefs.block.trim().toLowerCase())
-  const history = log.workouts.some(
-    (w) => !w.active && w.exercises.some((e) => e.sets.some((s) => s.type !== 'warmup')),
+  const history = completedWorkouts(log.workouts).some((w) =>
+    w.exercises.some((e) => e.sets.some((s) => s.type !== 'warmup')),
   )
   function save() {
     if (hasEmpty || !prefs.block.trim() || collision) return
     if (
       !update((next) => {
         next.routines.unshift(...routines.map((x) => ({ ...x, updated: iso() })))
-        const { goal, equipment, days, minutes, skipSquats } = prefs
+        const { goal, equipment, gymId, days, minutes, skipSquats } = prefs
         Object.assign(next.settings, {
           goal,
           equipment,
+          gymId,
           days,
           minutes,
           skipSquats: skipSquats || undefined,
@@ -179,14 +185,14 @@ function Generator({ log, update, toast, done }: { done: (id: string) => void } 
             <option value="Consistency">Build a habit</option>
           </select>
         </label>
-        <label className="field">
-          Equipment
-          <select value={prefs.equipment} onChange={(e) => setPrefs({ ...prefs, equipment: e.target.value })}>
-            {equipmentTypes.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
+        <GymPicker
+          log={log}
+          update={update}
+          toast={toast}
+          equipment={prefs.equipment}
+          gymId={prefs.gymId}
+          onChange={(equipment, gymId) => setPrefs({ ...prefs, equipment, gymId })}
+        />
         <label className="pl-skip">
           <input
             type="checkbox"
@@ -273,12 +279,16 @@ function Generator({ log, update, toast, done }: { done: (id: string) => void } 
             ))}
           </div>
         )}
-        <p className="pl-caption">
-          {history
-            ? 'Targets use your recent working sets.'
-            : 'Pick a comfortable starting weight during your first session.'}{' '}
-          Remove an exercise here to exclude it across the block.
-        </p>
+        {!!r.exercises.length && (
+          <p className="pl-caption">
+            {history
+              ? 'Targets use your recent working sets.'
+              : r.exercises.some((m) => m.load !== 'bodyweight')
+                ? 'Choose a comfortable weight on your first set.'
+                : 'Adjust your reps as you train.'}{' '}
+            Remove an exercise here to exclude it across the block.
+          </p>
+        )}
         <ExerciseList
           routine={r}
           omit={(name) => setPrefs({ ...prefs, exclude: [...prefs.exclude, name] })}
@@ -299,7 +309,14 @@ function Generator({ log, update, toast, done }: { done: (id: string) => void } 
           </div>
         )}
         {hasEmpty && (
-          <p className="pl-error">A day has no exercises. Restore a movement or change the schedule.</p>
+          <p className="pl-error" role="alert">
+            No matching exercises for{' '}
+            {routines
+              .filter((x) => !x.exercises.length)
+              .map((x) => x.name)
+              .join(', ')}
+            . Restore an exercise, change equipment or try fewer days.
+          </p>
         )}
         {routines.some((x) => estimate(log, x) > prefs.minutes) && (
           <p className="pl-error">
@@ -784,8 +801,8 @@ function RoutineView({
   const base = adapt ? { ...r, exercises: adjusted.map((x) => x.next) } : r
   const view = brief ? shortVersion(log, base, time) : base
   const removed = base.exercises.length - view.exercises.length
-  const past = log.workouts
-    .filter((w) => !w.active && w.name === r.name && w.block === r.block)
+  const past = completedWorkouts(log.workouts)
+    .filter((w) => w.name === r.name && w.block === r.block)
     .reverse()
     .sort(newestSession)[0]
   return (
@@ -923,13 +940,9 @@ export default function Plan(props: Props & { start: Start }) {
   const activeRoutine = routines.find((r) => r.id === selected)
   const block = activeRoutine ? activeRoutine.block || '' : blocks[0]
   const group = routines.filter((r) => (r.block || '') === block)
-  const history = log.workouts
-    .filter(
-      (w) =>
-        !w.active &&
-        w.exercises.some(
-          (m) => m.completedSeconds || m.unmeasured || m.sets.some((t) => t.type !== 'warmup'),
-        ),
+  const history = completedWorkouts(log.workouts)
+    .filter((w) =>
+      w.exercises.some((m) => m.completedSeconds || m.unmeasured || m.sets.some((t) => t.type !== 'warmup')),
     )
     .reverse()
     .sort(newestSession)

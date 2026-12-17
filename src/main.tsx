@@ -22,6 +22,8 @@ import { shift } from './stats'
 import { parse, stringify } from './yaml'
 import { seal, unseal, isSealed } from './protect'
 import * as vault from './vault'
+import { clearHistory, restoreHistory } from './historyReset'
+import type { LinkedFile } from './journalFile'
 import Train from './Train'
 import Progress from './Progress'
 import Daily from './Daily'
@@ -46,7 +48,9 @@ const savedYear = example === 'year'
 const demo = savedYear || example === 'mixed'
 const defaultDate = () => (savedYear ? '2026-12-15' : demo ? shift(day(), -1) : day())
 const getPage = (): Page =>
-  nav.find(([p]) => p.toLowerCase() === location.hash.slice(1))?.[0] || (demo ? 'Progress' : 'Train')
+  location.hash === '#recovery'
+    ? 'Progress'
+    : nav.find(([p]) => p.toLowerCase() === location.hash.slice(1))?.[0] || (demo ? 'Progress' : 'Train')
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Unable to save changes')
 function Brand() {
   return (
@@ -76,6 +80,9 @@ function App() {
     [status, mark] = useState<'ready' | 'busy' | 'error'>('ready')
   const [page, setPage] = useState(getPage),
     [date, setDate] = useState(defaultDate),
+    [hasArchive, setArchive] = useState(false),
+    [suggestOnOpen, openSuggestion] = useState(false),
+    [linked, setLinked] = useState<LinkedFile & { dirty?: boolean }>(),
     [show, setShow] = useState(false),
     [help, setHelp] = useState(false),
     [profile, setProfile] = useState(''),
@@ -103,6 +110,7 @@ function App() {
   function go(p: Page, d?: string) {
     if (p === 'Daily') setDate(d || defaultDate())
     setPage(p)
+    openSuggestion(false)
     location.hash = p.toLowerCase()
     window.scrollTo(0, 0)
   }
@@ -130,6 +138,10 @@ function App() {
         .read()
         .then(({ yaml, rev: r }) => {
           rev.current = r
+          void vault
+            .historyArchive()
+            .then((raw) => setArchive(!!raw))
+            .catch(() => setArchive(false))
           setFallback(yaml)
           if (isSealed(yaml)) {
             lock(yaml)
@@ -139,6 +151,7 @@ function App() {
         })
         .catch((e) => problem(message(e)))
     const navigate = () => {
+      openSuggestion(false)
       setPage(getPage())
       window.scrollTo(0, 0)
     }
@@ -189,10 +202,39 @@ function App() {
     current.current = next
     setLog(next)
     if (!demo) {
+      setLinked((file) => (file && !file.dirty ? { ...file, dirty: true } : file))
       save(yaml)
       if (!rev.current) void vault.persist()
     }
     return true
+  }
+  async function changeHistory(action: 'clear' | 'restore') {
+    if (demo || protecting.current || status !== 'ready') throw Error('Wait for this log to finish saving.')
+    protecting.current = true
+    mark('busy')
+    try {
+      await sequence.current
+      const draft = structuredClone(current.current)
+      const p = key.current
+      const change = action === 'clear' ? { clear: clearHistory(draft) } : 'restore'
+      if (change === 'restore') {
+        const snapshot = await vault.historyArchive()
+        if (!snapshot) throw Error('The undo copy is unavailable.')
+        restoreHistory(draft, parse(p ? await unseal(snapshot.yaml, p) : snapshot.yaml), snapshot.stamp)
+      }
+      const raw = stringify(draft)
+      rev.current = await vault.write(p ? await seal(raw, p) : raw, rev.current, false, change)
+      setLinked(undefined)
+      current.current = draft
+      setLog(draft)
+      setArchive(action === 'clear')
+      setView('')
+      problem('')
+      toast(action === 'clear' ? 'Workout history cleared' : 'Workout history restored')
+    } finally {
+      protecting.current = false
+      mark('ready')
+    }
   }
   async function protect(p: string) {
     if (protecting.current || demo) return
@@ -203,6 +245,8 @@ function App() {
       const text = stringify(current.current)
       rev.current = await vault.write(p ? await seal(text, p) : text, rev.current, true)
       key.current = p
+      setArchive(false)
+      setLinked(undefined)
       setSafe(!!p)
       problem('')
       mark('ready')
@@ -320,7 +364,10 @@ function App() {
             ))}
           </nav>
           <div className="gl-account">
-            <button onClick={() => go('Data')} className={'gl-status ' + (status === 'ready' ? '' : 'warn')}>
+            <button
+              onClick={() => go('Data')}
+              className={'gl-status ' + (status === 'ready' && !linked?.dirty ? '' : 'warn')}
+            >
               <i />
               {safe && !demo && <LockKeyhole size={13} />}
               <span>
@@ -330,7 +377,11 @@ function App() {
                     ? 'Unsaved'
                     : status === 'busy'
                       ? 'Saving…'
-                      : 'On this device'}
+                      : linked?.dirty
+                        ? 'Local changes'
+                        : linked
+                          ? 'File linked'
+                          : 'On this device'}
               </span>
             </button>
             <button className="help-open" aria-label="Help" title="Help" onClick={() => setHelp(true)}>
@@ -384,6 +435,7 @@ function App() {
         {page === 'Train' && (
           <Train
             {...props}
+            suggestOnOpen={suggestOnOpen}
             openVisit={() => setVisitDate(day())}
             start={start}
             openSession={setView}
@@ -407,6 +459,16 @@ function App() {
         {page === 'Progress' && (
           <Progress
             {...props}
+            recoveryDate={savedYear ? defaultDate() : day()}
+            showRecovery={location.hash === '#recovery'}
+            suggest={
+              active
+                ? undefined
+                : () => {
+                    go('Train')
+                    openSuggestion(true)
+                  }
+            }
             isDemo={demo}
             openProfile={openProfile}
             openSession={setView}
@@ -415,10 +477,21 @@ function App() {
           />
         )}
         {page === 'Data' && (
-          <Data {...props} isDemo={demo} openYear={() => go('Progress')} openTrain={() => go('Train')} />
+          <Data
+            {...props}
+            linked={linked}
+            setLinked={(file, dirty = false, source?) => {
+              if (source && current.current !== source) return
+              setLinked(file ? { ...file, dirty } : undefined)
+            }}
+            localReady={status === 'ready'}
+            isDemo={demo}
+            openYear={() => go('Progress')}
+            openTrain={() => go('Train')}
+          />
         )}
       </div>
-      {help && <Help close={() => setHelp(false)} />}
+      {help && <Help page={page} close={() => setHelp(false)} />}
       {show && (
         <Settings
           {...props}
@@ -427,6 +500,9 @@ function App() {
           lock={() => {
             if (status === 'ready') location.reload()
           }}
+          hasArchive={hasArchive}
+          onClear={() => changeHistory('clear')}
+          onRestore={() => changeHistory('restore')}
           protect={protect}
           encrypted={safe}
           busy={status !== 'ready'}

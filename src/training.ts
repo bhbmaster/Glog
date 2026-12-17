@@ -40,9 +40,13 @@ export function starter(unit: Unit): Routine {
     })),
   }
 }
+// Imported dates use the workout's calendar day, even across time zones.
+export function completedWorkouts(workouts: Session[], through = day()) {
+  return workouts.filter((w) => !w.active && w.date <= through)
+}
 export function history(log: Log, m: Movement, omit = '') {
-  return log.workouts
-    .filter((w) => !w.active && w.id !== omit)
+  return completedWorkouts(log.workouts)
+    .filter((w) => w.id !== omit)
     .reverse()
     .sort(newestSession)
     .flatMap((w) =>

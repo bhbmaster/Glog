@@ -1,0 +1,19 @@
+.gl-history-settings.stack {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  gap: 10px;
+}
+.gl-history-settings .muted {
+  font-size: 13px;
+}
+.gl-history-settings .gl-history-clear,
+.gl-history-confirm [role='alert'] {
+  color: var(--red);
+}
+.gl-history-settings .gl-history-clear {
+  justify-self: start;
+  padding-inline: 0;
+}
+.gl-history-confirm .gl-history-warning {
+  color: var(--amber);
+}

@@ -32,7 +32,7 @@ function open(): Promise<IDBDatabase> {
 // Keep the read, revision check and both writes in one transaction. In
 // particular, don't await serialization or encryption between get and put.
 async function access<T>(
-  key: 'current' | 'previous',
+  key: 'current' | 'previous' | 'historyArchive',
   mode: 'readonly' | 'readwrite',
   apply: (value: unknown, store: IDBObjectStore) => T,
 ): Promise<T> {
@@ -87,7 +87,23 @@ export async function previous(): Promise<string> {
   })
 }
 
-export async function write(yaml: string, expected: number, dropPrevious = false): Promise<number> {
+type Archive = { yaml: string; stamp: string }
+export async function historyArchive(): Promise<Archive | undefined> {
+  return access('historyArchive', 'readonly', (value) => {
+    const stored = value as Partial<Archive> | undefined
+    return typeof stored?.yaml === 'string' && typeof stored.stamp === 'string'
+      ? { yaml: stored.yaml, stamp: stored.stamp }
+      : undefined
+  })
+}
+
+// A clear and its undo snapshot always commit together, including for encrypted logs.
+export async function write(
+  yaml: string,
+  expected: number,
+  dropPrevious = false,
+  history?: { clear: string } | 'restore',
+): Promise<number> {
   if (!yaml.trim()) throw new Error('Cannot save an empty document.')
   return access('current', 'readwrite', (value, store) => {
     const old = current(value)
@@ -100,8 +116,15 @@ export async function write(yaml: string, expected: number, dropPrevious = false
     if (!Number.isSafeInteger(rev)) throw new Error('Revision limit reached. Export your YAML backup.')
     // The caller sets dropPrevious for key changes. Also detect transitions
     // between plain and sealed YAML so a plain copy never survives locking.
-    if (!old.rev || dropPrevious || isSealed(old.yaml) !== isSealed(yaml)) store.delete('previous')
-    else store.put(old.yaml, 'previous')
+    if (!old.rev || dropPrevious || isSealed(old.yaml) !== isSealed(yaml)) {
+      if (history) throw Error('Save the log before changing workout history.')
+      store.delete('previous')
+      store.delete('historyArchive')
+    } else {
+      store.put(old.yaml, 'previous')
+      if (history === 'restore') store.delete('historyArchive')
+      else if (history) store.put({ yaml: old.yaml, stamp: history.clear }, 'historyArchive')
+    }
     store.put({ yaml, rev }, 'current')
     return rev
   })

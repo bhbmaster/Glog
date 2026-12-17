@@ -1,12 +1,20 @@
+import { useRef, useState } from 'react'
 import {
+  ArrowLeft,
+  ArrowLeftRight,
   ArrowUpRight,
-  ClipboardList,
   BookOpen,
+  CalendarDays,
+  ChartNoAxesCombined,
   ChevronDown,
+  ChevronRight,
+  ClipboardList,
   Download,
   Dumbbell,
-  Footprints,
-  CalendarCheck2,
+  Laptop,
+  Search,
+  Settings2,
+  type LucideIcon,
 } from 'lucide-react'
 import { version } from '../package.json'
 import Modal from './Modal'
@@ -15,138 +23,519 @@ import { catalog } from './exercises'
 import { activities } from './activities'
 import './help.css'
 
-export default function Help({ close }: { close: () => void }) {
+type Topic = [title: string, answer: string | string[], keywords: string, link?: [string, string]]
+type Guide = {
+  name: string
+  icon: LucideIcon
+  intro: string
+  topics: Topic[]
+}
+
+const tabs: Guide[] = [
+  {
+    name: 'Train',
+    icon: Dumbbell,
+    intro: 'Pick a lift, tap Log set after each set, then Finish. For a quick check-in, use Log a visit.',
+    topics: [
+      [
+        'Log a workout one set at a time',
+        'Use the routine shown or tap **Browse all ' +
+          (catalog.length + activities.length) +
+          '** to start with a lift. Tap a number to type or use + and −. Check the weight and reps, then tap **Log set**. Your first set starts the clock. After your last planned set, tap **Next** or **Log extra set**. Tap **Finish** to close the workout.',
+        'begin start phone gym exercises',
+      ],
+      [
+        'Log a visit with little or no detail',
+        '**Log a visit → Save visit** records attendance. Add exercise names, set counts, duration or notes if you know them. During a workout, **Count only** adds a set without weight or reps. Visits count toward your weekly goal. Missing numbers stay blank.',
+        'simple check in went gym unknown weights',
+      ],
+      [
+        'Log an exercise or a whole day at once',
+        '**Log exercise** fills the remaining sets or just counts them. The workout stays open. **Log day** finishes it. Check the numbers and uncheck anything you skipped. Choose **Count sets if weight is blank** for lifts without measurements. For a past day, set the date and total minutes before starting the clock. These shortcuts leave individual set times blank.',
+        'batch yesterday backdate',
+      ],
+      [
+        'Add, move or remove an exercise',
+        'Under **In routine**, tap **Add** for more exercises. Tap **Edit**, then tap a row to change its targets, the arrows to reorder it or the trash icon to remove just that row. **Save routine** keeps your changes. During a workout, edits affect that session. Use **Edit workout & logged sets** to review a row that already has results.',
+        'order delete duplicate swap',
+      ],
+      [
+        'Choose a routine or repeat a workout',
+        'Tap the workout title. Tap a routine to start, or its pencil to preview and edit first. You can also choose a recent session or **Start empty workout**. To always see your usual routine first, open it in **Plan → Pin to Train**.',
+        'favorite default change',
+      ],
+      [
+        'Get a suggested workout for today',
+        'Tap **Suggest**. Pick your minutes, equipment and focus. **Fresh muscles** uses recent activity. In **Preferences**, choose a goal, experience, favorite exercises and exclusions. Use **Remember settings** to keep them. Tap a suggested lift for its target, or **Swap** to change it. Tap **Use workout** and adjust for how you feel.',
+        'coach skip squats automatic plan recovery generate',
+      ],
+      [
+        'Choose the right lift and weight',
+        'Search by body area, grip or equipment, or use **Custom**. Tap the sliders to choose lb or kg and load type. For a barbell, include the bar. The plate diagram shows each side. For paired dumbbells, enter one weight and reps per arm. Bodyweight uses reps only. Enter the extra load for added weight, or the machine setting for assistance.',
+        'units pounds kilograms assisted wide narrow pull ups',
+      ],
+      [
+        'Check a lift’s history and next target',
+        'Tap the book beside a lift for past sets, best results and available technique tips. **Use target** fills the next set for review. After logging, **Reps left?** records how many more reps you could have done. Zero means none. After two sessions at the same load with all targets met and effort to spare, Glog can suggest a small increase.',
+        'personal records PR RIR reserve guide progression',
+      ],
+      [
+        'Warm up, rest and pause the clock',
+        'Tap **Start** to time the whole visit. Switch on **Warm-up** for a warm-up set. It counts toward live totals and stays out of working-set records. Tap **+30s** or **Skip** to change this rest, or tap the rest timer for defaults. Tap the workout clock to pause or resume.',
+        'stopwatch timer warmup break',
+      ],
+      [
+        'Correct a set or add measurements',
+        'Tap **Undo** right after logging, or tap a saved row in **Set history** to edit or remove it. Use **Set details** to add duration, power in watts, effort, reps left or a note. **Apply to next set** prepares your values. Tap **Log set** after doing the work.',
+        'fix mistake delete seconds',
+      ],
+      [
+        'Log cardio, stairs or sports practice',
+        'Tap **Cardio** or **Sports**, pick an activity and tap **Save activity**. Search “basketball practice” to include the mode. Time, distance and other readings are optional. For stairs within a lifting session, use **In routine → Add → Cardio → Stair machine**. Check the total minutes and seconds, then tap **Log time**.',
+        'running walking jogging elliptical biking cycling hockey treadmill steps floors',
+      ],
+      [
+        'Review a workout photo or video',
+        'Tap the video icon by a lift. Choose a photo or clip, or allow camera access and select a camera if offered. Count reps with + during playback. For a motion estimate, use a fixed view of one lifter, mark both poses and play the clip. Check the result, tap **Apply to draft**, then **Log set**. Glog discards the media when you close the helper.',
+        'external film stream image capture',
+      ],
+      [
+        'Estimate barbell power',
+        'In the video helper, mark the start and end of the set. With total weight selected, choose **Estimate barbell power**. Enter total load, measured vertical rise and time for one ascent. The result estimates average power on the bar alone. You can also enter a device reading in **Set details**.',
+        'watts speed',
+      ],
+    ],
+  },
+  {
+    name: 'Progress',
+    icon: ChartNoAxesCombined,
+    intro: 'See your week, charts and muscle recovery. Open History to correct a workout.',
+    topics: [
+      [
+        'Read your year and monthly stats',
+        'Open **Year**. Tap the banner, choose a calendar year or imported recap, then swipe through the highlights. The charts below cover 365 days through your latest completed workout. Tap a month, activity or exercise for its records. Compare the last two 28-day periods to see what changed.',
+        'statistics trends reports graphs summary',
+      ],
+      [
+        'Set a weekly goal and track streaks',
+        'Tap **Year → Goal** and choose 1–7 training days per week. A visit counts. Several workouts on one date count as one day. Each Monday–Sunday week that meets the goal adds to your streak. Changing your goal recalculates past weeks. Tap a day to open its log.',
+        'attendance frequency',
+      ],
+      [
+        'Read the muscle recovery map',
+        'In **Recovery**, tap a muscle on the front or back view, or choose one of 14 areas in the list. Check the exercises behind its score. Higher scores mean less recent work. Gray means no matching activity in seven calendar days. Use the map to plan around recent training. It cannot measure soreness, injury or actual recovery.',
+        'heatmap body diagram readiness colors',
+      ],
+      [
+        'How recovery scores work',
+        'Start at 100. A working set subtracts about 12 points for a main muscle and 6 for a supporting muscle. Reps left adjust the estimate. Each day 65% of the effect remains. Count-only sets count fully. A recognized exercise name alone contributes half a set. Recognized timed activities contribute one set per 15 minutes, up to four. These estimates never add sets to your log.',
+        'RIR formula load fatigue',
+      ],
+      [
+        'Compare lifts, records and blocks',
+        'In **Training**, choose a lift, date range and metric. Tap a chart point and select **Compare with** to line up sets. Check rep records and compare training blocks below. Estimated one-rep max uses working sets of 1–10 reps with external load. A dash means a measurement is missing.',
+        'PR 1RM strength power watts effort reps left',
+      ],
+      [
+        'What counts toward volume, pace and speed?',
+        'Lifting volume uses external weight × reps for working sets. Both dumbbells count. Bodyweight, assisted sets and count-only sets add no volume. In **Year → Cardio & sports**, select an activity. Pace and speed require time and distance together.',
+        'statistics distance',
+      ],
+      [
+        'Line up workouts, food, sleep and labs',
+        'In **Timeline**, choose a date on any graph to move the other markers. Show more trends or overlay private phases to compare dates. Lab history groups matching markers by lab, unit and method. Results reported as limits appear in the list.',
+        'blood work nutrition supplements cycles correlation',
+      ],
+      [
+        'Edit, repeat or delete a past workout',
+        'Open **History** and pick a month. Tap a calendar day to open Daily or a workout in the list to see its details. Choose **Edit workout** or **Edit activity**, then save changes. Changing the log date leaves recorded set timestamps intact. You can also repeat a workout, save it as a routine or confirm deletion.',
+        'fix previous past session',
+      ],
+    ],
+  },
+  {
+    name: 'Daily',
+    icon: CalendarDays,
+    intro: 'Pick a date to log meals, supplements, weight, sleep, labs or a past gym visit.',
+    topics: [
+      [
+        'Add or change a daily entry',
+        'Tap the date or the arrows, then **Add entry**. Tap a timeline item to edit or delete it. **Quick log → Gym visit** and **Cardio / sports** use the selected date. For a rest day, use **Activity note → Mark as a rest day**. Use **Note** for anything else.',
+        'yesterday calendar backdate',
+      ],
+      [
+        'Log a meal and repeat it',
+        'Choose **Meal**. Name the food and enter at least one total for the entire portion. You can track calories, protein, carbs, fat and fiber. Editing the serving size alone leaves the totals unchanged. Tap a recent meal to repeat it.',
+        'food eating macros nutrition',
+      ],
+      [
+        'Estimate nutrition from a photo',
+        'In **Meal**, use **Camera** or **Choose photo**. Analyze on this device if offered, or pick ingredients and enter grams. Check portions, oils and sauces. Tap **Use estimate**, review the values and save. The optional AI prompt sends nothing by itself. An external AI service receives any image you share with it.',
+        'picture food calories protein scan',
+      ],
+      [
+        'Track supplements and cycles',
+        'Choose **Supplement**, enter the item, amount and unit, then select **Taken**, **Skipped** or **Planned**. Repeat recent items with a tap. Use **Cycle** to name a phase with start and optional end dates. Tap a phase to edit it. In **Progress → Timeline**, turn on the phase overlay to compare dates.',
+        'supplements reminders protocol phases',
+      ],
+      [
+        'Track weight, height and sleep',
+        'Open **Body profile** in Daily or Settings and enter either reading or both. **Quick log → Weight** adds a weigh-in. A dated weight lets Training compare eligible lifts to your weight at the time. For **Sleep**, enter duration and choose the date you woke up.',
+        'body stats lb kg cm feet inches measurements',
+      ],
+      [
+        'Record blood work',
+        'Choose **Lab**. Copy the marker, numeric value, unit and collection date. Add any qualifier, lab name, reference range, method or flag as printed. For many results, use **Data → Lab CSV**. Review trends under **Progress → Timeline**.',
+        'labs test biomarkers results Quest Labcorp Rythm',
+      ],
+    ],
+  },
+  {
+    name: 'Plan',
+    icon: ClipboardList,
+    intro: 'Build a routine, pin it to Train or get a four-week plan for your goals.',
+    topics: [
+      [
+        'Build a routine once and reuse it',
+        'Tap **New routine**, give it a name and tap **Add exercise**. Open each row for targets. Leave unfamiliar weights blank. Use **Save routine**, then **Pin to Train** to make it your default. To start from a past workout, tap **Save as routine** under **From recent workouts**.',
+        'create template favorite',
+      ],
+      [
+        'Apply sets and reps to several lifts',
+        'Open a routine and tap **Edit**. Set one lift to your usual numbers, such as 3 × 8. Tap the copy button below its targets to apply those sets and reps to every lift. Adjust exceptions individually. Timed exercises keep their minutes. To alternate lifts as a superset, put the same letter in their **Group** fields.',
+        'bulk 3x8 3 8 all group circuit pair',
+      ],
+      [
+        'Edit, copy or delete a routine',
+        'Tap **Duplicate** for a separate version. In **Edit**, expand a row to swap or move it. The trash icon removes that row. Use **Undo** to reverse the last list change. Tap **Save routine** to keep the edits. Deleting a routine leaves logged workouts in history.',
+        'remove reorder rename',
+      ],
+      [
+        'Shorten today’s workout or adjust targets',
+        'Choose a routine. **Shorten** fits the list to your time estimate. **Suggest targets** previews adjustments based on recent work and effort. You can review each reason. Tap **Start workout** to use the changes for today only. **Repeat last** starts from your previous session instead.',
+        'progression weight increase',
+      ],
+      [
+        'Generate a four-week training block',
+        'Open **Build block** if you already have routines. Choose a goal, gym, days per week and time per session. You can skip squats or remove a movement from the whole block. Preview each day, name the block and tap **Save block**. Follow **Next** in order. A missed day leaves the next workout in place.',
+        'program strength muscle habit schedule equipment',
+      ],
+    ],
+  },
+  {
+    name: 'Data',
+    icon: ArrowLeftRight,
+    intro: 'Export a backup, switch devices or import another app’s history.',
+    topics: [
+      [
+        'Use the same log on phone and computer',
+        [
+          'Glog automatically saves results on this device. Each browser has its own log. To switch devices, use one shared file and work on one device at a time.',
+          'Finish your workout. Choose **Data → Export YAML → Full backup**. This includes private entries. For privacy, turn on **Protect with a passphrase** before using cloud storage. Download the YAML or use **Share file** if offered.',
+          'Save the file in a private folder in Dropbox, Google Drive or iCloud Drive. Wait for it to upload.',
+          'Open Glog on the other device. In **Data**, tap **Open journal** or **Choose backup**. You can also use **Choose a file** for a one-time import. Select the newest backup and unlock it if needed.',
+          'Choose **Merge with my log**. Select **Use file settings** if offered to bring over gyms, goals and preferences. Review conflicts and deletions, then **Confirm import**.',
+          'After editing, tap **Save to file** if linked, or export a fresh full backup. Wait for upload and open that copy on the next device before editing. Glog has no automatic cloud sync.',
+        ],
+        'sync share transfer move export import PC Android iPhone browser laptop desktop file journal save results devices',
+      ],
+      [
+        'Save to Dropbox or Google Drive on iPhone',
+        'Install the provider’s app and sign in. In Apple’s **Files → Browse → … → Edit**, turn on the provider. In Glog, export a full backup. If prompted, tap **Prepare to share**, then **Share file → Save to Files**. Choose your private folder. You can also move the downloaded file from Downloads in Files.',
+        'iOS iPad Safari cloud mobile',
+        ['Apple’s Files guide', 'https://support.apple.com/en-us/102238'],
+      ],
+      [
+        'Update one linked journal file',
+        'Finish any active workouts on both devices. If your browser supports it, use **Export YAML → Full backup → Create journal file** with a new filename, or **Open journal** for an existing full backup. Tap **Save to file** after changes. It writes a complete snapshot, including edits and deletions. Tap **Disconnect** to unlink the file. Reloading, replacing your entire log, changing encryption or clearing or restoring history also disconnects it. If the file changed elsewhere, open it again and merge before saving.',
+        'append overwrite update save changes link sync',
+      ],
+      [
+        'Import, export or copy YAML',
+        'Choose a file, drop it onto **Import data**, or paste or type text and tap **Preview import**. Expand a record to check it before confirming. Keep record IDs when editing an export. **Export YAML** also lets you copy the text or export just completed workouts, routines or imported reports. Use a full backup for switching devices.',
+        'download clipboard upload format partial schema',
+      ],
+      [
+        'Handle overlaps and conflicting edits',
+        'Glog skips identical records. Full backups match by ID. **Keep existing** skips a possible match. **Merge details** fills gaps while preserving your values. **Replace existing** overwrites the whole workout. Any details missing from the file will be lost. **Keep both** counts two sessions. For other conflicts, review both versions before using the file’s edits or deletions.',
+        'duplicates changes merge repeated workout',
+      ],
+      [
+        'Restore an exact backup',
+        'Use **Replace my log and settings** only when the full backup should replace everything on this device. Any local-only records, settings and active workout will be lost. Download and keep the current backup first, review the warning and confirm replacement.',
+        'overwrite restore recover reset results',
+      ],
+      [
+        'Bring in another app or a workout screenshot',
+        'Import a Fitbod workout CSV for individual sets. For other exports or pictures, choose **From another app → Workouts → Copy AI prompt**. Use **Routine** for a reusable plan. Give the prompt and source to an AI you trust. Remove private details first. Check the returned YAML, paste it and preview. A routine adds no history.',
+        'AI import convert fitness csv program pictures',
+      ],
+      [
+        'Import a year report',
+        'Paste copied English Fitbod Flex text including the year. For screenshots use **Year report → Copy AI prompt**. A link alone has no records to import. Recaps stay separate in **Progress → Year** and never add workout counts. For a new version from the same source, **Replace this report** updates totals.',
+        'annual recap import summary URL',
+      ],
+      [
+        'Import Apple Health data',
+        'In Health on iPhone, tap your profile and choose **Export All Health Data**. In **Data → Apple Health**, choose the ZIP or export.xml. Select dates and categories for workouts, weight, height or sleep. Tap **Review records**. Check possible overlaps, then **Preview merge**. Repeat the import for new data.',
+        'Apple Watch iOS HealthKit sync',
+      ],
+      [
+        'Import blood test results',
+        'Use **Data → Lab CSV** for a CSV or TSV with one numeric result per row. Follow **Example columns** for dates, marker names, results and units. Choose the file, review records and skipped rows, then preview the merge. For a printed report or PDF, enter results in **Daily → Lab**.',
+        'Quest LabCorp Rythm bloodwork laboratory',
+      ],
+    ],
+  },
+]
+
+const settings: Guide = {
+  name: 'Settings',
+  icon: Settings2,
+  intro: 'Set up your gym, units, body profile and privacy.',
+  topics: [
+    [
+      'Save a gym and its equipment',
+      'Open the sliders at the top of Glog. Beside **Equipment**, tap **New gym**. Name the location, start from a preset and check the equipment available. Tap **Save gym**. Pick that gym in **Suggest** or **Plan** to tailor exercises. Select it and tap **Edit gym** to update or delete it. Floor exercises are always available.',
+      'home hotel gear profile checklist',
+    ],
+    [
+      'Set weight units, bar weight and rest',
+      'Choose lb or kg, enter the empty bar weight for each unit and set rest in seconds. Tap **Save settings**. Existing exercises keep their units. Use **Body profile** for your weight and height.',
+      'pounds kilograms plate timer default',
+    ],
+    [
+      'Use Glog offline or recover unsaved changes',
+      'Open Glog online first so this browser can cache the app. On iPhone, use **Safari → Share → Add to Home Screen**. Reopen the same installed copy or browser each time. If you see **Unsaved**, keep the tab open, tap **Retry** or export a copy before leaving. Clearing site data can erase your local log.',
+      'install Android phone lost results browser local storage',
+    ],
+    [
+      'Hide private entries or encrypt the log',
+      '**Hide private entries** limits what appears in Daily and Progress. The records remain in your log and full backups. To protect this browser’s copy, choose **Encrypt local log** and save a passphrase of at least 12 characters. Tap **Lock now** or reload to lock. Protect exported files separately. Glog cannot recover lost passphrases.',
+      'private mode privacy password security unlock encryption',
+    ],
+    [
+      'Clear workout history and undo it',
+      'Export a full backup first. **Clear workout history** removes completed workouts, visits and logged activities. Your active workout, routines, health records, settings and imported recaps stay. **Restore history** adds back missing records once on this device and keeps newer edits. Clearing again or changing local encryption removes the undo copy.',
+      'delete erase reset start over recover',
+    ],
+  ],
+}
+
+const guides = [...tabs, settings]
+const data = tabs.find((tab) => tab.name === 'Data')!
+
+function Words({ text }: { text: string }) {
+  return text.split('**').map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))
+}
+
+function Answer({ topic, open }: { topic: Topic; open: boolean }) {
+  const [title, answer, , link] = topic
+  return (
+    <details className="help-answer" open={open}>
+      <summary>
+        {title}
+        <ChevronDown size={16} />
+      </summary>
+      {Array.isArray(answer) ? (
+        <>
+          <p>{answer[0]}</p>
+          <ol>
+            {answer.slice(1).map((step) => (
+              <li key={step}>
+                <Words text={step} />
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : (
+        <p>
+          <Words text={answer} />
+        </p>
+      )}
+      {link && (
+        <a className="gl-link" href={link[1]} target="_blank" rel="noreferrer">
+          {link[0]} <ArrowUpRight size={15} />
+        </a>
+      )}
+    </details>
+  )
+}
+
+function Samples() {
+  return (
+    <section className="help-demos">
+      <h3>Try fictional data</h3>
+      <p>Explore a separate demo. Reload to reset it.</p>
+      <a className="btn primary" href="./?demo=mixed#progress" target="_blank" rel="noopener">
+        Lifting, cardio &amp; sports <ArrowUpRight size={16} />
+      </a>
+      <a className="btn" href="./?demo=year#progress" target="_blank" rel="noopener">
+        Original year · 181 workouts <ArrowUpRight size={16} />
+      </a>
+      <a className="gl-link" href={exampleUrl} download="glog-demo-year.yaml">
+        <Download size={15} /> Download original YAML
+      </a>
+    </section>
+  )
+}
+
+function normalize(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .trim()
+}
+
+export default function Help({ close, page }: { close: () => void; page?: string }) {
+  const [query, search] = useState('')
+  const [guide, select] = useState<Guide>()
+  const back = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const last = useRef('Train')
+  const filter = normalize(query)
+  const terms = filter
+    .split(/ +/)
+    .filter((s) => s && !/^(the|a|an|my|to|of|i|how|do|can|on|in|for|is)$/.test(s))
+  const home = !filter && !guide
+  function matches(text: string) {
+    const value = normalize(text)
+    return terms.every((term) => value.includes(term))
+  }
+  const results = (filter ? guides : guide ? [guide] : [])
+    .map((group) => ({
+      ...group,
+      topics: filter
+        ? group.topics.filter((topic) => matches([group.name, ...topic].join(' ')))
+        : group.topics,
+    }))
+    .filter((group) => group.topics.length)
+  const count = results.reduce((n, group) => n + group.topics.length, 0)
+  const demos =
+    home || (filter && matches('demo example fictional sample workouts year test data download YAML'))
+  function show(next: Guide, source = next.name) {
+    last.current = source
+    select(next)
+    requestAnimationFrame(() => back.current?.focus())
+  }
+  function reset() {
+    search('')
+    select(undefined)
+    requestAnimationFrame(() =>
+      list.current?.querySelector<HTMLButtonElement>('[data-guide="' + last.current + '"]')?.focus(),
+    )
+  }
+  function row(info: Guide) {
+    const Icon = info.icon
+    return (
+      <button
+        type="button"
+        className="help-row"
+        key={info.name}
+        aria-current={page === info.name ? 'page' : undefined}
+        data-guide={info.name}
+        onClick={() => show(info)}
+      >
+        <Icon size={19} />
+        <span>
+          <b>{info.name}</b>
+          {info.intro}
+        </span>
+        <ChevronRight size={16} />
+      </button>
+    )
+  }
   return (
     <Modal title="How to use Glog" onClose={close}>
-      <div className="help-guide stack">
-        <section>
-          <Dumbbell size={20} />
-          <div>
-            <h3>Lift weights</h3>
-            <p>
-              On <b>Train</b>, tap <b>Browse all {catalog.length + activities.length}</b> to pick a lift, or
-              use the routine shown. Check the weight and reps. Tap <b>Log set</b> after each set, or{' '}
-              <b>Count only</b> to save one without numbers. Tap <b>Finish</b> when you’re done.
-            </p>
-          </div>
-        </section>
-        <section>
-          <ClipboardList size={20} />
-          <div>
-            <h3>Set up your routine</h3>
-            <p>
-              On <b>Train</b>, tap <b>Edit</b> beside <b>In routine</b>. Tap a row to change its targets, the
-              arrows to reorder it or the trash icon to remove it. Use <b>Add</b> for lifts or timed cardio.
-              Tap <b>Save routine</b> to keep changes. <b>Pin to Train</b> opens your favorite first.
-            </p>
-          </div>
-        </section>
-        <section>
-          <CalendarCheck2 size={20} />
-          <div>
-            <h3>Already finished?</h3>
-            <p>
-              Use <b>Log exercise</b> or <b>Log day</b> if you followed the plan. Check the remaining sets and
-              confirm. For missing weights, choose <b>Count sets if weight is blank</b>. Log day finishes the
-              workout. For a quick check-in, <b>Log a visit → Save visit</b> is enough. Add names or set
-              counts if you know them.
-            </p>
-          </div>
-        </section>
-        <section>
-          <Footprints size={20} />
-          <div>
-            <h3>Cardio &amp; sports</h3>
-            <p>
-              Pick an activity or search “basketball practice”. Tap <b>Save activity</b>. Time, distance and
-              other readings are optional. To include cardio in a lifting session, use{' '}
-              <b>In routine → Add → Cardio</b>. Check the minutes and tap <b>Log time</b>.
-            </p>
-          </div>
-        </section>
-        <div className="help-demos">
-          <h3>Try fictional data</h3>
-          <p>Open a separate demo. Reload to undo your experiments.</p>
-          <a className="btn primary" href="./?demo=mixed#progress" target="_blank" rel="noopener">
-            Lifting, cardio &amp; sports <ArrowUpRight size={16} />
-          </a>
-          <a className="btn" href="./?demo=year#progress" target="_blank" rel="noopener">
-            Original year · 181 workouts <ArrowUpRight size={16} />
-          </a>
-          <a className="gl-link" href={exampleUrl} download="glog-demo-year.yaml">
-            <Download size={15} /> Download original YAML
-          </a>
+      <div className="help-guide">
+        <div className="help-tools">
+          {!home && (
+            <button type="button" ref={back} className="gl-link" onClick={reset}>
+              <ArrowLeft size={16} /> All help
+            </button>
+          )}
+          <label>
+            <Search size={17} />
+            <input
+              type="search"
+              value={query}
+              placeholder="Search all help"
+              aria-label="Search all help"
+              onChange={(event) => search(event.target.value)}
+            />
+          </label>
         </div>
-        {[
-          [
-            'Get a workout for today',
-            'Tap Suggest on Train. Set your time, equipment and focus. Preferences lets you skip squats, prefer or exclude exercises or choose a goal. Turn on Remember settings to reuse these choices. Tap a lift for its target, or Swap to change it. Tap Use workout to load the list. The first set starts the clock. Fresh muscles uses recent training history, so adjust for how you feel.',
-          ],
-          [
-            'Look up a lift and rate a set',
-            'Tap the book beside a lift to see its guide, history and next target. After a set, optionally tap how many more reps you think you could have done. Zero means no more. These ratings guide future suggestions. Tap +30s to extend a rest or Skip to end it.',
-          ],
-          [
-            'Find or change a routine',
-            'Tap the workout title on Train to start a saved routine or repeat a session. Use the pencil to preview a routine first. Plan lets you create, duplicate, edit and pin routines. An edit during a workout affects only that workout. Use Edit workout to change logged sets.',
-          ],
-          [
-            'Bring in Fitbod or another app',
-            'In Data, choose a Fitbod workout CSV or paste its contents. For Fitbod Flex, copy the report text including the year. If you only have images or a link, choose Year report → Copy AI prompt and give it to an AI with the screenshots. Choose Workouts for dated logs or Routine for a plan you want to repeat. Check the output, then paste or type YAML and tap Preview import.',
-          ],
-          [
-            'Decide what overlaps',
-            'Glog skips identical records. Keep existing skips a possible match. Merge details fills gaps and preserves your values. Replace existing uses the incoming record, including any omissions. Keep both is for separate sessions. For a revised annual report, replace that report to update the totals.',
-          ],
-          [
-            'See your year in review',
-            'Open Progress → Year and tap the year banner. Swipe or tap Next. Choose a year and source to compare your Glog calendar year with an imported report. Reports stay separate so their totals never double your workouts. The charts below cover a rolling year.',
-          ],
-          [
-            'Set a weekly goal',
-            'Open Progress → Year and tap Goal to choose 1–7 training days per week. Each Monday–Sunday week that meets your current goal adds to your streak. A visit counts. Two activities on the same day count once. Tap a day to see what you did.',
-          ],
-          [
-            'Read the charts',
-            'In Progress → Year, tap a month, activity or exercise to see the records behind the totals. Every visit counts. Multiple workouts on one date count as one training day. Set counts alone add no reps, weight or records. Pace needs both time and distance. Training compares measured lifts, estimated one-rep max and reps left when recorded. Timeline lines up your workouts with daily data.',
-          ],
-          [
-            'Correct an entry or log a past day',
-            'Open Progress → History, tap a workout and edit it. For a previous visit or activity, select its date in Daily. Use Daily for meals, supplements, measurements, sleep and labs. Height and weight also live in Settings → Body profile.',
-          ],
-          [
-            'Save or move your log',
-            'Your regular log saves in this browser. Before switching devices or clearing site data, go to Data → Export YAML and choose Full backup. Download or copy the YAML. Transfer the file privately and import it on the other device. Data includes a prompt for converting another gym’s export.',
-          ],
-        ].map(([title, body]) => (
-          <details key={title}>
-            <summary>
-              {title}
-              <ChevronDown size={16} />
-            </summary>
-            <p>{body}</p>
-          </details>
-        ))}
-        <a
-          className="gl-link"
-          target="_blank"
-          rel="noopener"
-          href="https://github.com/bhbmaster/Glog/blob/main/docs/yaml.md"
-        >
-          <BookOpen size={16} /> YAML guide
-        </a>
-        <footer className="help-credit">
-          <strong>Glog v{version.replace(/\.0$/, '')}</strong>
-          <span>Made by Kostia (bhbmaster)</span>
-          <a
-            className="gl-link"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://github.com/bhbmaster/Glog"
-          >
-            View Glog on GitHub <ArrowUpRight size={16} />
-          </a>
-        </footer>
+        <div className="help-scroll" ref={list} key={filter || guide?.name}>
+          {home ? (
+            <>
+              <div className="help-list" aria-label="Guides to the five tabs" role="group">
+                {tabs.map(row)}
+              </div>
+              <button
+                type="button"
+                className="help-transfer help-row"
+                data-guide="Transfer"
+                onClick={() => show(data, 'Transfer')}
+              >
+                <Laptop size={20} />
+                <span>
+                  <b>Switch between phone and PC</b>Save and open the same file with Dropbox, Google Drive or
+                  Files.
+                </span>
+                <ChevronRight size={16} />
+              </button>
+              {row(settings)}
+            </>
+          ) : (
+            <>
+              {filter && (
+                <p role="status">
+                  {count
+                    ? count + (count === 1 ? ' matching topic' : ' matching topics')
+                    : demos
+                      ? 'Sample data'
+                      : 'No matches. Try “backup”, “reps” or “gym”.'}
+                </p>
+              )}
+              {results.map(({ name, icon: Icon, topics }) => (
+                <section className="help-topics" key={name}>
+                  <h3>
+                    <Icon size={18} />
+                    {name}
+                  </h3>
+                  {topics.map((topic, i) => (
+                    <Answer key={topic[0]} topic={topic} open={filter ? count === 1 : i === 0} />
+                  ))}
+                </section>
+              ))}
+            </>
+          )}
+          {demos && <Samples />}
+          {(home || results.some(({ name }) => name === 'Data')) && (
+            <a
+              className="gl-link help-docs"
+              target="_blank"
+              rel="noreferrer"
+              href="https://github.com/bhbmaster/Glog/blob/main/docs/yaml.md"
+            >
+              <BookOpen size={16} /> YAML guide
+            </a>
+          )}
+          {!filter && (
+            <footer className="help-credit">
+              <strong>Glog v{version.replace(/\.0$/, '')}</strong>
+              <span>Made by Kostia (bhbmaster)</span>
+              <a
+                className="gl-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://github.com/bhbmaster/Glog"
+              >
+                View Glog on GitHub <ArrowUpRight size={16} />
+              </a>
+            </footer>
+          )}
+        </div>
       </div>
     </Modal>
   )

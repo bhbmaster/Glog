@@ -2,6 +2,7 @@ import { catalog } from './exercises'
 import { match, newestSession, type Log, type Movement } from './model'
 import { progress } from './planner'
 import { recordedMovements, summarize, workingSets } from './stats'
+import { completedWorkouts } from './training'
 
 type Cue = { gear: string; text: string; link: string; label: string }
 const ace = (gear: string, text: string, slug: string): Cue => ({
@@ -247,8 +248,7 @@ export function movementGuide(name: string) {
 export function liftHistory(log: Log, m: Movement) {
   const body = m.load === 'bodyweight',
     assisted = m.load === 'assisted'
-  const visits = log.workouts
-    .filter((w) => !w.active)
+  const visits = completedWorkouts(log.workouts)
     .reverse()
     .sort(newestSession)
     .flatMap((w) => {

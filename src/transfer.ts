@@ -1,5 +1,6 @@
 import { stringify as yaml } from 'yaml'
 import { parse } from './yaml'
+import { findOverlaps } from './overlap'
 import { MAX_SEALED_BYTES } from './protect'
 import type { Log } from './model'
 import { publicWorkouts } from './sample'
@@ -42,6 +43,19 @@ export function readTransfer(raw: string, filename?: string): Review {
     full = v
   })
   return { incoming, name: filename || 'Pasted YAML', full }
+}
+
+// A full Glog file carries stable IDs. Two real workouts can share the same
+// date, name and movements. Heuristic matches are for external data only.
+export function reviewOverlaps(local: Log, review: Review) {
+  const matches = findOverlaps(local, review.incoming)
+  return review.full ? matches.filter((m) => m.local.id === m.incoming.id) : matches
+}
+
+export function importSettings(result: Log, from: Log) {
+  result.settings = structuredClone(from.settings)
+  if (!result.routines.some((r) => r.id === result.settings.pinnedRoutine))
+    delete result.settings.pinnedRoutine
 }
 
 export function partialYaml(log: Log, scope: 'workouts' | 'reports' | 'routines') {

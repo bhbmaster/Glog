@@ -1,13 +1,16 @@
 import { convert, match, uid, newestSession } from './model'
 import type { Log, Movement, Routine } from './model'
 import { loadFor } from './exercises'
+import { availableAt } from './equipment'
 import { movementKey } from './stats'
+import { completedWorkouts } from './training'
 
 export type PlanPrefs = {
   goal: string
   days: number
   minutes: number
   equipment: string
+  gymId?: string
   block: string
   exclude: string[]
   skipSquats?: boolean
@@ -111,9 +114,128 @@ const sessions: Record<string, string[][]> = {
     ['Push-up', 'Split squat', 'Prone Y raise', 'Glute bridge', 'Dead bug', 'Bodyweight calf raise'],
     ['Push-up', 'Prone Y raise', 'Pike push-up', 'Bird dog', 'Dead bug', 'Crunch'],
     ['Bodyweight squat', 'Glute bridge', 'Reverse lunge', 'Bodyweight calf raise', 'Bird dog', 'Crunch'],
-    ['Pike push-up', 'Prone Y raise', 'Incline push-up', 'Dead bug', 'Bird dog', 'Crunch'],
+    ['Pike push-up', 'Prone Y raise', 'Push-up', 'Dead bug', 'Bird dog', 'Crunch'],
     ['Split squat', 'Glute bridge', 'Bodyweight squat', 'Bodyweight calf raise', 'Dead bug', 'Bird dog'],
   ],
+}
+
+// Custom gyms start with the weekly split and replace missing stations by movement pattern.
+// Keep equipment-specific choices ahead of floor alternatives.
+const knee = [
+  'Squat',
+  'Leg press',
+  '45° leg press',
+  'Vertical leg press',
+  'Goblet squat',
+  'Hack squat',
+  'Smith machine squat',
+  'Dumbbell lunge',
+  'Leg extension',
+  'Bodyweight squat',
+  'Reverse lunge',
+]
+const chest = [
+  'Bench press',
+  'Dumbbell bench press',
+  'Chest press',
+  'Smith machine bench press',
+  'Incline bench press',
+  'Incline chest press',
+  'Incline dumbbell press',
+  'Dumbbell floor press',
+  'Push-up',
+]
+const row = [
+  'Barbell row',
+  'Seated cable row',
+  'Machine row',
+  'Dumbbell row',
+  'T-bar row',
+  'Inverted row',
+  'Lat pulldown',
+  'Pull-up',
+  'Assisted pull-up',
+  'Prone Y raise',
+]
+const hinge = [
+  'Romanian deadlift',
+  'Trap bar deadlift',
+  'Dumbbell Romanian deadlift',
+  'Back extension',
+  'Leg curl',
+  'Lying leg curl',
+  'Glute bridge',
+]
+const curl = ['Cable curl', 'Dumbbell curl', 'Machine biceps curl', 'Barbell curl', 'EZ-bar curl']
+const core = ['Cable crunch', 'Machine crunch', 'Dead bug', 'Crunch', 'Sit-up']
+const substitutes: Record<string, string[]> = {
+  Squat: knee,
+  'Front squat': knee,
+  'Leg press': ['45° leg press', 'Vertical leg press', 'Dumbbell lunge', 'Leg extension', 'Reverse lunge'],
+  'Leg extension': ['Dumbbell lunge', 'Reverse lunge'],
+  'Bench press': chest,
+  'Incline bench press': ['Incline dumbbell press', 'Incline chest press', ...chest],
+  'Barbell row': row,
+  'Seated cable row': row,
+  'Lat pulldown': ['Pull-up', 'Assisted pull-up', 'Straight-arm pulldown', ...row],
+  Deadlift: hinge,
+  'Romanian deadlift': hinge,
+  'Hip thrust': ['Glute bridge', 'Hip abduction'],
+  'Leg curl': ['Lying leg curl', 'Glute bridge', 'Bird dog'],
+  'Shoulder press': [
+    'Dumbbell shoulder press',
+    'Machine shoulder press',
+    'Smith machine shoulder press',
+    'Pike push-up',
+  ],
+  'Cable curl': curl,
+  'Dumbbell curl': curl,
+  'Triceps pushdown': [
+    'Machine triceps extension',
+    'Overhead dumbbell triceps extension',
+    'Assisted dip',
+    'Dip',
+    'Bench dip',
+    'Diamond push-up',
+  ],
+  'Face pull': ['Reverse pec deck', 'Dumbbell reverse fly', 'Prone Y raise', 'Bird dog'],
+  'Lateral raise': ['Machine lateral raise', 'Cable lateral raise', 'Prone Y raise'],
+  'Calf raise': ['Seated calf raise', 'Dumbbell calf raise', 'Bodyweight calf raise'],
+  'Cable crunch': core,
+  'Dead bug': core,
+}
+
+const key = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, ' ')
+
+function exercisesForDay(
+  day: string[],
+  preset: string,
+  gear: string[] | undefined,
+  exclude: Set<string>,
+  skipSquats?: boolean,
+) {
+  const chosen = new Set<string>()
+  for (const lift of day) {
+    const skip = skipSquats && /squat/i.test(lift)
+    const options = gear?.length
+      ? [lift, ...(substitutes[lift] ?? [])]
+      : skip
+        ? squatAlternatives[preset]
+        : [lift]
+    const match = options.find(
+      (name) =>
+        !chosen.has(name) &&
+        !exclude.has(key(name)) &&
+        !(skipSquats && /squat/i.test(name)) &&
+        (!gear || availableAt(name, gear)),
+    )
+    if (match) chosen.add(match)
+  }
+  return chosen
 }
 
 export function routineProgress(log: Log, r: Routine) {
@@ -135,8 +257,7 @@ export function progress(log: Log, m: Movement, position?: number): { next: Move
     }
   }
   const next = { ...m, sets: [] }
-  const records = log.workouts
-    .filter((w) => !w.active)
+  const records = completedWorkouts(log.workouts)
     .map((w) => ({
       date: w.date,
       start: w.start,
@@ -219,8 +340,8 @@ export function progress(log: Log, m: Movement, position?: number): { next: Move
 }
 
 function recentPace(log: Log) {
-  const recent = log.workouts
-    .filter((w) => !w.active && w.seconds)
+  const recent = completedWorkouts(log.workouts)
+    .filter((w) => w.seconds)
     .reverse()
     .sort(newestSession)
     .slice(0, 8)
@@ -262,7 +383,11 @@ export function shortVersion(log: Log, r: Routine, minutes: number): Routine {
 }
 
 export function buildPlan(log: Log, prefs: PlanPrefs): Routine[] {
-  const program = sessions[prefs.equipment] ?? sessions['Full gym']
+  const gear =
+    prefs.gymId == null ? undefined : (log.settings.gyms?.find((gym) => gym.id === prefs.gymId)?.gear ?? [])
+  const standard = equipmentTypes.includes(prefs.equipment) ? prefs.equipment : 'Full gym'
+  const preset = gear ? (gear.length ? 'Full gym' : 'Bodyweight') : standard
+  const program = sessions[preset]
   const cadence = prefs.days <= 3 ? [0, 1, 2] : [3, 4, 5, 6, 3, 4]
   const titles = [
     'Full body',
@@ -273,21 +398,13 @@ export function buildPlan(log: Log, prefs: PlanPrefs): Routine[] {
     'Upper body',
     'Lower body',
   ]
-  const exclude = new Set(prefs.exclude.map((n) => n.trim().toLowerCase()))
+  const exclude = new Set(prefs.exclude.map(key))
   const skipSquats = prefs.skipSquats ?? log.settings.skipSquats
-  const alternatives = squatAlternatives[prefs.equipment] ?? squatAlternatives['Full gym']
   const unit = log.settings.unit
   const strength = prefs.goal === 'Strength'
   const light = prefs.goal === 'Consistency'
   return cadence.slice(0, prefs.days).map((index, i) => {
-    // Give the replacement the squat's priority, even on a day that already lists it later.
-    const names = new Set<string>()
-    for (const name of program[index]) {
-      if (skipSquats && /\bsquat\b/i.test(name)) {
-        const replacement = alternatives.find((n) => !exclude.has(n.toLowerCase()) && !names.has(n))
-        if (replacement) names.add(replacement)
-      } else if (!exclude.has(name.toLowerCase())) names.add(name)
-    }
+    const names = exercisesForDay(program[index], preset, gear, exclude, skipSquats)
     const exercises = Array.from(names, (name, j) => {
       const load = loadFor(name)
       const base: Movement = {

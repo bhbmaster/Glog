@@ -14,7 +14,7 @@
 .tdy-swap,
 .tdy-exclusions,
 .tdy-exclusions button,
-.tdy-detail summary,
+.tdy-detail > summary,
 .tdy-check,
 .tdy-foot,
 .tdy-choices button,
@@ -47,39 +47,43 @@
 }
 .tdy-grid {
   display: grid;
+  align-items: end;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   margin: 12px 0 3px;
 }
 .tdy select {
   min-width: 0;
-  padding-inline: 9px;
+  padding-left: 9px;
   text-overflow: ellipsis;
 }
-.tdy-detail summary {
+.tdy-map {
+  border-bottom: 1px solid var(--line);
+}
+.tdy-detail > summary {
   min-height: 44px;
   color: var(--blue);
   font-size: 13px;
   font-weight: 550;
   list-style: none;
 }
-.tdy-detail summary::-webkit-details-marker {
+.tdy-detail > summary::-webkit-details-marker {
   display: none;
 }
-.tdy-detail summary span {
+.tdy-detail > summary span {
   margin-left: auto;
   color: var(--muted);
   font-size: 12px;
   text-align: right;
   font-weight: 440;
 }
-.tdy-detail summary > svg:last-child {
+.tdy-detail > summary > svg:last-child {
   margin-left: auto;
 }
-.tdy-detail summary span + svg:last-child {
+.tdy-detail > summary span + svg:last-child {
   margin-left: 0;
 }
-.tdy-detail[open] summary > svg:last-child,
+.tdy-detail[open] > summary > svg:last-child,
 .tdy-lift[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
@@ -284,7 +288,7 @@
 @media (max-width: 410px) {
   .tdy-grid select {
     font-size: 14px;
-    padding-inline: 6px;
+    padding-left: 6px;
   }
   .tdy-foot .btn {
     font-size: 13px;
@@ -315,5 +319,16 @@
 @media (max-height: 430px) {
   .tdy-foot {
     position: static;
+  }
+}
+
+@media (max-width: 355px) {
+  .tdy-grid:has(.gym-picker) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+  :root .tdy-grid select:not([multiple]):not([size]) {
+    padding-right: 26px;
+    background-position: right 6px center;
+    font-size: 13px;
   }
 }

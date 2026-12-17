@@ -1,4 +1,5 @@
 import { isAlias, isMap, isScalar, isSeq, Lexer, parseDocument } from 'yaml'
+import { equipmentGroups } from './equipment'
 import { loadFor } from './exercises'
 import { publicWorkouts } from './sample'
 import {
@@ -6,6 +7,7 @@ import {
   type AnnualReport,
   type ActivityDetails,
   type Entry,
+  type GymProfile,
   type LiftSet,
   type Log,
   type Movement,
@@ -347,6 +349,8 @@ const report: Reader<AnnualReport> = (v, p) => {
     bad(p, 'Include at least one reported metric.')
   return r
 }
+const gearItem = choices(...equipmentGroups.flatMap((g) => g.items))
+const gym = fields<GymProfile>({ id, name: text(60, true), gear: list(gearItem) })
 const defaults = blank().settings
 const settings = fields<Settings>({
   unit: fallback(unit, defaults.unit),
@@ -357,6 +361,8 @@ const settings = fields<Settings>({
   days: opt(number(1, 7, true)),
   minutes: opt(number(1, 1440)),
   equipment: info,
+  gyms: opt(list(gym)),
+  gymId: opt(id),
   hidePrivate: opt(bool),
   skipSquats: opt(bool),
   experience: info,
@@ -481,6 +487,18 @@ function fingerprint(s: string) {
 
 function validate(input: Dict): Log {
   const log = source(input, '')
+  const gyms = log.settings.gyms ?? []
+  if (gyms.some((g) => !g.id)) bad('settings.gyms', 'Each gym needs an ID.')
+  if (gyms.length > 50) bad('settings.gyms', 'Save up to 50 gyms.')
+  if (new Set(gyms.map((g) => g.id)).size !== gyms.length)
+    bad('settings.gyms', 'Use a unique ID for each gym.')
+  if (new Set(gyms.map((g) => g.name.trim().replace(/\s+/g, ' ').toLowerCase())).size !== gyms.length)
+    bad('settings.gyms', 'Use a unique name for each gym.')
+  for (const gym of gyms) gym.gear = [...new Set(gym.gear)]
+  if (log.settings.gymId && !gyms.some((g) => g.id === log.settings.gymId)) {
+    delete log.settings.gymId
+    log.settings.equipment = 'Bodyweight'
+  }
   if (![...groups, 'deleted'].some((field) => Object.hasOwn(input, field))) {
     bad('YAML', 'Include workouts, reports, entries or routines.')
   }

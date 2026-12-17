@@ -1,0 +1,207 @@
+.gym-picker {
+  min-width: 0;
+  container-type: inline-size;
+}
+.gym-label,
+.gym-label > div,
+.gym-label button,
+.gym-footer,
+.gym-list label {
+  display: flex;
+  align-items: center;
+}
+.gym-label {
+  min-height: 31px;
+  margin-top: -6px;
+  margin-bottom: 1px;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 13px;
+}
+.gym-label button {
+  color: var(--blue);
+  min-width: 40px;
+  min-height: 40px;
+  margin-block: -6px -3px;
+  justify-content: center;
+  gap: 4px;
+  padding-inline: 6px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 560;
+}
+.gym-label button:last-child {
+  margin-right: -6px;
+}
+.gym-picker select {
+  text-overflow: ellipsis;
+}
+@container (max-width:250px) {
+  .gym-label button span {
+    display: none;
+  }
+  .gym-label button {
+    background: transparent;
+  }
+}
+@container (max-width:165px) {
+  .gym-label button + button {
+    display: none;
+  }
+  .gym-label button {
+    margin-right: -6px;
+  }
+}
+.modal-content:has(> .gym-form) {
+  padding: 0;
+}
+.gym-form {
+  --pad: clamp(12px, 4vw, 22px);
+}
+.gym-body {
+  min-width: 0;
+  padding: 16px var(--pad) 10px;
+}
+.gym-caption,
+.gym-note {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 14px 0 8px;
+}
+.gym-presets,
+.gym-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.gym-presets button {
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 560;
+  padding: 7px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--raised);
+}
+.gym-presets button[aria-pressed='true'] {
+  border-color: #42628b;
+  color: var(--blue);
+  background: #1d3047;
+}
+.gym-search {
+  display: block;
+  position: relative;
+  margin-top: 12px;
+}
+.gym-search svg {
+  position: absolute;
+  inset: 50% auto auto 11px;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.gym-search input {
+  padding-left: 34px;
+}
+.gym-group {
+  margin-block: 4px 10px;
+  scroll-margin-top: 80px;
+}
+.gym-group + .gym-group {
+  border-top: 1px solid var(--line);
+}
+.gym-group h3 {
+  font-size: 15px;
+}
+.gym-group .between button {
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--blue);
+}
+.gym-list label {
+  min-width: 0;
+  cursor: pointer;
+  font-size: 13px;
+  border-radius: 10px;
+  background: var(--bg);
+  min-height: 44px;
+  padding: 8px 10px;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+}
+.gym-list label:has(:checked) {
+  border-color: #2a4d47;
+  background: #142b2c;
+  color: #b7efdb;
+}
+.gym-list input {
+  margin: 0;
+  flex: none;
+  accent-color: var(--green);
+  width: 17px;
+  height: 17px;
+}
+.gym-actions {
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding: 12px var(--pad);
+  position: sticky;
+  bottom: 0;
+}
+.gym-footer {
+  gap: 8px;
+}
+.gym-footer span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  margin-right: auto;
+}
+.gym-footer span b {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+}
+.gym-footer .icon-btn {
+  color: var(--red);
+  margin-left: -10px;
+}
+.gym-error {
+  color: var(--red);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+@media (hover: hover) {
+  .gym-presets button:hover,
+  .gym-list label:hover {
+    border-color: var(--blue);
+  }
+  .gym-label button:hover,
+  .gym-group .between button:hover {
+    color: var(--ink);
+  }
+}
+@media (max-width: 380px) {
+  .gym-list label {
+    padding: 6px 7px;
+    gap: 6px;
+  }
+  .gym-actions {
+    padding-block: 9px;
+  }
+  .gym-footer .btn {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .gym-group .between {
+    gap: 4px;
+  }
+}
+@media (max-height: 430px) {
+  .gym-actions {
+    position: static;
+  }
+}

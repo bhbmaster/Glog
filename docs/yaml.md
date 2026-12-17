@@ -6,7 +6,7 @@ Glog uses readable YAML by default. A full export includes your workouts, import
 
 1. Open **Data** and choose **Workouts** and copy the conversion prompt or use the [example file](../public/example.yaml) as a template. The prompt describes the format for an AI converter. Check its output against the original log, especially dates, units, repeated sets and per-hand loads.
 2. Choose a file, paste or type YAML. Review the preview before saving. If a field fails validation, correct the file and preview again.
-3. Use **Merge** to keep existing records and local settings. Glog skips identical records by ID and checks for plausible workout overlaps even when IDs differ. For conflicting versions of a record, choose whether local or imported records take priority. Review any deletions before applying changes.
+3. Review the proposed changes. Glog matches full backups by record ID only. For partial imports it also flags possible workout overlaps across IDs. Choose which records to keep and review any deletions before confirming.
 
 Here is one complete workout file.
 
@@ -199,7 +199,7 @@ reports:
     note: "Year to date. Some figures are rounded."
 ```
 
-One snapshot per source and calendar year is stored under `reports`. Glog assigns the ID. Omit it when creating a report. An updated report for the same source and year offers **Keep saved report**, **Merge missing details** and **Replace this report**. Merge preserves existing values, fills gaps by month or name and requires compatible units. Use Replace when totals changed. An imported snapshot never creates workouts or contributes to attendance, personal records, activity data or lifting volume in the journal.
+One snapshot per source and calendar year is stored under `reports`. Glog assigns the ID. Omit it when creating a report. A report import for the same source and year offers **Keep saved report**, **Merge missing details** and **Replace this report**. Merge preserves existing values, fills gaps by month or name and requires compatible units. Use Replace when totals changed. Reports inside a full backup follow the [record ID rules](#overlap-review). An imported snapshot never creates workouts or contributes to attendance, personal records, activity data or lifting volume in the journal.
 
 Find saved reports in **Progress → Year**. Choose a source and tap the year banner. Swipe or tap **Next**. Select a month to see its value. The trash icon in a saved report removes only that report after confirmation. Local Glog stories compare loads for matching rep counts. Fitbod reports show the one-rep max changes printed by Fitbod. These measures can differ.
 
@@ -212,17 +212,91 @@ Rows with the same timestamp form a workout. Timestamps with a zone use the devi
 ## Overlap review
 
 1. Review the counts of new, unchanged, updated, kept and removed records. Expand any entry to check its fields. Identical records are skipped.
-2. Workout IDs match first. Glog also checks compatible same-date records for overlapping times, shared exercises or names and visits without exercise details. It leaves distinct sessions alone. Two workouts on a single day can be legitimate.
+2. **Full backups match by record ID only.** Separate IDs survive even if the workouts have the same dates, names and exercises. Keep IDs stable across devices. Logging the same workout independently on two devices can create duplicates. For partial imports, Glog also checks compatible same-date records for overlapping times, shared exercises or names and visits without exercise details.
 3. **Keep existing** skips the incoming match. **Merge details** fills gaps while keeping saved values. Matching sets are compared in order and counted only once. A count-only set can become a measured set. Review the merged preview. **Replace existing** substitutes the incoming record, losing fields it omits. **Keep both** is for separate sessions with different IDs. Ambiguous matches and ongoing workouts have fewer choices.
-4. Check other conflicts such as deletion markers separately. Confirm any replacement or removal. Several different exports may use different exercise names or clocks, so check the preview for missed matches.
+4. Check other conflicts such as routines, reports in full backups and deletion markers under **Resolve conflicts**. **Keep this device’s version** preserves local records. **Use the file’s version** applies the incoming versions in full, including removals. Confirm any replacement or removal.
+
+## Saved gyms
+
+Use **Settings → Default gym → New gym** to create a profile. Changes to the default gym save immediately. You can also choose a profile in **Train → Suggest** or **Plan**. Select **Remember settings** before **Use workout** to keep today's selection for next time. Saving a new plan also remembers the gym.
+
+This example is a complete backup with two gyms and an empty journal. To try it safely, open [Data in the demo](https://bhbmaster.github.io/Glog/?demo=mixed#data), paste the YAML, select **Preview import**, leave **Merge with my log** selected and check **Use file settings**. **Replace my log and settings** would clear the existing journal.
+
+```yaml
+glog: 1
+workouts: []
+entries: []
+routines: []
+reports: []
+deleted: {}
+settings:
+  unit: lb
+  rest: 120
+  barLb: 45
+  barKg: 20
+  equipment: Bodyweight
+  gymId: "home"
+  gyms:
+    - id: "home"
+      name: "Home"
+      gear: ["Dumbbells", "Flat bench", "Incline bench", "Pull-up bar"]
+    - id: "downtown"
+      name: "Downtown"
+      gear: ["Barbell", "Rack", "Flat bench", "Cable machine", "45° leg press"]
+```
+
+Each item in `settings.gyms` needs a unique string `id`, a unique `name` of 1–60 characters and a `gear` list. You can save up to 50 gyms. Names ignore case and extra spaces when checking for duplicates. Set `gymId` to the selected profile's ID. If that ID is missing from the list, Glog resets the selection to Bodyweight. Omit `gymId` to use an `equipment` preset of `Full gym`, `Dumbbells` or `Bodyweight`.
+
+Use the exact labels below for `gear`. Duplicate labels count once. An empty list allows floor exercises. Include every item a lift requires. For example, bench press needs `Barbell`, `Rack` and `Flat bench`. Check each angle an adjustable bench supports.
+
+| Group | Supported gear |
+| --- | --- |
+| Free weights | `Dumbbells`, `Barbell`, `Rack`, `Kettlebell`, `Weight plates`, `EZ bar`, `Trap bar` |
+| Benches & supports | `Flat bench`, `Incline bench`, `Decline bench`, `Preacher bench`, `Box`, `Back extension` |
+| Bodyweight gear | `Pull-up bar`, `Dip bars`, `Rings`, `Ab wheel`, `Weighted vest` |
+| Cables & stations | `Cable machine`, `Smith machine`, `Lat pulldown`, `T-bar station`, `Assisted dip & pull-up` |
+| Upper body machines | `Chest press`, `Incline chest press`, `Shoulder press`, `Machine row`, `Pec deck`, `Reverse pec deck`, `Biceps curl`, `Triceps extension`, `Machine dip`, `Lateral raise`, `Front raise`, `Ab crunch` |
+| Lower body machines | `Leg press`, `45° leg press`, `Vertical leg press`, `Hack squat`, `Leg curl`, `Lying leg curl`, `Leg extension`, `Hip abduction`, `Hip adduction`, `Calf raise`, `Seated calf raise` |
+
+## Sharing a backup between devices
+
+Glog reads, merges and writes files in your browser. It saves changes automatically to this browser's IndexedDB. You control when a copy leaves the device. Your chosen file provider handles uploads and downloads.
+
+On iPhone, install and sign in to Dropbox or Google Drive. In **Files → Browse → … → Edit**, enable your provider and tap **Done**. See [Apple’s guide to cloud apps in Files](https://support.apple.com/en-us/102238).
+
+1. Finish the workout. Choose **Data → Export YAML → Full backup**. Select **Protect with a passphrase** if needed. File protection is independent of local encryption.
+2. On a phone, tap **Share file**. For encrypted files, first tap **Prepare to share**. On iPhone choose **Save to Files** and pick a private folder. You can also choose Dropbox or Google Drive directly when offered. If sharing is unavailable, download the file and move it from Downloads. Glog may add a `.txt` extension for sharing. Open `.yaml.txt` files through **Choose a file**.
+3. Wait for the upload to finish. On the next device, use **Data → Choose a file** or **Choose backup** to open the latest copy. Enter the file passphrase if prompted. Check the [overlap review](#overlap-review) and **Use file settings** before confirming. Pasting or typing YAML uses the same review.
+4. After logging, export the updated backup and keep the earlier copy until you've verified the transfer. Use one device at a time. Simultaneous edits or a delayed upload can leave two conflicting files.
+
+## Linked journal files
+
+If **Open journal** appears in **Data**, your browser can update a full YAML backup in place. Finish any active workout on both devices first.
+
+- To start a new file, use **Export YAML → Full backup → Create journal file**. Choose a fresh name in a private folder. Cancel any prompt to replace an existing file. A system save dialog may clear that file before Glog can check it.
+- For an existing `.yaml` or `.yml` file, use **Open journal** and review the merge. Opening reads the file. Confirming applies the selected records and settings to this browser.
+- Tap **Save to file** after finishing your changes. This writes the entire combined log and settings. **Any versions you skipped during review will be overwritten in the file.** An encrypted file stays encrypted with its file passphrase.
+- Use **Disconnect** to release the file. Closing or reloading the tab or changing local encryption also ends the link. Reopen the latest file when you return.
+
+Glog checks the file for changes during a save. If it changed, reopen it and review the merge before saving again. Glog cannot see a pending upload or a change on another device until your provider delivers it. There is no live sync. Keep a separate backup and verify the upload before switching devices.
+
+## Clearing and restoring history
+
+Export a full backup before using **Settings → Workout history → Clear workout history**. This clears completed workouts, visits, sports, cardio and completed Daily activity records. It keeps the active workout, routines, settings, gyms, imported year reports, rest days, planned and skipped Daily activities, and all other daily entries.
+
+The browser keeps one local undo copy. **Restore history** brings back missing records from that copy and retains current records with matching IDs. Restoring consumes the copy. Clearing again replaces it. Changing local encryption or clearing site data removes it.
+
+Full backups include deletion markers for cleared records. The undo copy stays in this browser. If you save to a linked journal after clearing, you overwrite its previous history. When you merge on another device, review deletion conflicts before choosing which version to keep.
 
 ## Backups and privacy
 
-**Merge** keeps local settings, including the planner’s optional `skipSquats`, `experience`, `focus` and `exclude` preferences. Both `exclude` and `prefer` are lists of exercise names. The optional `weeklyGoal` is 1–7 training days per week. The optional `pinnedRoutine` is a saved routine ID. A routine-only import can change your pin when you choose that option. Height and weight travel with your entries. Choosing the incoming version of a conflict replaces the whole record, including any missing notes.
+**Merge with my log** keeps local settings unless **Use file settings** is selected. This checkbox appears when a full backup has different settings. It starts checked on a fresh log with default settings. Checking it replaces the whole settings section, including saved gyms, units, goals, private display preferences and the pinned routine. Glog drops a pin if the routine is missing after merging. A routine-only import can also change your pin when you choose that option.
 
-**Replace** is for full backups. Partial imports with inferred IDs, names or lists can only be merged. Save a snapshot of your current log first, then confirm replacement. This overwrites local data and settings.
+Optional settings include `skipSquats`, `experience` and `focus`. Both `exclude` and `prefer` are lists of exercise names. The optional `weeklyGoal` is 1–7 training days per week. The optional `pinnedRoutine` is a saved routine ID. Height and weight travel with your daily entries.
 
-**Export YAML** lets you download or copy a full backup, your completed workouts, or just your imported reports. A report-only export includes its notes. Keep the clipboard private.
+**Replace my log and settings** is available for full backups through **Choose a file** or pasted YAML. Partial imports with inferred IDs, names or lists can only be merged. Download a snapshot of your current log first, then confirm replacement. This overwrites local data and settings, including any workout in progress.
+
+**Export YAML** lets you download, copy or share a full backup, completed workouts, saved routines or imported reports. Routine and report exports include their notes. Keep the clipboard private.
 
 **Workout-only** exports include completed sessions, names, dates, IDs, timing, set counts, confirmed batch markers, measurements and activity details such as heart rate. They exclude year reports, active sessions, all notes, camera power estimates, daily records, training block labels, routines, settings and deletion history. Pure bodyweight sets share zero external weight. Reimporting an unchanged projection preserves your private notes. Check the remaining names, IDs and readings for private details.
 

@@ -380,3 +380,29 @@
     padding-inline: 3px;
   }
 }
+
+.gd-journal {
+  padding: 18px;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.gd-journal .between > div:first-child {
+  min-width: 0;
+  flex: 1 1 340px;
+}
+.gd-journal h2 {
+  margin-bottom: 5px;
+}
+.gd-journal-info,
+.gd-journal-create p {
+  color: var(--blue);
+  font-size: 13px;
+}
+.gd-journal-create {
+  gap: 6px;
+}
+.gd-journal button {
+  min-height: 44px;
+}

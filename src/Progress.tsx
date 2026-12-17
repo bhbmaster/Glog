@@ -32,6 +32,8 @@ import {
 } from 'lucide-react'
 import './progress.css'
 import Plot, { number, dateText } from './Plot'
+import { completedActivity } from './historyReset'
+import RecoveryMap from './RecoveryMap'
 import Year from './Year'
 import Recap from './Recap'
 import WeeklyGoal from './WeeklyGoal'
@@ -41,6 +43,9 @@ type P = Props & {
   openDay: (date: string) => void
   openSession: (id: string) => void
   openProfile: () => void
+  recoveryDate?: string
+  showRecovery?: boolean
+  suggest?: () => void
   isDemo: boolean
   demo?: () => void
 }
@@ -183,21 +188,19 @@ function workoutInfo(s: Session, unit: Unit) {
 // Older Daily activity notes still contribute to attendance. They remain
 // editable in Daily and are never copied into the saved workouts array.
 function dailyActivities(entries: Entry[]): Session[] {
-  return entries
-    .filter((e) => e.kind === 'activity' && e.status !== 'skipped' && e.status !== 'planned' && !isRest(e))
-    .map((e) => {
-      const duration = minutes(e)
-      const found = activities.find((a) => a.name.toLowerCase() === e.name.trim().toLowerCase())
-      return {
-        id: e.id,
-        date: e.date,
-        name: e.name,
-        exercises: [],
-        source: 'Glog daily activity',
-        ...(duration && duration > 0 ? { seconds: duration * 60 } : {}),
-        ...(found ? { activity: { category: found.category } } : {}),
-      }
-    })
+  return entries.filter(completedActivity).map((e) => {
+    const duration = minutes(e)
+    const found = activities.find((a) => a.name.toLowerCase() === e.name.trim().toLowerCase())
+    return {
+      id: e.id,
+      date: e.date,
+      name: e.name,
+      exercises: [],
+      source: 'Glog daily activity',
+      ...(duration && duration > 0 ? { seconds: duration * 60 } : {}),
+      ...(found ? { activity: { category: found.category } } : {}),
+    }
+  })
 }
 function durationLabel(s: Session) {
   const seconds = loggedSeconds(s)
@@ -373,8 +376,7 @@ function Training({
     pair &&
     baseline &&
     row.rows.slice(0, pair.n).every((r, i) => Math.abs(r.weight - baseline.rows[i].weight) < 0.0001)
-  const liftString = (weight: number, reps: number) =>
-    body ? reps + ' reps' : number(weight) + ' × ' + reps
+  const liftString = (weight: number, reps: number) => (body ? reps + ' reps' : number(weight) + ' × ' + reps)
   return (
     <>
       <div className="pg-cols">
@@ -448,8 +450,8 @@ function Training({
           {active === 'estimate' && (
             <details className="pg-info">
               <summary>How the estimate works</summary>
-              One rep uses the recorded load. For 2–10 reps Glog uses the Epley estimate, weight × (1 + reps
-              ÷ 30). Easy sets can understate it. This trend never sets a target or awards a record.
+              One rep uses the recorded load. For 2–10 reps Glog uses the Epley estimate, weight × (1 + reps ÷
+              30). Easy sets can understate it. This trend never sets a target or awards a record.
             </details>
           )}
           <Plot title={title + ' by workout'} points={points} at={idx} pick={selectRow} />
@@ -1045,8 +1047,7 @@ function BodySummary({
         </div>
       ) : (
         <p className="pg-info">
-          Track height and weight here. A weigh-in also lets you compare your top load with your body
-          weight.
+          Track height and weight here. A weigh-in also lets you compare your top load with your body weight.
         </p>
       )}
     </section>
@@ -1092,8 +1093,7 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
       if (seconds != null) add(duration, s.date, seconds / 60)
       if (
         s.exercises.some(
-          (m) =>
-            m.load !== 'assisted' && m.load !== 'bodyweight' && m.sets.some((r) => r.type !== 'warmup'),
+          (m) => m.load !== 'assisted' && m.load !== 'bodyweight' && m.sets.some((r) => r.type !== 'warmup'),
         )
       )
         add(vol, s.date, row.volume)
@@ -1348,14 +1348,19 @@ export default function Progress({
   openProfile,
   demo,
   isDemo,
+  recoveryDate,
+  showRecovery,
+  suggest,
 }: P) {
   const [tab, switchTo] = useState(() =>
-    isDemo ||
-    log.reports.length ||
-    log.workouts.some((w) => !w.active) ||
-    log.entries.some((e) => e.kind === 'activity')
-      ? 'Year'
-      : 'Training',
+    showRecovery
+      ? 'Recovery'
+      : isDemo ||
+          log.reports.length ||
+          log.workouts.some((w) => !w.active) ||
+          log.entries.some((e) => e.kind === 'activity')
+        ? 'Year'
+        : 'Training',
   )
   const [initialChoice, setChoice] = useState('')
   const [month, setMonth] = useState('')
@@ -1399,7 +1404,7 @@ export default function Progress({
       <div className="page-title between">
         <h1>Progress</h1>
         <div className="pg-nav">
-          {['Year', 'Training', 'Timeline', 'History'].map((k) => (
+          {['Year', 'Recovery', 'Training', 'Timeline', 'History'].map((k) => (
             <button
               key={k}
               aria-pressed={tab === k}
@@ -1414,7 +1419,9 @@ export default function Progress({
           ))}
         </div>
       </div>
-      {tab === 'Year' ? (
+      {tab === 'Recovery' ? (
+        <RecoveryMap log={log} today={recoveryDate} suggest={suggest} />
+      ) : tab === 'Year' ? (
         <>
           <WeeklyGoal
             log={log}

@@ -1,9 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { ChevronRight, FlaskConical, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react'
 import Modal from './Modal'
+import GymPicker from './GymPicker'
+import ClearHistory from './ClearHistory'
 import type { Props, Unit } from './model'
 
 type Options = Props & {
+  hasArchive: boolean
+  onClear: () => Promise<void>
+  onRestore: () => Promise<void>
   openProfile: () => void
   close: () => void
   lock: () => void
@@ -18,6 +23,9 @@ export default function Settings({
   log,
   update,
   toast,
+  hasArchive,
+  onClear,
+  onRestore,
   openProfile,
   close,
   lock,
@@ -110,8 +118,8 @@ export default function Settings({
           ) : (
             <>
               <p>
-                Use a unique passphrase to protect the saved log on this device. You’ll need it after
-                locking Glog or reloading the page.
+                Use a unique passphrase to protect the saved log on this device. You’ll need it after locking
+                Glog or reloading the page.
               </p>
               <label className="field">
                 New passphrase
@@ -141,6 +149,12 @@ export default function Settings({
               </p>
             </>
           )}
+          {hasArchive && (
+            <p style={{ color: 'var(--amber)' }}>
+              Changing protection removes the undo copy of your cleared workouts. Restore them first if you
+              need them.
+            </p>
+          )}
           {error && (
             <p role="alert" style={{ color: 'var(--red)' }}>
               {error}
@@ -150,10 +164,7 @@ export default function Settings({
             <button className="btn" type="button" onClick={back} disabled={saving}>
               Cancel
             </button>
-            <button
-              className={'btn ' + (remove ? 'danger' : 'primary')}
-              disabled={busy || saving || isDemo}
-            >
+            <button className={'btn ' + (remove ? 'danger' : 'primary')} disabled={busy || saving || isDemo}>
               {saving ? 'Saving…' : remove ? 'Remove encryption' : 'Encrypt log'}
             </button>
           </div>
@@ -172,6 +183,25 @@ export default function Settings({
           </span>
           <ChevronRight size={17} />
         </button>
+        <section className="stack" style={{ gap: 8 }}>
+          <h3>Default gym</h3>
+          <GymPicker
+            log={log}
+            update={update}
+            toast={toast}
+            equipment={initial.equipment ?? 'Full gym'}
+            gymId={initial.gymId}
+            onChange={(equipment, gymId) =>
+              update(({ settings }) => {
+                settings.equipment = equipment
+                settings.gymId = gymId
+              })
+            }
+          />
+          <p className="muted" style={{ fontSize: 13 }}>
+            Gym changes save immediately. Suggestions and new plans use this equipment.
+          </p>
+        </section>
         <div className="gl-grid2">
           <label className="field">
             Default unit
@@ -230,10 +260,7 @@ export default function Settings({
           <span>Hide private entries in Daily and Progress</span>
         </label>
         {!isDemo && (
-          <section
-            className="stack"
-            style={{ borderTop: '1px solid var(--line)', paddingTop: 16, gap: 10 }}
-          >
+          <section className="stack" style={{ borderTop: '1px solid var(--line)', paddingTop: 16, gap: 10 }}>
             <div className="between">
               <h3>Local storage</h3>
               <span className="chip">
@@ -304,6 +331,15 @@ export default function Settings({
               : 'Demo changes stay separate and disappear when you leave the demo.'}
           </p>
         </div>
+        {!isDemo && (
+          <ClearHistory
+            log={log}
+            busy={busy || dirty}
+            hasArchive={hasArchive}
+            onClear={onClear}
+            onRestore={onRestore}
+          />
+        )}
         {error && (
           <p role="alert" style={{ color: 'var(--red)' }}>
             {error}

@@ -1,8 +1,19 @@
 import { useMemo, useState } from 'react'
-import { Activity, ArrowLeftRight, Check, ChevronDown, Clock3, SlidersHorizontal, X } from 'lucide-react'
-import type { Log, Movement, Routine } from './model'
+import {
+  Activity,
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  Clock3,
+  SlidersHorizontal,
+  PersonStanding,
+  X,
+} from 'lucide-react'
+import type { Props as Shared, Movement, Routine } from './model'
 import { names } from './exercises'
-import { equipmentTypes, goals } from './planner'
+import { goals } from './planner'
+import GymPicker from './GymPicker'
+import Recovery from './RecoveryMap'
 import {
   experienceLevels,
   exerciseKey,
@@ -16,8 +27,7 @@ import {
 import Modal from './Modal'
 import './today.css'
 
-type Props = {
-  log: Log
+type Props = Shared & {
   close: () => void
   useRoutine: (r: Routine, prefs: TodayPrefs, remember: boolean) => void
 }
@@ -99,10 +109,11 @@ function MuscleHistory({ rows }: { rows: Recent }) {
   )
 }
 
-export default function Today({ log, close, useRoutine }: Props) {
+export default function Today({ log, update, toast, close, useRoutine }: Props) {
   const initial = useMemo(() => todayDefaults(log), [log])
   const [prefs, setPrefs] = useState(initial)
   const [remember, setRemember] = useState(false)
+  const [showMap, setShowMap] = useState(false)
   const [swaps, setSwaps] = useState<Map<number, Movement>>(new Map())
   const [open, setOpen] = useState<{ index: number; panel: 'swap' | 'reason' }>()
   const plan = useMemo(() => suggestToday(log, prefs), [log, prefs])
@@ -114,6 +125,7 @@ export default function Today({ log, close, useRoutine }: Props) {
     [plan, swaps],
   )
   const lifts = routine.exercises
+  const busiest = plan.recovery.filter((r) => r.daysAgo != null).sort((a, b) => a.score - b.score)[0]
   // A swap preserves the planned number of sets and rest intervals.
   const minutes = plan.minutes
   const sets = lifts.reduce((total, m) => total + (m.target ?? 0), 0)
@@ -168,11 +180,13 @@ export default function Today({ log, close, useRoutine }: Props) {
             <span>min</span>
           </div>
           <div className="tdy-grid">
-            <Choice
-              title="Equipment"
-              value={prefs.equipment}
-              options={equipmentTypes}
-              change={(equipment) => change({ equipment })}
+            <GymPicker
+              log={log}
+              update={update}
+              toast={toast}
+              equipment={prefs.equipment}
+              gymId={prefs.gymId}
+              onChange={(equipment, gymId) => change({ equipment, gymId })}
             />
             <Choice
               title="Focus"
@@ -181,6 +195,15 @@ export default function Today({ log, close, useRoutine }: Props) {
               change={(focus) => change({ focus })}
             />
           </div>
+          <details className="tdy-detail tdy-map" onToggle={(e) => setShowMap(e.currentTarget.open)}>
+            <summary>
+              <PersonStanding size={17} />
+              Muscle recovery
+              <span>{busiest ? '7-day estimate' : 'Body map'}</span>
+              <ChevronDown size={16} />
+            </summary>
+            {showMap && <Recovery log={log} compact />}
+          </details>
           <details className="tdy-detail">
             <summary>
               <SlidersHorizontal size={16} />
@@ -269,7 +292,19 @@ export default function Today({ log, close, useRoutine }: Props) {
                   {sets === 1 ? 'set' : 'sets'}
                 </h3>
                 <span>~{minutes} min</span>
-                <p>{plan.summary}</p>
+                <p>
+                  {prefs.focus === 'Fresh muscles' && busiest && !swaps.size
+                    ? 'You worked your ' +
+                      busiest.muscle.toLowerCase() +
+                      ' ' +
+                      (busiest.daysAgo === 0
+                        ? 'today'
+                        : busiest.daysAgo === 1
+                          ? 'yesterday'
+                          : busiest.daysAgo + ' days ago') +
+                      '. Suggestions favor muscles with less work this week.'
+                    : plan.summary}
+                </p>
               </div>
               <ol className="tdy-lifts">
                 {lifts.map((m, i) => {

@@ -1,0 +1,258 @@
+.rm-map {
+  container: muscle / inline-size;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.rm-head {
+  margin-bottom: 16px;
+}
+.rm-head p,
+.rm-sources,
+.rm-help p {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.rm-layout,
+.rm-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+}
+.rm-atlas {
+  display: grid;
+  align-content: center;
+  background: radial-gradient(ellipse at 50% 20%, #1a2d42, #0d1620 70%);
+  border-radius: 14px;
+  padding: 12px;
+}
+.rm-figures {
+  display: flex;
+  justify-content: center;
+  gap: 3%;
+}
+.rm-figure {
+  text-align: center;
+  color: var(--muted);
+  text-transform: uppercase;
+  font: 11px/1.5 var(--mono);
+  letter-spacing: 0.08em;
+  min-width: 0;
+  width: 48%;
+  max-width: 203px;
+}
+.rm-figure svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  margin-bottom: 4px;
+}
+.rm-muscle {
+  cursor: pointer;
+  touch-action: manipulation;
+  stroke: #192635;
+  stroke-width: 1.65;
+  stroke-linejoin: round;
+  transition: stroke 0.15s;
+}
+.rm-muscle.rm-chosen {
+  stroke: #f4fbff;
+  stroke-width: 2.2;
+}
+@media (hover: hover) {
+  .rm-muscle:hover {
+    stroke: white;
+    filter: brightness(1.15);
+  }
+}
+.rm-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 12px;
+  margin-top: 14px;
+}
+.rm-key span,
+.rm-list button,
+.rm-help summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.rm-key span {
+  color: #c3d1df;
+}
+.rm-key i,
+.rm-list i {
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--tint);
+}
+.rm-detail {
+  background: var(--raised);
+  border-radius: 14px;
+  padding: 14px;
+}
+.rm-title,
+.rm-meter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.rm-title h3 {
+  font-size: 19px;
+}
+.rm-title > span {
+  font-size: 13px;
+  color: var(--tint);
+  font-weight: 570;
+  white-space: nowrap;
+}
+.rm-meter > b {
+  font-size: 30px;
+  letter-spacing: -0.05em;
+}
+.rm-meter small {
+  color: var(--muted);
+  font-size: 16px;
+  letter-spacing: -0.03em;
+  font-weight: 500;
+}
+.rm-meter > span,
+.rm-meter i {
+  height: 6px;
+  border-radius: 4px;
+  display: block;
+  background: var(--tint);
+}
+.rm-meter > span {
+  flex: 1;
+  background: var(--bg);
+}
+.rm-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 143px), 1fr));
+  gap: 6px;
+}
+.rm-list button {
+  min-height: 43px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  text-align: left;
+  font-size: 13px;
+}
+.rm-list button:hover,
+.rm-list button[aria-pressed='true'] {
+  background: var(--raised);
+  border-color: var(--tint);
+}
+.rm-list span {
+  margin-left: auto;
+  color: var(--tint);
+  font: 12px var(--mono);
+}
+.rm-help {
+  margin-top: 12px;
+}
+.rm-help summary,
+.rm-detail summary {
+  list-style: none;
+  font-size: 13px;
+  color: var(--blue);
+  min-height: 30px;
+}
+.rm-help summary::-webkit-details-marker,
+.rm-detail summary::-webkit-details-marker {
+  display: none;
+}
+.rm-help p + p {
+  margin-top: 8px;
+}
+.rm-sr {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+@container muscle (min-width:700px) {
+  .rm-layout {
+    grid-template-columns: minmax(0, 0.89fr) minmax(0, 1.11fr);
+    gap: 22px;
+  }
+}
+@container muscle (max-width:400px) {
+  .rm-key {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    column-gap: 16px;
+  }
+}
+@container muscle (max-width:305px) {
+  .rm-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rm-list button {
+    padding: 4px 6px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .rm-list span {
+    font-size: 11px;
+  }
+}
+.rm-compact .rm-layout {
+  gap: 8px;
+}
+.rm-compact .rm-figure {
+  max-width: 98px;
+  font-size: 10px;
+}
+.rm-compact .rm-atlas {
+  padding: 6px;
+}
+.rm-compact .rm-key {
+  margin-top: 5px;
+  gap: 3px 9px;
+}
+.rm-compact .rm-key span {
+  font-size: 11px;
+}
+.rm-compact .rm-detail {
+  padding: 8px 11px;
+  font-size: 12px;
+}
+.rm-compact .rm-title select {
+  width: auto;
+  flex: 1;
+  max-width: 180px;
+  font-size: 14px;
+  min-height: 36px;
+  padding: 4px 7px;
+}
+.rm-compact .rm-meter b {
+  font-size: 22px;
+}
+.rm-compact .rm-title span,
+.rm-compact .rm-sources {
+  font-size: 12px;
+}
+.rm-compact .rm-help {
+  margin-top: 2px;
+}
+.tdy-detail[open] .rm-help summary > svg:last-child {
+  transform: none;
+  margin-left: 0;
+}
+
+.rm-detail {
+  scroll-margin-block: 88px calc(86px + env(safe-area-inset-bottom));
+}

@@ -1,15 +1,11 @@
 import type { LiftSet, Log, Movement } from './model'
 import { recordSets } from './stats'
-import { nfmt } from './training'
+import { completedWorkouts, nfmt } from './training'
 
 // Match completed, comparable sets only. A first set establishes a baseline.
 export function recordHint(log: Log, move: Movement, set: LiftSet) {
   if (set.type === 'warmup') return
-  const records = recordSets(
-    log.workouts.filter((w) => !w.active),
-    move,
-    move.unit,
-  )
+  const records = recordSets(completedWorkouts(log.workouts), move, move.unit)
   const earlier = move.sets
     .slice(
       0,

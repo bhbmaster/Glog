@@ -1,6 +1,7 @@
 import { loadFor, catalog, matchesExercise, sameTitle, searchExercises } from './exercises'
 import { convert, newestSession, type Load, type Log, type Movement, type Unit } from './model'
 import { movementKey } from './stats'
+import { completedWorkouts } from './training'
 
 export const loadNames: Record<Load, string> = {
   total: 'Total weight',
@@ -22,10 +23,7 @@ export type Choice = Pick<Movement, 'name' | 'load'> & { recent?: boolean }
 // A fresh movement must never inherit IDs, sets, groups or notes from a workout.
 export function recentMovements(log: Log) {
   const result = new Map<string, Movement>()
-  const sessions = log.workouts
-    .filter((w) => !w.active)
-    .reverse()
-    .sort(newestSession)
+  const sessions = completedWorkouts(log.workouts).reverse().sort(newestSession)
   for (const session of sessions) {
     for (let i = session.exercises.length - 1; i >= 0; i--) {
       const m = session.exercises[i]

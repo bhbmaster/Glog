@@ -11,18 +11,30 @@ import {
   Download,
   FileCheck2,
   FileUp,
+  FolderOpen,
+  Save,
+  Share2,
   LockKeyhole,
   TriangleAlert,
 } from 'lucide-react'
 import { stringify as yaml } from 'yaml'
 import type { Log, Props, Routine, Session } from './model'
-import { day } from './model'
+import { blank, day } from './model'
+import { canLink, createJournal, pickJournal, saveJournal, type LinkedFile } from './journalFile'
 import { stringify } from './yaml'
 import { reportExample, reportPrompt } from './reportPrompt'
 import { reportMatches, reportHighlights, resolveReports, type ReportAction } from './reports'
-import { findOverlaps, mergeWithOverlaps, type OverlapAction } from './overlap'
+import { mergeWithOverlaps, type OverlapAction } from './overlap'
 import { activitySummary, unmeasuredSets } from './stats'
-import { readTransfer, transferFile, partialYaml, cleanText, type Review } from './transfer'
+import {
+  reviewOverlaps,
+  importSettings,
+  readTransfer,
+  transferFile,
+  partialYaml,
+  cleanText,
+  type Review,
+} from './transfer'
 import ReportReview from './ReportReview'
 import OverlapReview from './OverlapReview'
 import { routineExample, routinePrompt } from './routinePrompt'
@@ -173,12 +185,27 @@ function Template({
   )
 }
 
+function shareable(data: string, name: string) {
+  if (typeof navigator === 'undefined' || !navigator.canShare || !navigator.share) return
+  for (const file of [
+    new File([data], name, { type: 'application/yaml' }),
+    new File([data], name + '.txt', { type: 'text/plain' }),
+  ]) {
+    if (navigator.canShare({ files: [file] })) return file
+  }
+}
+function cancelled(e: unknown) {
+  return e instanceof DOMException && e.name === 'AbortError'
+}
+
 function ExportForm({
   log,
   isDemo,
   before = false,
   onSaved,
+  onLink,
 }: {
+  onLink?: (file: LinkedFile) => void
   log: Log
   isDemo?: boolean
   before?: boolean
@@ -192,12 +219,25 @@ function ExportForm({
   const [repeat, setRepeat] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [ready, setReady] = useState<File>()
+  const canShare = useMemo(() => !!shareable('glog: 1', 'glog.yaml'), [])
   const complete = log.workouts.filter((w) => !w.active).length
   const inFlight = useRef(false)
-  async function save(copy = false) {
+  async function share(file: File) {
+    try {
+      await navigator.share({ files: [file] })
+    } catch (e) {
+      if (!cancelled(e)) setError('Sharing is unavailable here. Download the YAML and move it in Files.')
+    }
+  }
+  async function save(mode: 'download' | 'copy' | 'share' | 'create' = 'download') {
     if (inFlight.current) return
     setError('')
     setCopied(false)
+    if (protect && (password.length < 12 || !password.trim())) {
+      setError('Enter a passphrase of at least 12 characters.')
+      return
+    }
     if (protect && password !== repeat) {
       setError('Passphrases must match.')
       return
@@ -206,8 +246,12 @@ function ExportForm({
     setBusy(true)
     try {
       const text = scope === 'full' ? stringify(log) : partialYaml(log, scope)
+      if (mode === 'create' && onLink) {
+        onLink(await createJournal(text, protect ? password : undefined))
+        return
+      }
       const data = protect ? await seal(text, password) : text
-      if (copy) {
+      if (mode === 'copy') {
         try {
           await navigator.clipboard.writeText(data)
           setCopied(true)
@@ -217,13 +261,19 @@ function ExportForm({
         return
       }
       const name = before ? 'before-restore' : scope === 'full' ? 'backup' : scope
-      download(
-        data,
-        (isDemo ? 'glog-demo-' : 'glog-') + name + '-' + day() + (protect ? '.locked' : '') + '.yaml',
-      )
+      const filename =
+        (isDemo ? 'glog-demo-' : 'glog-') + name + '-' + day() + (protect ? '.locked' : '') + '.yaml'
+      if (mode === 'share') {
+        const file = shareable(data, filename)
+        if (!file) throw Error('Sharing is unavailable for this file. Download it instead.')
+        if (protect) setReady(file)
+        else await share(file)
+        return
+      }
+      download(data, filename)
       onSaved()
     } catch (e) {
-      setError(errorText(e))
+      if (!cancelled(e)) setError(errorText(e))
     } finally {
       inFlight.current = false
       setBusy(false)
@@ -234,6 +284,7 @@ function ExportForm({
       className="gd-body stack"
       onChange={() => {
         setManual('')
+        setReady(undefined)
         setCopied(false)
       }}
       onSubmit={(e) => {
@@ -372,8 +423,38 @@ function ExportForm({
               ? 'Download encrypted YAML'
               : 'Download YAML'}
       </button>
+      {!before && canShare && (
+        <button
+          className="btn"
+          type="button"
+          disabled={busy}
+          onClick={() => void (ready ? share(ready) : save('share'))}
+        >
+          <Share2 size={16} />
+          {protect && !ready ? 'Prepare to share' : 'Share file'}
+        </button>
+      )}
+      {onLink && scope === 'full' && (
+        <div className="stack gd-journal-create">
+          {log.workouts.some((w) => w.active) ? (
+            <p className="muted">
+              Finish your workout to create a linked journal. You can still download a backup.
+            </p>
+          ) : (
+            <>
+              <button className="btn" type="button" disabled={busy} onClick={() => void save('create')}>
+                <Save size={16} /> Create journal file
+              </button>
+              <p>
+                Choose a new filename. Cancel if asked to replace a file. Use Open journal to merge an
+                existing file.
+              </p>
+            </>
+          )}
+        </div>
+      )}
       {!before && (
-        <button className="btn" type="button" disabled={busy} onClick={() => void save(true)}>
+        <button className="btn" type="button" disabled={busy} onClick={() => void save('copy')}>
           <Copy size={16} />
           {copied ? 'Copied' : protect ? 'Copy encrypted YAML' : 'Copy YAML'}
         </button>
@@ -510,8 +591,23 @@ function Preview({
   toast,
   done,
   isDemo,
-}: { isDemo?: boolean; review: Review; done: (pin?: boolean) => void } & Props) {
+  linking,
+}: {
+  linking?: boolean
+  isDemo?: boolean
+  review: Review
+  done: (pin?: boolean, replacing?: boolean, fileChanged?: boolean) => void
+} & Props) {
   const { incoming, full, name } = review
+  const differentSettings = full && JSON.stringify(log.settings) !== JSON.stringify(incoming.settings)
+  const [useSettings, takeSettings] = useState(
+    differentSettings &&
+      JSON.stringify(log.settings) === JSON.stringify(blank().settings) &&
+      !log.workouts.length &&
+      !log.entries.length &&
+      !log.routines.length &&
+      !log.reports.length,
+  )
   const [prefer, setPrefer] = useState<Preference>('local')
   const routine =
     !full &&
@@ -529,8 +625,8 @@ function Preview({
   const [error, setError] = useState('')
   const [choices, choose] = useState(new Map<string, OverlapAction>())
   const [reports, chooseReport] = useState(new Map<string, ReportAction>())
-  const overlaps = useMemo(() => findOverlaps(log, incoming), [log, incoming])
-  const matches = useMemo(() => reportMatches(log, incoming), [log, incoming])
+  const overlaps = useMemo(() => reviewOverlaps(log, review), [log, review])
+  const matches = useMemo(() => (full ? [] : reportMatches(log, incoming)), [log, incoming, full])
   const result = useMemo(() => {
     const plan = resolveReports(log, incoming, matches, reports)
     const result = mergeWithOverlaps(plan.current, plan.incoming, overlaps, choices, prefer)
@@ -548,15 +644,30 @@ function Preview({
     !result.conflicts &&
     log.settings.pinnedRoutine !== routine.id
   const pinNow = !!canPin && pin
-  const changed = pinNow || result.added + result.removed + result.changed + result.tombstones > 0
+  const changed =
+    useSettings || pinNow || result.added + result.removed + result.changed + result.tombstones > 0
   const replacing = restore && full
+  const active = log.workouts.find((w) => w.active)
+  const losingActive =
+    !replacing && active && !result.log.workouts.some((w) => w.id === active.id && w.active)
   const needsConfirmation =
-    replacing || result.replaced > 0 || result.removed > 0 || (result.conflicts > 0 && prefer === 'incoming')
+    (linking && (result.conflicts > 0 || result.kept > 0 || result.merged > 0 || differentSettings)) ||
+    replacing ||
+    result.replaced > 0 ||
+    result.removed > 0 ||
+    (result.conflicts > 0 && prefer === 'incoming')
   function apply() {
     try {
-      const data = replacing ? incoming : result.log
+      if (losingActive) return
+      if (linking && !changed && !replacing) {
+        done(false, false, stringify(log) !== stringify(incoming))
+        toast('Journal opened')
+        return
+      }
+      const data = replacing ? incoming : { ...result.log }
+      if (!replacing) importSettings(data, useSettings ? incoming : log)
       // Multiple valid imports can together exceed the local document limit.
-      stringify(data)
+      const mergedYaml = stringify(data)
       if (
         !update((draft) => {
           Object.assign(draft, structuredClone(data))
@@ -566,7 +677,7 @@ function Preview({
         setError('Could not apply the import. Review the file and try again.')
         return
       }
-      done(pinNow)
+      done(pinNow, replacing, linking && mergedYaml !== stringify(incoming))
       toast(pinNow ? 'Routine pinned to Train' : replacing ? 'Backup restored' : 'Import applied')
     } catch (e) {
       setError(errorText(e))
@@ -601,6 +712,16 @@ function Preview({
       ))}
       <Coverage incoming={incoming} />
       {full && (
+        <p className="gd-summary">
+          {linking && (
+            <>
+              <b>Open for this tab.</b> Save to file will write the combined log and settings you choose.{' '}
+            </>
+          )}
+          Full backups match by record ID. Separate IDs stay separate.
+        </p>
+      )}
+      {full && !linking && (
         <label className="field">
           Import mode
           <select
@@ -617,10 +738,29 @@ function Preview({
       )}
       {replacing ? (
         <p className="gd-note">
-          This will replace all records and settings on this device, including any workout in progress.
+          This will replace all records and settings on this device, including any workout in progress. It
+          also disconnects any open journal file.
         </p>
       ) : (
         <>
+          {differentSettings && (
+            <label className="gd-confirm">
+              <input
+                type="checkbox"
+                checked={useSettings}
+                onChange={(e) => {
+                  takeSettings(e.target.checked)
+                  setConfirm(false)
+                }}
+              />
+              <span>
+                <b>Use file settings</b>
+                <br />
+                Replace your preferences, units, goals, pinned routine and saved gyms. File has{' '}
+                {count(incoming.settings.gyms?.length ?? 0, 'gym')} and uses {incoming.settings.unit}.
+              </span>
+            </label>
+          )}
           <div className="gd-summary">
             <strong>
               {result.added} new · {result.duplicates} unchanged · {result.changed} updated · {result.removed}{' '}
@@ -630,7 +770,9 @@ function Preview({
               {result.tombstones > 0 ? count(result.tombstones, 'new deletion marker') + '. ' : ''}
               {pinNow
                 ? 'Only your pinned routine changes in Settings.'
-                : 'Your current settings stay in place.'}
+                : useSettings
+                  ? 'File settings will replace this device’s settings.'
+                  : 'Your current settings stay in place.'}
             </small>
           </div>
           <ReportReview
@@ -699,13 +841,20 @@ function Preview({
         <ExportForm before isDemo={isDemo} log={log} onSaved={() => setBackedUp(log)} />
       ) : (
         <>
+          {losingActive && (
+            <p className="gd-note">
+              Finish your current workout or keep this device’s version before merging.
+            </p>
+          )}
           {needsConfirmation && (
             <label className="gd-confirm">
               <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
               <span>
                 {replacing
                   ? 'I saved my backup. Replace everything on this device.'
-                  : 'Apply the changes above, including overwrites or removals.'}
+                  : linking
+                    ? 'Use the selected records and settings. Saving to the file will overwrite the versions I skipped.'
+                    : 'Apply the changes above, including overwrites or removals.'}
               </span>
             </label>
           )}
@@ -717,11 +866,19 @@ function Preview({
           <button
             type="button"
             className={'btn ' + (replacing ? 'danger' : 'primary')}
-            disabled={(needsConfirmation && !confirm) || (!replacing && !changed)}
+            disabled={
+              !!losingActive || (needsConfirmation && !confirm) || (!replacing && !changed && !linking)
+            }
             onClick={apply}
           >
             <Check size={18} />
-            {replacing ? 'Replace local data' : changed ? 'Confirm import' : 'No changes to import'}
+            {replacing
+              ? 'Replace local data'
+              : changed
+                ? 'Confirm import'
+                : linking
+                  ? 'Open journal'
+                  : 'No changes to import'}
           </button>
         </>
       )}
@@ -730,7 +887,14 @@ function Preview({
 }
 
 export default function Data(
-  props: Props & { isDemo?: boolean; openYear: () => void; openTrain: () => void },
+  props: Props & {
+    linked?: LinkedFile & { dirty?: boolean }
+    setLinked: (file?: LinkedFile, dirty?: boolean, source?: Log) => void
+    localReady: boolean
+    isDemo?: boolean
+    openYear: () => void
+    openTrain: () => void
+  },
 ) {
   const [format, choose] = useState<Format>('Year report')
   const { log, toast } = props
@@ -738,23 +902,55 @@ export default function Data(
   const [text, setText] = useState('')
   const [review, setReview] = useState<Review>()
   const [exporting, setExporting] = useState(false)
-  const [sealed, setSealed] = useState<{ content: string; name: string }>()
+  const { linked, setLinked, localReady } = props
+  const fileSupport = !props.isDemo && canLink()
+  const [candidate, setCandidate] = useState<LinkedFile>()
+  const [fileError, fileProblem] = useState('')
+  const [saving, savingFile] = useState(false)
+  const [sealed, setSealed] = useState<{ content: string; name: string; file?: LinkedFile }>()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  function preview(raw: string, name?: string) {
+  const active = log.workouts.some((w) => w.active)
+  async function journal(action: 'open' | 'save') {
+    if (saving || !localReady || active) return
+    savingFile(true)
+    fileProblem('')
+    try {
+      if (action === 'open') {
+        const file = await pickJournal()
+        preview(file.raw, file.name, file)
+      } else if (linked) {
+        setLinked(await saveJournal(linked, stringify(log)), false, log)
+        toast('Journal saved · Check your folder for upload status')
+      }
+    } catch (e) {
+      if (!cancelled(e)) fileProblem(errorText(e))
+    } finally {
+      savingFile(false)
+    }
+  }
+  function preview(raw: string, name?: string, file?: LinkedFile) {
     setError('')
     try {
       const content = cleanText(raw)
       if (/^https?:\/\//i.test(content)) choose('Year report')
       if (isSealed(content)) {
         setPassword('')
-        setSealed({ content, name: name || 'Pasted YAML' })
+        setSealed({ content, name: name || 'Pasted YAML', file })
         return
       }
-      setReview(readTransfer(content, name))
+      const next = readTransfer(content, name)
+      if (file && !next.full) throw Error('Open a full Glog backup. For other formats use Choose a file.')
+      if (file && next.incoming.workouts.some((w) => w.active))
+        throw Error(
+          'Finish the workout on the other device first or use Choose a file to review this backup.',
+        )
+      setCandidate(file)
+      setReview(next)
     } catch (e) {
-      setError(errorText(e))
+      if (file) fileProblem(errorText(e))
+      else setError(errorText(e))
     }
   }
   async function openFile(file: File) {
@@ -777,7 +973,7 @@ export default function Data(
       const plain = await unseal(sealed.content, password)
       setSealed(undefined)
       setPassword('')
-      preview(plain, sealed.name)
+      preview(plain, sealed.name, sealed.file ? { ...sealed.file, password } : undefined)
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -800,6 +996,72 @@ export default function Data(
           Export YAML
         </button>
       </div>
+      {!props.isDemo && (
+        <section className="panel gd-journal stack">
+          <div className="between">
+            <div>
+              <h2>{linked ? linked.name : 'One log on phone and PC'}</h2>
+              <p className="muted">
+                {linked
+                  ? (linked.password ? 'Encrypted' : 'Readable YAML') +
+                    ' · Open in this tab until reload. Save to file writes all records and settings.'
+                  : 'Keep a full backup in Files, Dropbox or Drive. Open the latest copy before logging and save it again when done. Wait for upload before switching devices.'}
+              </p>
+            </div>
+            <div className="row">
+              {linked && (
+                <button
+                  className="btn primary"
+                  type="button"
+                  disabled={saving || active || !localReady}
+                  onClick={() => void journal('save')}
+                >
+                  <Save size={17} />
+                  {saving ? 'Working…' : 'Save to file'}
+                </button>
+              )}
+              <button
+                className="btn"
+                type="button"
+                disabled={saving || busy || (fileSupport && (active || !localReady))}
+                onClick={() => (fileSupport ? void journal('open') : input.current?.click())}
+              >
+                <FolderOpen size={17} />
+                {fileSupport ? 'Open journal' : 'Choose backup'}
+              </button>
+              {linked && (
+                <button
+                  className="btn ghost"
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setLinked(undefined)
+                    fileProblem('')
+                  }}
+                >
+                  Disconnect
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="gd-journal-info">
+            {fileSupport
+              ? active
+                ? 'Finish your workout before linking or updating a file. Regular imports and backups still work.'
+                : linked
+                  ? linked.dirty
+                    ? 'You have local changes. Save to file before switching devices.'
+                    : 'Local log matches the last file snapshot. Only this browser saves automatically.'
+                  : 'Use Export YAML → Create journal file to start. Then use Save to file after changes.'
+              : 'This browser saves locally. Use Export YAML → Full backup each time you switch devices.'}
+          </p>
+          {fileError && (
+            <p className="gd-error" role="alert">
+              {fileError}
+            </p>
+          )}
+        </section>
+      )}
       <div className="gd-grid">
         <section className="panel stack gd-import">
           <div className="row">
@@ -891,6 +1153,16 @@ export default function Data(
           <ExportForm
             isDemo={props.isDemo}
             log={log}
+            onLink={
+              fileSupport && localReady && !saving
+                ? (file) => {
+                    setLinked(file, false, log)
+                    setExporting(false)
+                    fileProblem('')
+                    toast('Journal created')
+                  }
+                : undefined
+            }
             onSaved={() => {
               setExporting(false)
               toast('Download requested')
@@ -940,12 +1212,24 @@ export default function Data(
         </Modal>
       )}
       {review && (
-        <Modal title="Review import" onClose={() => setReview(undefined)}>
+        <Modal
+          title="Review import"
+          onClose={() => {
+            setReview(undefined)
+            setCandidate(undefined)
+          }}
+        >
           <Preview
             {...props}
             review={review}
-            done={(pinned) => {
-              if (pinned) props.openTrain()
+            linking={!!candidate}
+            done={(pinned, replacing, fileChanged) => {
+              if (replacing) setLinked(undefined)
+              if (candidate) {
+                setLinked(candidate, fileChanged)
+                setCandidate(undefined)
+                fileProblem('')
+              } else if (pinned) props.openTrain()
               else if (review.incoming.reports.length) props.openYear()
               setReview(undefined)
               setText('')
