@@ -209,3 +209,16 @@
 .help-credit .gl-link {
   min-height: 44px;
 }
+
+.help-guide .help-inline {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.help-handoff {
+  padding: 12px 14px;
+  margin-top: 6px;
+  border-radius: 12px;
+  background: #192d41;
+  color: #c6d8e8;
+  font-size: 13px;
+}

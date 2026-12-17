@@ -2,7 +2,7 @@ import { stringify as yaml } from 'yaml'
 import { parse } from './yaml'
 import { findOverlaps } from './overlap'
 import { MAX_SEALED_BYTES } from './protect'
-import { blank, type Log } from './model'
+import { blank, day, type Log } from './model'
 import { publicWorkouts } from './sample'
 import { isFitbodCsv, parseFitbod } from './fitbod'
 import { isFlex, parseFlex } from './flex'
@@ -11,6 +11,13 @@ import { isLabCsv, parseLabCsv } from './labcsv'
 import { validateMeasurement } from './measurementImport'
 import { readingIndex } from './measurementSelection'
 import { weightIn } from './body'
+
+// Identify same-day backups in Files and Finder without relying on modified
+// dates, which can change when the file moves between devices.
+export function backupStamp(at = new Date()) {
+  const clock = [at.getHours(), at.getMinutes(), at.getSeconds()].map((n) => String(n).padStart(2, '0'))
+  return day(at) + '_' + clock.join('-')
+}
 
 export async function transferFile(file: File) {
   if (file.size > MAX_SEALED_BYTES) throw new Error('Choose a file up to 12 MiB before encryption.')

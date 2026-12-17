@@ -1,6 +1,6 @@
 # Glog
 
-[Open Glog](https://bhbmaster.github.io/Glog/) · [Quick start for iPhone, PC and Dropbox](docs/quick-start.md) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Try Recovery](https://bhbmaster.github.io/Glog/?demo=mixed#recovery) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
+[Open Glog](https://bhbmaster.github.io/Glog/) · [Quick start for iPhone, Mac, PC and Dropbox](docs/quick-start.md) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Try Recovery](https://bhbmaster.github.io/Glog/?demo=mixed#recovery) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
 
 Glog is a phone and desktop training journal. It saves your log as YAML in this browser's IndexedDB and reopens it on your next visit. There is no Glog account or log server. After the first online visit, a service worker caches the app for offline use. On iPhone, [Safari](https://support.apple.com/guide/iphone/iphea86e5236/ios) and [Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DiOS&hl=en) both offer **Share → Add to Home Screen**. Stick with the same browser or installed copy so you reopen the same log.
 
@@ -8,9 +8,11 @@ Made by **Kostia (bhbmaster)** · [GitHub](https://github.com/bhbmaster/Glog)
 
 ## Get started
 
-**[Quick guide to Dropbox and logging](docs/quick-start.md)** · In the app, tap **? Help → Quick start**.
+**[Quick start](docs/quick-start.md)** is also in **? Help → Quick start**. Open [Glog](https://bhbmaster.github.io/Glog/) in Chrome on iPhone or Mac. No sign-in or API key is needed to log.
 
-**Glog saves automatically in this browser. Dropbox syncs the file.** Before switching devices, use **Data → Export YAML → Full backup** and save it in a private Dropbox folder. Wait for the upload. On the other device, open **Data → Choose a file**, select the newest backup, then **Merge with my log → Confirm import**. Repeat after editing before you switch back.
+**Log each workout once.** Use your phone at the gym and your computer for charts. Before editing on a second device, transfer a full backup through Dropbox. If you only view charts, you can skip the return transfer.
+
+[iPhone → Mac or PC](docs/quick-start.md#iphone-to-mac-or-pc) · [Mac or PC → iPhone](docs/quick-start.md#mac-or-pc-to-iphone) · [Avoid duplicates](docs/quick-start.md#merge-without-double-entries) · [Optional AI setup](#optional-ai-imports)
 
 On **Train**, the four exercises belong to a starter routine. Tap **Browse all 216** to search the entire library or tap **Cardio** or **Sports**. Tap the workout title to change routines. After the last set, the main button takes you to the next unfinished exercise or lets you finish. You can still choose **Log extra set**. The **? Help** button opens a short guide and the demos.
 
@@ -94,9 +96,11 @@ Choose a date in **Daily**. Tap **Weight** for one weigh-in, **Meal** for food, 
 
 ### Optional AI imports
 
-Ordinary logging and file imports work without a key. For an AI draft, [create a dedicated OpenRouter key](https://openrouter.ai/settings/keys) with a [low credit limit](https://openrouter.ai/docs/api/reference/authentication). Under **Settings → AI imports**, choose a model, enter the key and tap **Connect**. Use a browser you trust. Scripts on this page can access the key. Glog keeps it in tab memory until you disconnect, leave or reload. It stays out of YAML backups.
+**[Already use ChatGPT, Claude or Gemini?](docs/quick-start.md#use-chatgpt-claude-or-gemini-without-a-key)** Sign in to that app, copy the matching prompt from Glog and include your photo or text. Paste the full YAML reply into the same Glog form. Check it and save once. No API key needed.
 
-Review the text or photo before sending. Remove names, account details and identifiers. The request goes to OpenRouter and the provider serving the selected model, such as GPT, Gemini or Claude. [Provider data policies](https://openrouter.ai/docs/guides/privacy/data-collection) apply and requests can cost credits. Check the returned draft against the original before saving. You can also **Copy AI prompt** to use a trusted tool separately, or enter values directly to keep the source on your device.
+**[Prefer to stay in Glog?](docs/quick-start.md#use-ai-inside-glog-with-openrouter)** Open **Settings → AI imports → How to get a key**. OpenRouter connects Glog to a model for meals, labs and weight. Its [credits](https://openrouter.ai/settings/credits) are separate from chat subscriptions. Use a [dedicated key with a small limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key) and a trusted browser. Page scripts can access it. Glog keeps it in tab memory until disconnect, exit or reload. It stays out of backups.
+
+Remove identifying details before sharing. Each **Send** shares the selected input and prompt with OpenRouter and the provider serving the model. [Data policies](https://openrouter.ai/docs/guides/privacy/data-collection) apply. Check values, dates, units and portions before saving.
 
 ## The five tabs
 
@@ -108,13 +112,13 @@ Review the text or photo before sending. Remove names, account details and ident
 
 ## Move between devices
 
-Glog saves automatically in this browser. **File transfers are manual.** Use one device at a time and wait for Dropbox or Google Drive to finish uploading before switching.
+Dropbox syncs files. Glog saves in this browser. The [step-by-step guide](docs/quick-start.md#set-up-dropbox-once) covers Chrome on iPhone, Mac and Windows, plus Safari on iPhone.
 
-1. Finish your workout. Open **Data → Export YAML → Full backup**. On a phone, tap **Share file** and choose a private folder in [Files, Dropbox or Google Drive](docs/yaml.md#sharing-a-backup-between-devices). For encrypted files, tap **Prepare to share** first. If sharing is unavailable, download the file and move it from Downloads.
-2. On the next device, open **Data → Choose a file** and select the latest backup. Review the merge before logging. Full backups match records by ID only. When offered, check **Use file settings** to replace all local settings with those in the backup, including saved gyms, units, goals, preferences and your pinned routine.
-3. After training, export another full backup. Keep earlier copies until you've checked the latest one.
+1. Finish the workout on the device you used. In **Data → Export YAML → Full backup**, protect private records with a passphrase and save a fresh copy to Dropbox. Wait for the upload.
+2. On the receiving device, open **Data → Choose a file** and pick that exact backup. Keep **Merge with my log**. Choose **Use file settings** when offered to bring over gyms, units, goals and the pinned routine.
+3. [Review differences](docs/quick-start.md#if-copies-disagree) and **Confirm import**. Verify the latest record under **Progress → History** or **Daily**. Identical records keep the same ID. Re-entering a workout on the other device creates a second ID.
 
-If **Open journal** appears in Data, you can [link a full backup](docs/yaml.md#linked-journal-files). On supported browsers, select **Remember this file** to get a **Reconnect** shortcut next time. **Save to file** writes the entire combined log, including your settings choices. If your phone created a newer file, open that copy instead. Glog has no live sync or cloud sign-in.
+Desktop Chrome can [remember one journal file](docs/yaml.md#linked-journal-files). **Reconnect** follows that particular file. **Choose a file** imports without changing the linked save destination. Use **Open journal** to switch the link to a newer backup.
 
 For another gym app, use **Data → Workouts → Copy AI prompt**, provide the old log to a converter you trust, then paste its YAML and check the preview. Keep IDs when editing an export.
 

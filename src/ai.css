@@ -25,3 +25,31 @@
 .ai-setup .field select {
   font-size: 16px;
 }
+
+.ai-key-help {
+  font-size: 13px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.ai-key-help summary {
+  color: var(--blue);
+  padding: 12px 0;
+  line-height: 20px;
+  font-size: 14px;
+  font-weight: 560;
+  cursor: pointer;
+}
+.ai-key-help ol {
+  padding-left: 20px;
+}
+.ai-key-help li {
+  margin-bottom: 9px;
+}
+.ai-key-help li::marker {
+  color: var(--blue);
+}
+.ai-key-help p {
+  margin: 0 0 12px;
+  color: var(--muted);
+}

@@ -42,9 +42,47 @@ function Setup({ close }: { close: () => void }) {
     <Modal title="AI imports" onClose={close}>
       <div className="stack ai-setup">
         <p>
-          Read a meal photo, lab report or scale reading inside Glog. You choose what to send and review the
-          result before saving.
+          OpenRouter lets Glog read meals, lab reports and weigh-ins. It bills separately from ChatGPT, Claude
+          and Gemini subscriptions.
         </p>
+        {!session && (
+          <details className="ai-key-help">
+            <summary>How to get a key</summary>
+            <p>An API key is a private code that lets Glog use your OpenRouter credits.</p>
+            <ol>
+              <li>
+                <a href="https://openrouter.ai/" target="_blank" rel="noreferrer">
+                  Sign up or sign in
+                </a>{' '}
+                to OpenRouter. Check{' '}
+                <a href="https://openrouter.ai/settings/credits" target="_blank" rel="noreferrer">
+                  Credits
+                </a>
+                . Sending uses credits, even if you discard the draft. A key limit doesn’t add funds.
+              </li>
+              <li>
+                In{' '}
+                <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">
+                  API keys
+                </a>
+                , choose <b>Create</b>. Name it <b>Glog</b>. Keep <b>Owner → Me</b>. Set a small{' '}
+                <b>Credit limit</b> (for example, $1) with reset <b>N/A</b>. A request in progress can exceed
+                the limit.
+              </li>
+              <li>
+                Tap <b>Create</b> and save the key in a password manager. You’ll see the full key once. Never
+                paste it into a chat.
+              </li>
+              <li>
+                Return here, choose a model, paste the key below and tap <b>Connect</b>. Your first{' '}
+                <b>Send</b> checks the key with OpenRouter.
+              </li>
+            </ol>
+            <p>
+              Prefer your usual chat app? See <b>Help → Quick start</b> for the no-key option.
+            </p>
+          </details>
+        )}
         <label className="field">
           Model via OpenRouter
           <select value={model.id} onChange={(e) => choose(models.find((m) => m.id === e.target.value)!)}>
@@ -77,15 +115,16 @@ function Setup({ close }: { close: () => void }) {
             }}
           />
         </label>
-        <p>
-          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">
-            Create a limited key
-          </a>{' '}
-          with a low spending cap. API fees are separate from chat subscriptions.
-        </p>
+        {session && (
+          <p>
+            <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">
+              Manage keys and spending limits
+            </a>
+          </p>
+        )}
         <p className="muted">
-          Use a trusted browser. Scripts on this page can access the key. Glog keeps it in this tab until you
-          disconnect, leave or reload. It never goes into a backup.
+          Use a trusted browser. Page scripts can access the key. It stays in this tab until you disconnect,
+          leave or reload. It never goes into a backup.
         </p>
         <p className="muted">
           Sending shares the selected input and prompt with OpenRouter and a model provider. Remove

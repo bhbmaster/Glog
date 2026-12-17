@@ -1,56 +1,82 @@
-# Glog quick start for iPhone and PC
+# Glog quick start for iPhone, Mac and PC
 
 [Open Glog](https://bhbmaster.github.io/Glog/) · [Back to the README](../README.md)
 
-**Glog remembers your log in this browser. Dropbox syncs the backup file.** The easiest routine is to log on your phone and copy the results to your PC when you want to see the charts. If you edit on both, switch devices one at a time.
+**Use one device at a time.** Glog saves in your browser. Dropbox syncs the file you export. Before editing on another device, import that file.
 
-## Set up your iPhone and PC once
+[iPhone to computer](#iphone-to-mac-or-pc) · [Computer to iPhone](#mac-or-pc-to-iphone) · [Merge](#merge-without-double-entries) · [AI without a key](#use-chatgpt-claude-or-gemini-without-a-key) · [OpenRouter](#use-ai-inside-glog-with-openrouter)
 
-1. On your PC, create a private **Glog** folder in [Dropbox](https://help.dropbox.com/create-upload/add-files). Open [Glog](https://bhbmaster.github.io/Glog/) in your usual browser.
-2. On your iPhone, install Dropbox and sign in to the same account. In [Files → Browse → … → Edit](https://help.dropbox.com/integrations/ios-files-app), turn on **Dropbox** and tap **Done**.
-3. Open [Glog](https://bhbmaster.github.io/Glog/) on your phone. To put it on your Home Screen, follow the row for your browser.
+## Start logging in Chrome
 
-| iPhone browser | Add Glog to your Home Screen |
-| --- | --- |
-| [Safari](https://support.apple.com/guide/iphone/iphea86e5236/ios) | Open the page menu or tap **Share → Add to Home Screen**. Turn on **Open as Web App** if offered, then **Add**. |
-| [Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DiOS&hl=en) | Tap **Share** beside the address bar, then **Add to Home Screen → Add**. |
+**No Glog login needed.** Use Chrome on both devices. Tabs are at the bottom on iPhone and at the top on a computer. Already logging elsewhere? Import your latest backup first.
 
-Use the same icon or browser each time. A different browser or a newly installed copy may start with an empty log. Import your latest backup there before logging.
+1. Check lb or kg in **Settings** (sliders at the top). In **Train**, select a lift or tap **Browse all**.
+2. Set your own weight and reps. Tap **Log set** after each set, then **Next** when it appears or pick another lift. End with **Finish → Finish workout**. For attendance alone, use **Log a visit → Save visit**.
+3. In **Daily**, pick a date and tap **Meal**, **Weight** or **Add entry**. See charts in **Progress → Training** or **Timeline**.
 
-## Switch devices
+## Set up Dropbox once
 
-1. **On the device you just used**, finish your workout. Go to **Data → Export YAML → Full backup**. This includes private entries, so choose **Protect with a passphrase** on each export and keep the passphrase safe.
-2. **Save to Dropbox → Glog** and wait for the upload.
-   - **PC** — Download the backup and move it into the folder in File Explorer.
-   - **iPhone** — Tap **Prepare to share** if shown, then **Share file → Save to Files**. If sharing is unavailable, download the YAML. In [Safari](https://support.apple.com/en-us/102440), move it from **Downloads** in Files. In [Chrome](https://support.google.com/chrome/answer/95759?co=GENIE.Platform%3DiOS&hl=en), choose **Save… → Files** or **Share → Save to Files**.
-3. **On the other device**, open **Data → Choose a file** and select the newest copy in Dropbox. Unlock it if asked. Keep **Merge with my log**. Select **Use file settings** if you want the file’s pinned routine, gyms and goals. Review conflicts and tap **Confirm import**.
-4. Check **Progress → History** for your last workout. After editing, repeat these steps in reverse before switching back.
+Use the same browser profile or Home Screen icon each time. Another browser can have a separate log.
 
-**PC shortcut** — In desktop Chrome, if available, use **Data → Open journal** for a `.yaml` file. Choose **Remember this file** for **Reconnect** next time. After edits, tap **Save to file**. If the phone exported a newer copy, open that copy instead. For `.yaml.txt`, use **Choose a file**. [How linked files work](yaml.md#linked-journal-files).
+1. Install Dropbox on both devices and sign in to the same account. Create a private **Dropbox → Glog** folder in Finder on Mac or File Explorer on Windows.
+2. On iPhone, open the Dropbox app. In [Files](https://help.dropbox.com/integrations/ios-files-app), tap **Browse → … → Edit**, enable **Dropbox** and tap **Done**.
+3. Optional shortcut in [Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DiOS&hl=en) or [Safari](https://support.apple.com/guide/iphone/iphea86e5236/ios). Tap **Share → Add to Home Screen → Add**. In Chrome, Share is beside the address bar.
 
-On iPhone, Chrome and Safari reopen your local log automatically. Pick the Dropbox backup again only when bringing over changes from another device. A remembered PC file can’t fetch a newer backup with a different filename.
+## iPhone to Mac or PC
 
-If both devices changed, keep both backups. [Review conflicts](yaml.md#overlap-review) before saving. Local edits win by default.
+Log on your phone and view charts on your computer. If you only view charts, skip the return trip.
 
-## Log in seconds
+1. Finish your workout. Tap **Data → Export YAML → Full backup**. YAML is your log file. For privacy, enable **Protect with a passphrase** on each export. Keep the passphrase safe.
+2. Tap **Prepare to share** if shown, then **Share file → Save to Files → Dropbox → Glog**. If needed, download instead. In [Chrome](https://support.google.com/chrome/answer/95759?co=GENIE.Platform%3DiOS&hl=en), choose **Save… → Files**.
+3. Wait for Dropbox. In Glog on the computer, click **Data → Choose a file**. Match the export date and time in the filename, then follow the merge steps below.
 
-Open **Train** and use your routine or tap **Browse all** to pick a lift.
+## Mac or PC to iPhone
 
-| What you did | What to tap |
-| --- | --- |
-| One set | Check weight and reps, then **Log set**. The first set starts the clock. Use **Next** to move on and **Finish** to end the workout. |
-| All remaining sets of one exercise | **Log exercise**. Check the numbers and confirm. |
-| The whole routine | **Log day**. Check the weights, uncheck anything skipped and confirm to finish. |
-| Stairs in your routine | Check the total minutes, then **Log time**. |
-| A set without numbers | **Count only**. |
-| A gym visit | **Log a visit → Save visit**. Exercise names are optional. |
+After computer edits, send a fresh backup before logging on your phone.
 
-## Log the rest of your day
+1. Finish the workout. Choose **Data → Export YAML → Full backup**. Enable passphrase protection if desired. Click **Download encrypted YAML** or **Download YAML**.
+2. Move the download to **Dropbox → Glog** in Finder or File Explorer. Wait for [Dropbox](https://help.dropbox.com/sync/check-sync-status) to show your files are up to date.
+3. On iPhone, tap **Data → Choose a file**. Browse to **Dropbox → Glog**, select that backup and merge.
 
-Choose the date in **Daily**.
+## Merge without double entries
 
-- Tap **Weight** for one weigh-in. For several readings, use **Import weight** or **Import labs**. Paste or load YAML, CSV or TSV, or use a photo with an [optional AI tool](../README.md#optional-ai-imports). Under **Review readings**, check dates, numbers and units, then tap **Add** with the selected count.
-- Tap **Meal** to type totals or **Photo or ingredients** to add a meal photo, label or portions. For an AI estimate without a photo, tap **Describe a meal** and type or dictate what you ate. Check the totals, tap **Use values** or **Use estimate** if shown, then **Save meal**.
-- Use **Add entry** for supplements, sleep, labs, cycles and notes. For a repeat supplement, tap **Log** or **Skip**.
+**Log each event once.** A full backup skips identical records by ID. Logging the same workout separately creates two IDs and counts twice.
 
-Open **Progress → Training** for lift charts, **Recovery** for the muscle map or **Timeline** for daily trends. **Plan** lets you change your routine.
+1. Choose **Unlock and preview** if asked. Keep **Merge with my log**. Select **Use file settings** if offered to match gyms, units, goals and the pinned routine.
+2. Check counts and changes. If both devices changed, first save separate backups, then reopen the import. See **If copies disagree** below.
+3. Tick any required confirmation and tap **Confirm import**. Check **Progress → History** or **Daily** before logging again. If you see **No changes to import**, check for skipped edits.
+
+## If copies disagree
+
+If you see a conflict, Glog keeps local edits by default. Keep both backups until you verify the result.
+
+1. For a changed workout, **Compare all fields**. Choose **Replace existing** only if the file has the correct workout. **Merge details** fills gaps.
+2. For other conflicts, **Use the file’s version** applies to every listed conflict, including deletions. Check each first. Avoid **Replace my log and settings** for normal transfers.
+3. Export the combined log as your next full backup.
+
+## Remember a file in desktop Chrome
+
+This optional shortcut follows one file. **Choose a file** imports without changing the linked file.
+
+1. If offered, use **Data → Open journal** for a .yaml backup. Review changes and tick any confirmation. Tap **Confirm import** or **Open journal** again, then select **Remember this file**.
+2. Next visit, tap **Data → Reconnect**. Unlock if asked. **Save to file** overwrites the file with your chosen records and settings. Wait for Dropbox.
+3. If the phone exported a new file, open and remember that copy instead. For .yaml.txt, use **Choose a file** and export a fresh backup.
+
+## Use ChatGPT, Claude or Gemini without a key
+
+Sign in to [ChatGPT](https://chatgpt.com/), [Claude](https://claude.ai/) or [Gemini](https://gemini.google.com/) with your existing account. Remove personal details before sharing.
+
+1. In **Daily**, open **Meal → Photo or ingredients**, **Import labs** or **Import weight**.
+2. For food, expand **Paste an AI reply or copy a prompt → Copy meal prompt**. For readings, tap **Copy AI prompt or see examples → Copy AI prompt**.
+3. Paste the prompt in your chat and attach the photo or text there. Paste the full YAML reply back into the same Glog screen.
+4. Tap **Fill meal form** or **Review readings**. Check values and units, then **Save meal** or add the selected readings once.
+
+## Use AI inside Glog with OpenRouter
+
+Optional. OpenRouter connects Glog to GPT, Claude or Gemini. An **API key** is a secret code that lets Glog spend OpenRouter credits. Chat subscriptions do not cover this.
+
+1. On [OpenRouter](https://openrouter.ai/), choose **Sign up** or **Sign in**. Use the same sign-in method next time. Check [Credits](https://openrouter.ai/settings/credits) and add funds if needed.
+2. Open [API keys](https://openrouter.ai/settings/keys) → **Create**. Name it **Glog**. Keep **Owner → Me**. Set a small [credit limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key), such as $1, with reset **N/A** for a one-time allowance. A running request can exceed the limit.
+3. Tap **Create**. Save the **sk-or-** key in a password manager immediately. It’s shown once. Never share it in chat.
+4. In Glog, open **Settings → AI imports**. Choose a model, paste the key into **OpenRouter API key** and tap **Connect**. The key stays in this tab only. Paste it again after a reload or on another device.
+5. For a test, open **Daily → Meal → Photo or ingredients → Describe a meal**. Type “one banana”. **Send text** shares it with OpenRouter and a model provider and uses credits. Check the draft. Close without saving to skip logging the test.

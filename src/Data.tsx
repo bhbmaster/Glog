@@ -37,6 +37,7 @@ import { reportMatches, reportHighlights, resolveReports, type ReportAction } fr
 import { mergeWithOverlaps, type OverlapAction } from './overlap'
 import { activitySummary, unmeasuredSets } from './stats'
 import {
+  backupStamp,
   reviewOverlaps,
   importSettings,
   readTransfer,
@@ -279,8 +280,9 @@ function ExportForm({
         return
       }
       const name = before ? 'before-restore' : scope === 'full' ? 'backup' : scope
+      const stamp = scope === 'full' ? backupStamp() : day()
       const filename =
-        (isDemo ? 'glog-demo-' : 'glog-') + name + '-' + day() + (protect ? '.locked' : '') + '.yaml'
+        (isDemo ? 'glog-demo-' : 'glog-') + name + '-' + stamp + (protect ? '.locked' : '') + '.yaml'
       if (mode === 'share') {
         const file = shareable(data, filename)
         if (!file) throw Error('Sharing is unavailable for this file. Download it instead.')
@@ -760,7 +762,7 @@ function Preview({
               <b>Open for this tab.</b> Save to file will write the combined log and settings you choose.{' '}
             </>
           )}
-          Full backups match by record ID. Separate IDs stay separate.
+          Identical records are skipped. The same workout logged separately on two devices counts twice.
         </p>
       )}
       {full && !linking && (
@@ -1158,7 +1160,7 @@ export default function Data(
                     ' · Open in this tab until reload. Save to file writes all records and settings.'
                   : remembered
                     ? 'Remembered in this browser. Reconnect to check the file and review any changes.'
-                    : 'Keep a full backup in Files, Dropbox or Drive. Open the latest copy before logging and save it again when done. Wait for upload before switching devices.'}
+                    : 'Use one device at a time. Save a full backup to Dropbox or Drive, wait for upload, then import it on the next device before logging. See Help → Quick start.'}
               </p>
             </div>
             <div className="row">

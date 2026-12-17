@@ -17,13 +17,14 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { version } from '../package.json'
+import quickGuide from '../docs/quick-start.md?raw'
+import { quickStartTopics, type Topic } from './quickStart'
 import Modal from './Modal'
 import exampleUrl from '../tests/fixtures/glog-demo-year.yaml?url'
 import { catalog } from './exercises'
 import { activities } from './activities'
 import './help.css'
 
-type Topic = [title: string, answer: string | string[], keywords: string, link?: [string, string]]
 type Guide = {
   name: string
   icon: LucideIcon
@@ -240,7 +241,7 @@ const tabs: Guide[] = [
       [
         'Use the same log on phone and computer',
         [
-          'Glog automatically saves and reopens your log in this browser. Each device has a separate copy. Work on one at a time.',
+          'Use **Quick start** for iPhone, Mac and PC steps. Glog reopens the log saved in this browser. Log each event on one device and transfer it before editing on another.',
           'Finish your workout. Choose **Data → Export YAML → Full backup**. This includes private entries, so use **Protect with a passphrase**.',
           'Download or share the backup to a private Dropbox, Google Drive or iCloud Drive folder. Wait for the upload.',
           'On the other device, tap **Data → Choose a file**. Pick the latest backup, even if its name ends in .yaml.txt. Unlock it if asked.',
@@ -256,13 +257,13 @@ const tabs: Guide[] = [
         ['Apple’s Files guide', 'https://support.apple.com/en-us/102238'],
       ],
       [
-        'Save changes to a linked journal on PC',
+        'Save changes to a linked journal on Mac or PC',
         'Finish your workout. If available, tap **Open journal** for an existing .yaml or .yml full backup. Review the merge. For a new file, use **Export YAML → Full backup → Create journal file** and choose a new name. **Save to file** writes the entire log, including settings and deletions. If the file changed elsewhere, reopen it and review the merge first.',
         'append overwrite update save changes link sync desktop browser',
       ],
       [
         'Remember and reopen a file',
-        'After **Open journal**, choose **Remember this file** if offered. Next visit, tap **Data → Reconnect**, allow access and unlock the file if asked. Glog remembers the file link and name only. If another device made a newer backup, open that copy instead. **Forget** or **Disconnect** removes the shortcut and leaves your file intact.',
+        'After **Open journal**, choose **Remember this file** if offered. Next visit, tap **Data → Reconnect**, allow access and unlock the file if asked. The shortcut follows one file. If your phone saved a new file, use **Open journal** on that copy and remember it again. **Choose a file** alone leaves the old link in place. **Forget** or **Disconnect** removes the shortcut and leaves your file intact.',
         'PC Chrome permission reopen file restore password shortcut sync',
       ],
       [
@@ -272,7 +273,7 @@ const tabs: Guide[] = [
       ],
       [
         'Handle overlaps and conflicting edits',
-        'Glog skips identical records. Full backups match by ID. **Keep existing** skips a possible match. **Merge details** fills gaps while preserving your values. **Replace existing** overwrites the whole workout. Any details missing from the file will be lost. **Keep both** counts two sessions. For other conflicts, review both versions before using the file’s edits or deletions.',
+        'Glog skips identical records. Full backups match by ID, so a workout entered independently on two devices will count twice. **Keep existing** skips a possible match. **Merge details** fills gaps while preserving your values. **Replace existing** overwrites the whole workout. Any details missing from the file will be lost. **Keep both** counts two sessions. For other conflicts, review both versions before using the file’s edits or deletions.',
         'duplicates changes merge repeated workout',
       ],
       [
@@ -322,12 +323,12 @@ const settings: Guide = {
     [
       'Connect an AI tool for optional imports',
       [
-        'You can enter values and import files without a key. AI requests can cost credits.',
-        'Create a dedicated OpenRouter key with a low spending limit. In **Settings → AI imports**, choose a model, enter your key and tap **Connect**. The key stays in this tab’s memory until you disconnect, leave or reload.',
+        'Already use ChatGPT, Claude or Gemini? **Quick start** explains how to use those apps without a key. For direct imports, OpenRouter charges separately from your chat plan.',
+        'Open **Settings → AI imports → How to get a key** for sign-up and spending limits. Choose a model, paste your OpenRouter key and tap **Connect**. The key stays in this tab’s memory until you disconnect, leave or reload.',
         'For meals, labs or weight, remove names and identifiers first. Only tap **Send** if you agree to share the selected text or photo and prompt with OpenRouter and the provider serving your model (GPT, Gemini or Claude).',
         'Check the draft against your source before saving. **Copy AI prompt** lets you use another service manually. Copying alone sends nothing.',
       ],
-      'connect disconnect upload scan AI photos imports privacy API credits provider',
+      'login account password connect disconnect upload scan AI photos imports privacy API credits provider',
       ['OpenRouter data policies', 'https://openrouter.ai/docs/guides/privacy/data-collection'],
     ],
     [
@@ -351,57 +352,25 @@ const settings: Guide = {
 const quickStart: Guide = {
   name: 'Quick start',
   icon: Laptop,
-  intro: 'Log a workout and switch between iPhone and PC with Dropbox.',
-  topics: [
-    [
-      'Set up your iPhone and PC once',
-      [
-        'Glog saves and reopens your log in this browser. Use the same browser or Home Screen icon each time.',
-        'On iPhone, open Glog in **Chrome** or **Safari**. To add an icon, tap **Share → Add to Home Screen**. In Chrome, Share is beside the address bar. Turn on **Open as Web App** if offered, then tap **Add**.',
-        'To see your log on PC, make a private **Glog** folder in Dropbox. On your iPhone, install Dropbox and sign in to the same account.',
-        'On iPhone, open **Files → Browse → … → Edit**, turn on **Dropbox** and tap **Done**.',
-      ],
-      'sync install iOS Windows computer setup start shortcut',
-    ],
-    [
-      'Switch between phone and PC',
-      [
-        'Chrome and Safari reopen your local log on iPhone. Pick a Dropbox backup again when you need changes from the other device. Use one device at a time.',
-        'Finish your workout. Tap **Data → Export YAML → Full backup**. This includes private entries, so use **Protect with a passphrase**.',
-        'Save to **Dropbox → Glog**. On PC, move the download there in File Explorer. On iPhone, tap **Prepare to share** if shown, then **Share file → Save to Files** or move the download in Files.',
-        'Wait for upload. On the other device, open **Data → Choose a file** and select the newest backup. Unlock it if asked.',
-        'Keep **Merge with my log**. Check **Use file settings** to bring over gyms, goals and your pinned routine. Review changes, then tap **Confirm import**. Repeat after edits before switching back.',
-      ],
-      'sync iPhone desktop download import export restore Dropbox',
-    ],
-    [
-      'Reopen a journal on PC',
-      'In desktop Chrome, use **Data → Open journal** if offered. Select a full .yaml backup. Choose **Remember this file** for a **Reconnect** shortcut next time. Check for a newer backup first. Review the merge and tap **Save to file** after edits. Glog saves automatically only in this browser.',
-      'sync desktop link remember save file',
-    ],
-    [
-      'Log your workout fast',
-      [
-        'Open Train. Use your routine or pick a lift with Browse all.',
-        'Check the weight and reps. Tap **Log set** after each set. The first set starts the clock. Tap **Next** to move on.',
-        'For stairs in your routine, check the minutes and tap **Log time**. At the end, tap **Finish** and confirm.',
-        'Followed the plan? **Log exercise** fills the remaining sets for one lift. **Log day** finishes the whole routine. Review before confirming.',
-        'Missing numbers? **Count only** records one set. **Log a visit → Save visit** records attendance, with optional exercise names.',
-      ],
-      'train gym logging routine quick time workout reps steps cardio',
-    ],
-    [
-      'Log daily details and see results',
-      'Pick a date in **Daily**. Tap **Weight** for one weigh-in or **Meal** for food. Use **Import labs** or **Import weight** for several readings. **Add entry** includes supplements, sleep and notes. Open **Progress → Training** for lift charts, **Recovery** for the muscle map or **Timeline** for daily trends.',
-      'food nutrition stats charts log',
-    ],
-  ],
+  intro: 'Start a workout, switch devices with Dropbox or set up AI in Chrome.',
+  topics: quickStartTopics(quickGuide),
 }
 
 const guides = [quickStart, ...tabs, settings]
 
 function Words({ text }: { text: string }) {
-  return text.split('**').map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))
+  // Only support bold labels and HTTPS links from our bundled help text.
+  return text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(https:\/\/[^\s)]+\))/g).map((part, i) => {
+    if (part.startsWith('**')) return <b key={i}>{part.slice(2, -2)}</b>
+    const link = /^\[([^\]]+)\]\((https:\/\/[^\s)]+)\)$/.exec(part)
+    if (link)
+      return (
+        <a key={i} className="help-inline" href={link[2]} target="_blank" rel="noreferrer">
+          {link[1]}
+        </a>
+      )
+    return part
+  })
 }
 
 function Answer({ topic, open }: { topic: Topic; open: boolean }) {
@@ -414,7 +383,9 @@ function Answer({ topic, open }: { topic: Topic; open: boolean }) {
       </summary>
       {Array.isArray(answer) ? (
         <>
-          <p>{answer[0]}</p>
+          <p>
+            <Words text={answer[0]} />
+          </p>
           <ol>
             {answer.slice(1).map((step) => (
               <li key={step}>
@@ -541,6 +512,12 @@ export default function Help({ close, page }: { close: () => void; page?: string
           </label>
         </div>
         <div className="help-scroll" ref={list} key={filter || guide?.name}>
+          {guide === quickStart && !filter && (
+            <p className="help-handoff">
+              <b>Log on one device at a time.</b> Before switching, save a full backup to Dropbox. Import it
+              on the other device before editing.
+            </p>
+          )}
           {home ? (
             <>
               {row(quickStart)}

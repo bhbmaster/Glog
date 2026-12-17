@@ -2,7 +2,7 @@
 
 Glog uses readable YAML by default. A full export includes your workouts, imported year reports, daily entries, routines, settings and deletion history. Keep it in a private folder. For transfers you can choose a passphrase-protected YAML backup.
 
-[Quick start for iPhone and PC](quick-start.md) · [Import labs and weight](#import-labs-and-weight) · [Meals](#meal-nutrition) · [Move a backup](#sharing-a-backup-between-devices) · [Remember a journal file](#linked-journal-files)
+[Quick start for iPhone, Mac and PC](quick-start.md) · [Import labs and weight](#import-labs-and-weight) · [Meals](#meal-nutrition) · [Move a backup](#sharing-a-backup-between-devices) · [Remember a journal file](#linked-journal-files)
 
 ## Bring in another gym log
 
@@ -343,16 +343,16 @@ On iPhone, install and sign in to Dropbox or Google Drive. In **Files → Browse
 1. Finish the workout. Choose **Data → Export YAML → Full backup**. Select **Protect with a passphrase** if needed. File protection is independent of local encryption.
 2. On a phone, tap **Share file**. For encrypted files, first tap **Prepare to share**. On iPhone choose **Save to Files** and pick a private folder. You can also choose Dropbox or Google Drive directly when offered. If sharing is unavailable, download the file and move it from Downloads. Glog may add a `.txt` extension for sharing. Open `.yaml.txt` files through **Choose a file**.
 3. Wait for the upload to finish. On the next device, use **Data → Choose a file** or **Choose backup** to open the latest copy. Enter the file passphrase if prompted. Check the [overlap review](#overlap-review) and **Use file settings** before confirming. Pasting or typing YAML uses the same review.
-4. After logging, export the updated backup and keep the earlier copy until you've verified the transfer. Use one device at a time. Simultaneous edits or a delayed upload can leave two conflicting files.
+4. Downloaded and shared full backup names include local date and time. Match the file you just exported and keep the earlier copy until you've verified the transfer. Use one device at a time. Simultaneous edits or a delayed upload can leave two conflicting files.
 
 ## Linked journal files
 
-If **Open journal** appears in **Data**, your browser can update a full YAML backup in place. Finish any active workout on both devices first.
+If **Open journal** appears in **Data**, your browser can update a full YAML backup in place. On Mac, use Chrome and choose your Dropbox folder in Finder. On Windows, use File Explorer. Finish any active workout on both devices first.
 
 - To start a new file, use **Export YAML → Full backup → Create journal file**. Choose a fresh name in a private folder. Cancel any prompt to replace an existing file. A system save dialog may clear that file before Glog can check it.
 - For an existing `.yaml` or `.yml` file, use **Open journal** and review the merge. Opening reads the file. Confirming applies the selected records and settings to this browser.
 - Tap **Save to file** after finishing your changes. This writes the entire combined log and settings. **Any versions you skipped during review will be overwritten in the file.** An encrypted file stays encrypted with its file passphrase.
-- On supported browsers, select **Remember this file** to save the name and link in this browser. Next time, open **Data → Reconnect**, allow access if the browser asks, unlock an encrypted file again and review changes. If you saved a newer backup under another name, open that copy instead.
+- On supported browsers, select **Remember this file** to save the name and link in this browser. Next time, open **Data → Reconnect**, allow access if the browser asks, unlock an encrypted file again and review changes. If you saved a newer backup under another name, use **Open journal** on the new copy and select **Remember this file** again. **Choose a file** imports a backup without changing the file targeted by **Save to file**.
 - **Disconnect** ends the current link and forgets its shortcut. To remove the shortcut without reconnecting, tap **Forget**. Both leave the file in place. The shortcut and file passphrase stay out of YAML exports. Glog keeps the passphrase in memory only while the file is open.
 
 Glog checks the file for changes during a save. If it changed, reopen it and review the merge before saving again. Glog cannot see a pending upload or a change on another device until your provider delivers it. There is no live sync. Keep a separate backup and verify the upload before switching devices.
