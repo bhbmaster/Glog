@@ -60,6 +60,90 @@ test('explicit Excel delimiter and aliases map collected date rather than report
   assert.equal(entries[0].qualifier, '<=')
 })
 
+test('equivalent display and numeric columns retain qualifiers, units, flags and stable IDs', () => {
+  const text =
+    'Date,Test,Numeric Value,Result,Result Value,Qualifier,Operator\n' +
+    '2025-04-02,A,5,<5 mg/dL L,5.0,,\n' +
+    '2025-04-02,B,,≥2,,>=,≥\n' +
+    '2025-04-02,C,0,,=0,,\n' +
+    '2025-04-02,D,5,5,≤5,,'
+  const { entries, skipped } = parseLabCsv(text)
+  assert.equal(skipped, 0)
+  const one = parseLabCsv('Date,Test,Result\n2025-04-02,A,<5 mg/dL L')
+  assert.deepEqual(entries[0], one.entries[0])
+  assert.equal(entries[0].qualifier, '<')
+  assert.equal(entries[0].unit, 'mg/dL')
+  assert.equal(entries[0].flag, 'L')
+  assert.equal(entries[1].qualifier, '>=')
+  assert.equal(entries[2].amount, 0)
+  assert.equal(entries[2].qualifier, undefined)
+  assert.equal(entries[3].qualifier, '<=')
+})
+
+test('conflicting populated result columns skip the affected row without exposing private values', () => {
+  const text =
+    'Date,Marker,Result,Numeric Value,Comparator,Operator\n' +
+    [
+      '2025-04-02,A,<5,4,,',
+      '2025-04-02,B,>5,<5,,',
+      '2025-04-02,C,<5,=5,,',
+      '2025-04-02,D,5,5,>,<',
+      '2025-04-02,E,5 mg,5 g,,',
+      '2025-04-02,F,5 High,5 Low,,',
+      '2025-04-02,G,private,5,,',
+      '2025-04-02,H,5,,,',
+    ].join('\n')
+  const { entries, issues, skipped } = parseLabCsv(text)
+  assert.equal(skipped, 7)
+  assert.deepEqual(
+    entries.map((e) => e.name),
+    ['H'],
+  )
+  assert.match(issues[0], /conflicting numeric/)
+  assert.match(issues[1], /conflicting result qualifiers/)
+  assert.doesNotMatch(issues.join(' '), /private/)
+})
+
+test('separate lab collection times distinguish same-day samples and match timestamp IDs', () => {
+  for (const label of ['Time', 'Collection Time', 'Time Collected']) {
+    const text =
+      'Date,Test,Result,' +
+      label +
+      '\n' +
+      '04/02/2025,A,2,1:20 PM\n' +
+      '04/02/2025,A,3,15:20\n' +
+      '2025-04-02,A,4,23:30:00-07:00\n' +
+      '2025-04-02,B,5,'
+    const { entries, skipped } = parseLabCsv(text)
+    const combined = parseLabCsv('Date,Test,Result\n2025-04-02T13:20,A,2')
+    assert.equal(skipped, 0)
+    assert.equal(entries.length, 4)
+    assert.deepEqual(entries[0], combined.entries[0])
+    assert.notEqual(entries[0].id, entries[1].id)
+    assert.equal(entries[2].date, '2025-04-02')
+    assert.equal(entries[2].time, '2025-04-03T06:30:00.000Z')
+    assert.equal(entries[3].time, undefined)
+  }
+})
+
+test('collection timestamps allow matching clocks and exclude conflicting or invalid ones', () => {
+  const text =
+    'Date,Time,Collection Time,Test,Result\n' +
+    '2025-04-02T13:30:00,1:30 PM,13:30,A,2\n' +
+    '2025-04-02T13:30:00,16:30,,B,3\n' +
+    '2025-04-02T13:30:00,,,C,3\n' +
+    '2025-04-02,10:20,11:20,D,4\n' +
+    '2025-04-02,,27:00,E,5'
+  const { entries, skipped, issues } = parseLabCsv(text)
+  assert.equal(skipped, 3)
+  assert.deepEqual(
+    entries.map((e) => e.name),
+    ['A', 'C'],
+  )
+  assert.match(issues[0], /conflicting collection times/)
+  assert.match(issues[1], /conflicting collection times/)
+})
+
 test('bad rows produce bounded warnings without publishing personal values or coercing missing results', () => {
   const text =
     'Date,Marker,Result,Units\n' +

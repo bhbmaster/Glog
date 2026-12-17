@@ -37,11 +37,14 @@ import {
 import { day, iso, uid, volume, type Entry, type Props, type Session, type Unit } from './model'
 import Modal from './Modal'
 import FoodPhoto from './FoodPhoto'
+import { editedNutrient } from './food'
+import { MeasurementActions, type OpenMeasurements } from './MeasurementDialog'
 import './daily.css'
 
 type Kind = Entry['kind']
 type Creator = (kind: Kind) => void
 type JournalProps = Props & {
+  openMeasurements: OpenMeasurements
   openVisit: (date: string) => void
   initialDate?: string
   openSession: (id: string) => void
@@ -64,6 +67,13 @@ const nutrientNames = {
   carbs: 'Carbs',
   fat: 'Fat',
   fiber: 'Fiber',
+}
+const originLabels = {
+  manual: 'Edited',
+  estimate: 'AI estimate',
+  USDA: 'USDA estimate',
+  label: 'Label',
+  mixed: 'Mixed sources',
 }
 const publicKinds: Kind[] = ['meal', 'activity']
 const listFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
@@ -106,6 +116,9 @@ const recentFirst = (a: Entry, b: Entry) =>
   b.date.localeCompare(a.date) ||
   orderTime(b.time) - orderTime(a.time) ||
   orderTime(b.updated) - orderTime(a.updated)
+function loggedMeal(e: Entry) {
+  return e.kind === 'meal' && e.status !== 'planned' && e.status !== 'skipped'
+}
 function recent(entries: Entry[], kind: Kind, date: string) {
   const map = new Map<string, Entry>()
   const sorted = entries.filter((e) => e.date <= date && e.kind === kind).sort(recentFirst)
@@ -115,6 +128,7 @@ function recent(entries: Entry[], kind: Kind, date: string) {
 function describe(e: Entry) {
   const details = [quantity(e)]
   if (e.kind === 'meal') {
+    if (!loggedMeal(e)) details.push(e.status === 'skipped' ? 'Skipped' : 'Planned')
     if (e.calories !== undefined) details.push(pretty(e.calories) + ' kcal')
     if (e.protein !== undefined) details.push(pretty(e.protein) + ' g protein')
     if (e.estimated) details.push('Estimated')
@@ -192,6 +206,11 @@ function Nutrition({
               <strong>
                 {values.length ? pretty(total) : '—'} <small>{n === 'calories' ? 'kcal' : 'g'}</small>
               </strong>
+              {values.length > 0 && values.length < meals.length && (
+                <small className="muted">
+                  {values.length}/{meals.length} meals
+                </small>
+              )}
             </div>
           )
         })}
@@ -363,6 +382,7 @@ export default function Daily({
   initialDate,
   openSession,
   openProfile,
+  openMeasurements,
   openVisit,
 }: JournalProps) {
   const [date, setDate] = useState(initialDate || day())
@@ -377,8 +397,8 @@ export default function Daily({
     () => log.entries.filter((e) => e.date === date && (!hidden || publicKinds.includes(e.kind))),
     [log.entries, date, hidden],
   )
-  const meals = entries.filter((e) => e.kind === 'meal')
-  const previous = useMemo(() => recent(log.entries, 'meal', date), [log.entries, date])
+  const meals = entries.filter(loggedMeal)
+  const previous = useMemo(() => recent(log.entries.filter(loggedMeal), 'meal', date), [log.entries, date])
   const items = useMemo(
     () => (hidden ? [] : recent(log.entries, 'supplement', date)),
     [log.entries, date, hidden],
@@ -583,6 +603,7 @@ export default function Daily({
       <div className="dj-columns">
         <div className="dj-stream stack">
           <Nutrition meals={meals} previous={previous} create={create} repeat={quick} />
+          {!hidden && <MeasurementActions open={openMeasurements} date={date} />}
           <section className="panel dj-timeline">
             <div className="between">
               <h2>Timeline</h2>
@@ -774,6 +795,28 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
   const [confirm, setConfirm] = useState<'delete' | 'duplicate' | undefined>()
   const [error, setError] = useState('')
   const [estimate, setEstimate] = useState(false)
+  const [offer, setOffer] = useState<Partial<Entry>>()
+  const hasMealInput = useRef(
+    !!initial.name || !!initial.note || initial.amount != null || nutrients.some((n) => initial[n] != null),
+  )
+  function fillMeal(data: Partial<Entry>) {
+    patch({
+      amount: undefined,
+      unit: undefined,
+      source: undefined,
+      note: undefined,
+      calories: undefined,
+      protein: undefined,
+      carbs: undefined,
+      fat: undefined,
+      fiber: undefined,
+      nutritionSources: undefined,
+      estimated: undefined,
+      ...data,
+    })
+    setEstimate(true)
+    setOffer(undefined)
+  }
   function commit(value: Entry, deleted = false) {
     if (!save(value, deleted)) setError('Could not save this change. Your draft is still here.')
   }
@@ -781,6 +824,7 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
   const exists = entries.some((x) => x.id === initial.id)
   const meta = kinds[kind]
   function patch(partial: Partial<Entry>) {
+    if (kind === 'meal' && !('date' in partial)) hasMealInput.current = true
     set((old) => ({ ...old, ...partial }))
     setConfirm(undefined)
     setError('')
@@ -811,6 +855,17 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
     required = false,
     placeholder = '',
   ) {
+    const source = field !== 'amount' ? e.nutritionSources?.[field] : undefined
+    const attribution =
+      kind === 'meal' && e[field] != null && field !== 'amount'
+        ? source === 'mixed' && e.estimated
+          ? 'Mixed · estimated'
+          : source
+            ? originLabels[source]
+            : e.estimated
+              ? 'Estimated'
+              : ''
+        : ''
     return (
       <label className="field" key={field}>
         {label}
@@ -823,12 +878,12 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
           placeholder={placeholder}
           value={e[field] ?? ''}
           required={required}
-          onChange={(event) =>
-            patch({
-              [field]: Number.isFinite(event.target.valueAsNumber) ? event.target.valueAsNumber : undefined,
-            })
-          }
+          onChange={(event) => {
+            const value = Number.isFinite(event.target.valueAsNumber) ? event.target.valueAsNumber : undefined
+            patch(field === 'amount' ? { amount: value } : editedNutrient(e, field, value))
+          }}
         />
+        {attribution && <span className="dj-attribution">{attribution}</span>}
       </label>
     )
   }
@@ -845,12 +900,11 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
   )
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!e.name.trim()) {
-      setError('Enter a name.')
-      return
-    }
-    if (kind === 'meal' && nutrients.every((n) => e[n] === undefined)) {
-      setError('Enter at least one nutrient or use the ingredient picker.')
+    if (
+      !e.name.trim() &&
+      (kind !== 'meal' || (!e.note?.trim() && e.amount == null && nutrients.every((n) => e[n] == null)))
+    ) {
+      setError(kind === 'meal' ? 'Add a name, note, portion or any nutrient to log a meal.' : 'Enter a name.')
       return
     }
     if (kind === 'cycle' && e.endDate && e.endDate < e.date) {
@@ -891,7 +945,7 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
       setError('This time is unavailable on that date. Choose a different local time.')
       return
     }
-    commit({ ...e, name: e.name.trim(), unit: e.unit?.trim() || undefined, time: dtime })
+    commit({ ...e, name: e.name.trim() || 'Meal', unit: e.unit?.trim() || undefined, time: dtime })
   }
   return (
     <Modal title={(exists ? 'Edit ' : 'Add ') + meta.label.toLowerCase()} onClose={onClose}>
@@ -899,10 +953,27 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
         <div className="dj-food">
           <FoodPhoto
             onEstimate={(data) => {
-              patch({ ...data, date: e.date, id: e.id, kind: e.kind, time: e.time })
-              setEstimate(true)
+              // A slow scan can finish after a person has started typing.
+              if (hasMealInput.current) setOffer(data)
+              else fillMeal(data)
             }}
           />
+          {offer && (
+            <div className="dj-draft">
+              <p>
+                Replace the meal details with {offer.name || 'this draft'}? Your date and time will stay the
+                same.
+              </p>
+              <div className="gl-buttons">
+                <button type="button" className="btn" onClick={() => setOffer(undefined)}>
+                  Keep mine
+                </button>
+                <button type="button" className="btn primary" onClick={() => fillMeal(offer)}>
+                  Use draft
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
       <form className="dj-form stack" onSubmit={submit}>
@@ -915,12 +986,12 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
             Mark as a rest day
           </button>
         )}
-        {estimate && (
+        {estimate && !offer && (
           <p className="dj-notice" role="status">
-            Estimate added. Review the amounts before saving.
+            Meal filled in. Check the portions and nutrition before saving.
           </p>
         )}
-        {text('name', meta.name, meta.hint, true)}
+        {text('name', meta.name, meta.hint, kind !== 'meal')}
         {kind === 'meal' && (
           <>
             <div className="dj-field-grid">

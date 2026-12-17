@@ -1,6 +1,6 @@
 import type { Entry } from './model'
+import { collection, rows, type Row } from './csvTable'
 
-type Row = { line: number; cells: string[] }
 type LabImport = { entries: Entry[]; skipped: number; issues: string[] }
 
 // Header order here determines precedence, e.g. collection date over report date.
@@ -20,6 +20,7 @@ const labels = {
     'result date',
     'reported date',
   ],
+  time: ['collection time', 'time collected', 'time'],
   name: [
     'biomarker name',
     'biomarker',
@@ -49,85 +50,32 @@ const labels = {
 type Field = keyof typeof labels
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-function* rows(text: string): Generator<Row> {
-  if (text.length > 8 * 1024 * 1024) throw Error('Use a smaller lab file, up to 8 MB.')
-  const input = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  const first = input.split('\n', 1)[0]
-  const explicit = /^sep=([,;\t])$/i.exec(first)
-  const header = input.trimStart().split('\n', 1)[0]
-  if (header.length > 65536)
-    throw Error('The lab header is too long. Choose a CSV with column names in the first row.')
-  const outsideQuotes = header.replace(/"[^"]*"/g, '')
-  const sep =
-    explicit?.[1] ||
-    (outsideQuotes.includes('\t')
-      ? '\t'
-      : outsideQuotes.split(';').length > outsideQuotes.split(',').length
-        ? ';'
-        : ',')
-  let line = explicit ? 2 : 1
-  let value = '',
-    cells: string[] = [],
-    quoted = false,
-    closed = false
-  let start = line
-  for (let i = explicit ? first.length + 1 : 0; i <= input.length; i++) {
-    const c = input[i] ?? '\n'
-    if (quoted) {
-      if (c === '"') {
-        if (input[i + 1] === '"') {
-          value += '"'
-          i++
-        } else {
-          quoted = false
-          closed = true
-        }
-      } else {
-        if (c === '\n') line++
-        value += c
-      }
-    } else if (c === sep || c === '\n') {
-      cells.push(value.replace(/[\r\n\t]+/g, ' ').trim())
-      if (cells.length > 256) throw Error('Expected at most 256 columns per lab row.')
-      value = ''
-      closed = false
-      if (c === '\n') {
-        if (cells.some(Boolean)) yield { line: start, cells }
-        cells = []
-        start = ++line
-      }
-    } else if (c === '"' && !value.trim() && !closed) {
-      value = ''
-      quoted = true
-    } else if (c === '"' || (closed && c !== ' ')) {
-      throw Error('Check the quotes on lab row ' + line + '.')
-    } else value += c
-    if (value.length > 65536)
-      throw Error('A lab field is unusually long. Check the quotes on row ' + start + '.')
+// The dedicated Lab CSV picker can accept a generic Name/Value table. In Data
+// require a lab-specific column so unrelated exports never become lab readings.
+export function isLabCsv(text: string) {
+  try {
+    const first = rows(text.slice(0, 131072), 'lab').next().value
+    if (!first) return false
+    const keys = new Set(first.cells.map(normalize))
+    const has = (field: Field) => labels[field].some((label) => keys.has(normalize(label)))
+    if (!has('date') || !has('name') || !has('amount')) return false
+    if (['exercise', 'exercisename', 'workoutname', 'reps', 'setorder'].some((k) => keys.has(k)))
+      return false
+    return (
+      labels.name.some((label) => label !== 'name' && keys.has(normalize(label))) ||
+      ['lab', 'labname', 'laboratory', 'performinglab', 'referencerange', 'referenceinterval'].some((k) =>
+        keys.has(k),
+      ) ||
+      (has('unit') && ['result', 'results', 'resultvalue'].some((k) => keys.has(k)))
+    )
+  } catch {
+    return false
   }
-  if (quoted) throw Error('Unclosed quote on lab row ' + start + '.')
 }
 
-// Preserve the collection day as printed, even when the instant falls on another UTC day.
-function collection(value: string) {
-  const parts =
-    /^(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\/(\d{1,2})\/(\d{4}))(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(\.\d+)?)?\s*(AM|PM)?\s*(Z|[+-]\d\d:?\d\d)?)?$/i.exec(
-      value,
-    )
-  if (!parts) throw Error('use a collection date in YYYY-MM-DD or M/D/YYYY format')
-  const [, y, m, d, usM, usD, usY, h, min, sec, fraction, period, offset] = parts
-  const date = [y || usY, (m || usM).padStart(2, '0'), (d || usD).padStart(2, '0')].join('-')
-  const midnight = new Date(date + 'T00:00:00Z')
-  if (!Number.isFinite(midnight.getTime()) || !midnight.toISOString().startsWith(date))
-    throw Error('invalid collection date')
-  if (!h) return { date }
-  if ((period && (+h < 1 || +h > 12)) || +h > 23) throw Error('invalid collection hour')
-  const hour = period ? (+h % 12) + (period.toUpperCase() === 'PM' ? 12 : 0) : +h
-  const clock = String(hour).padStart(2, '0') + ':' + min + ':' + (sec || '00') + (fraction || '')
-  const stamp = new Date(date + 'T' + clock + (offset || ''))
-  if (!Number.isFinite(stamp.getTime()) || (!offset && stamp.getHours() !== hour))
-    throw Error('invalid collection time')
-  return { date, time: stamp.toISOString() }
+function comparator(value: string) {
+  if (value && !/^(<=|>=|=|[<>≤≥])$/.test(value)) throw Error('unknown result qualifier')
+  return value.replace('≤', '<=').replace('≥', '>=')
 }
 
 function reading(value: string, qualifier: string, unit: string, flag: string) {
@@ -141,10 +89,8 @@ function reading(value: string, qualifier: string, unit: string, flag: string) {
   ) {
     throw Error('result outside the supported number range')
   }
-  const clean = (q: string) => (q === '=' ? '' : q.replace('≤', '<=').replace('≥', '>='))
-  if (qualifier && !/^(<=|>=|=|[<>≤≥])$/.test(qualifier)) throw Error('unknown result qualifier')
-  if (qualifier && parts[1] && clean(qualifier) !== clean(parts[1]))
-    throw Error('conflicting result qualifiers')
+  const inline = comparator(parts[1] || '')
+  if (qualifier && inline && qualifier !== inline) throw Error('conflicting result qualifiers')
   let suffix = parts[3]
   const foundFlag = /(?:^|\s)(H|L|HH|LL|High|Low)$/i.exec(suffix)
   if (foundFlag && !unit && suffix === 'L') throw Error('put L in the Units or Flag column')
@@ -159,7 +105,36 @@ function reading(value: string, qualifier: string, unit: string, flag: string) {
     }
     unit = suffix
   }
-  return { amount, qualifier: clean(qualifier || parts[1] || ''), unit, flag }
+  return { amount, qualifier: qualifier || inline, unit, flag }
+}
+
+// A numeric column can omit the qualifier, units or flag present in the display
+// result. Every populated column must agree before we keep the richer reading.
+function combinedReading(values: string[], qualifiers: string[], unit: string, flag: string) {
+  const operators = new Set(qualifiers.map(comparator))
+  if (operators.size > 1) throw Error('conflicting result qualifiers')
+  let qualifier = operators.values().next().value ?? ''
+  let amount: number | undefined
+  for (const value of values) {
+    const next = reading(value, qualifier, unit, flag)
+    if (amount !== undefined && amount !== next.amount) throw Error('conflicting numeric results')
+    amount = next.amount
+    qualifier = next.qualifier
+    unit = next.unit
+    flag = next.flag
+  }
+  if (amount === undefined) throw Error('missing numeric result')
+  return { amount, qualifier: qualifier === '=' ? '' : qualifier, unit, flag }
+}
+
+function collected(date: string, clocks: string[]) {
+  let stamp = collection(date)
+  for (const clock of clocks) {
+    const split = collection(stamp.date + ' ' + clock)
+    if (stamp.time && stamp.time !== split.time) throw Error('conflicting collection times')
+    stamp = split
+  }
+  return stamp
 }
 
 // A correction to a result should trigger the normal same-ID conflict UI.
@@ -176,20 +151,22 @@ function resultId(key: unknown[]) {
 }
 
 export function parseLabCsv(text: string, defaultLab = ''): LabImport {
-  const input = rows(text)
+  const input = rows(text, 'lab')
   const first = input.next().value as Row | undefined
   if (!first) throw Error('Choose a CSV with a header and lab results.')
   const header = first.cells.map(normalize)
-  const columns = new Map<Field, number>()
+  const columns = new Map<Field, number[]>()
   for (const key of Object.keys(labels) as Field[]) {
+    const indices: number[] = []
     for (const alias of labels[key]) {
       const index = header.indexOf(normalize(alias))
       if (index < 0) continue
       if (index !== header.lastIndexOf(normalize(alias)))
         throw Error('Duplicate lab column “' + alias + '”. Use a single column for each field.')
-      columns.set(key, index)
-      break
+      indices.push(index)
+      if (key !== 'amount' && key !== 'qualifier' && key !== 'time') break
     }
+    if (indices.length) columns.set(key, indices)
   }
   if (!columns.has('date') || !columns.has('name') || !columns.has('amount')) {
     throw Error(
@@ -207,20 +184,21 @@ export function parseLabCsv(text: string, defaultLab = ''): LabImport {
     if (++count > 20000) throw Error('Split this CSV into batches of at most 20,000 lab rows.')
     try {
       if (row.cells.length !== header.length) throw Error('expected ' + header.length + ' columns')
-      const get = (key: Field) => {
-        const field = row.cells[columns.get(key) ?? -1] || (key === 'lab' ? defaultLab.trim() : '')
+      const get = (key: Field, index = columns.get(key)?.[0] ?? -1) => {
+        const field = row.cells[index] || (key === 'lab' ? defaultLab.trim() : '')
         if (field.length > 2048 || /[\x00-\x1f\x7f-\x9f\ufffd]/.test(field))
           throw Error('invalid or excessively long ' + key)
         return field
       }
+      const all = (key: Field) => (columns.get(key) ?? []).map((index) => get(key, index)).filter(Boolean)
       const name = get('name'),
         lab = get('lab'),
         method = get('method')
       if (!name) throw Error('missing test name')
-      const stamp = collection(get('date'))
-      const { amount, qualifier, unit, flag } = reading(
-        get('amount'),
-        get('qualifier'),
+      const stamp = collected(get('date'), all('time'))
+      const { amount, qualifier, unit, flag } = combinedReading(
+        all('amount'),
+        all('qualifier'),
         get('unit'),
         get('flag'),
       )

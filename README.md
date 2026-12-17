@@ -2,7 +2,7 @@
 
 [Open Glog](https://bhbmaster.github.io/Glog/) · [Quick start for iPhone, PC and Dropbox](docs/quick-start.md) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Try Recovery](https://bhbmaster.github.io/Glog/?demo=mixed#recovery) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
 
-Glog is a phone and desktop training journal. There is no account or log server. The app saves a YAML document in this browser's IndexedDB. After the first online visit, a service worker caches the app for offline use. On iPhone open the site in Safari and choose **Share → Add to Home Screen**. Use the same browser or installed copy each time.
+Glog is a phone and desktop training journal. It saves your log as YAML in this browser's IndexedDB and reopens it on your next visit. There is no Glog account or log server. After the first online visit, a service worker caches the app for offline use. On iPhone, [Safari](https://support.apple.com/guide/iphone/iphea86e5236/ios) and [Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DiOS&hl=en) both offer **Share → Add to Home Screen**. Stick with the same browser or installed copy so you reopen the same log.
 
 Made by **Kostia (bhbmaster)** · [GitHub](https://github.com/bhbmaster/Glog)
 
@@ -10,7 +10,7 @@ Made by **Kostia (bhbmaster)** · [GitHub](https://github.com/bhbmaster/Glog)
 
 **[Quick guide to Dropbox and logging](docs/quick-start.md)** · In the app, tap **? Help → Quick start**.
 
-Glog saves automatically in this browser. To switch devices, use **Data → Export YAML → Full backup** and save it in a private Dropbox folder. Wait for Dropbox to sync. On the other device, open **Data → Choose a file**, select the newest backup, then **Merge with my log → Confirm import**. Repeat after editing before you switch back.
+**Glog saves automatically in this browser. Dropbox syncs the file.** Before switching devices, use **Data → Export YAML → Full backup** and save it in a private Dropbox folder. Wait for the upload. On the other device, open **Data → Choose a file**, select the newest backup, then **Merge with my log → Confirm import**. Repeat after editing before you switch back.
 
 On **Train**, the four exercises belong to a starter routine. Tap **Browse all 216** to search the entire library or tap **Cardio** or **Sports**. Tap the workout title to change routines. After the last set, the main button takes you to the next unfinished exercise or lets you finish. You can still choose **Log extra set**. The **? Help** button opens a short guide and the demos.
 
@@ -85,13 +85,26 @@ Open **Settings → Body profile**. Enter either weight or height, or both. Use 
 
 **Progress → Timeline** shows the latest readings and weight change. **Progress → Training** compares your top external load with your latest recorded weight as of that workout. For a pair of dumbbells it uses both weights. A later weigh-in does not change a past ratio. Private mode hides body stats and ratios. Workout-only exports omit body entries.
 
-## Other features
+## Daily records
+
+Choose a date in **Daily**. Tap **Weight** for one weigh-in, **Meal** for food, or **Add entry** for supplements, sleep, labs, cycles and notes. Reuse a recent supplement with **Log** or **Skip**.
+
+- For **food**, enter the totals you know, or tap **Meal → Photo or ingredients**. Add ingredients and grams, enter a label, or review a photo. For an AI draft without a picture, choose **Describe a meal** and type or dictate the foods and portions. Each nutrient can use its own [source](docs/yaml.md#meal-nutrition), including a label, the built-in USDA list, a manual value or an estimate. Check portions, tap **Use values** or **Use estimate** if shown, then **Save meal**. Unknown values can stay blank.
+- For **lab panels and scale history**, open **Import labs** or **Import weight** under **Daily** or **Data**. Paste or load [CSV, TSV or YAML](docs/yaml.md#import-labs-and-weight), or turn a photo into a draft with an optional AI tool. Under **Review readings**, check dates, numbers, units and duplicates, then tap **Add** with the selected count.
+
+### Optional AI imports
+
+Ordinary logging and file imports work without a key. For an AI draft, [create a dedicated OpenRouter key](https://openrouter.ai/settings/keys) with a [low credit limit](https://openrouter.ai/docs/api/reference/authentication). Under **Settings → AI imports**, choose a model, enter the key and tap **Connect**. Use a browser you trust. Scripts on this page can access the key. Glog keeps it in tab memory until you disconnect, leave or reload. It stays out of YAML backups.
+
+Review the text or photo before sending. Remove names, account details and identifiers. The request goes to OpenRouter and the provider serving the selected model, such as GPT, Gemini or Claude. [Provider data policies](https://openrouter.ai/docs/guides/privacy/data-collection) apply and requests can cost credits. Check the returned draft against the original before saving. You can also **Copy AI prompt** to use a trusted tool separately, or enter values directly to keep the source on your device.
+
+## The five tabs
 
 - **Train** includes plate loading, per-hand and assisted exercises, warm-ups, paired movements, rest, pause, editing and optional photo or video review. Actual work time needs a recorded duration. Watts need a device reading or a calibrated ascent estimate. Recorded media stays temporary.
+- **Daily** puts workouts, meals, supplements, phases, labs, weight, sleep and notes on one date. Tap an entry to correct it.
 - **Progress** compares matched sets, personal records, blocks, daily trends and history. Working volume excludes warm-ups. The live workout total includes them. The sample log in Settings runs separately from your own.
-- **Daily** records meals, supplements, phases, lab results, weight, sleep and notes. Photos can be reviewed with an ingredient and portion calculator. Automatic recognition depends on browser support for on-device image input. The optional external AI workflow is manual. Check any estimate before saving.
 - **Plan** generates editable four-week blocks from goals, time, equipment and recent training. Unknown starting loads are yours to choose. Use identical group names to alternate exercises.
-- **Data** imports Glog YAML, Fitbod workout CSV, copied English Fitbod Flex text, Apple Health ZIP/XML files and lab CSV/TSV files. Importing and exporting files is manual. There is no background HealthKit or cloud sync, lab portal login, PDF reader or automatic drug advice.
+- **Data** imports Glog YAML, Fitbod workout CSV, copied English Fitbod Flex text, Apple Health ZIP/XML files and lab or scale CSV/TSV files. Importing and exporting files is manual. There is no background HealthKit or cloud sync, lab portal login, PDF reader or automatic drug advice.
 
 ## Move between devices
 
@@ -101,7 +114,7 @@ Glog saves automatically in this browser. **File transfers are manual.** Use one
 2. On the next device, open **Data → Choose a file** and select the latest backup. Review the merge before logging. Full backups match records by ID only. When offered, check **Use file settings** to replace all local settings with those in the backup, including saved gyms, units, goals, preferences and your pinned routine.
 3. After training, export another full backup. Keep earlier copies until you've checked the latest one.
 
-If **Open journal** appears in Data, you can [link a full backup for this tab](docs/yaml.md#linked-journal-files). Use **Save to file** after making changes. This overwrites the selected file with the whole combined log, including your settings choices. Reopen and merge if the file changed. Glog has no live sync or cloud sign-in.
+If **Open journal** appears in Data, you can [link a full backup](docs/yaml.md#linked-journal-files). On supported browsers, select **Remember this file** to get a **Reconnect** shortcut next time. **Save to file** writes the entire combined log, including your settings choices. If your phone created a newer file, open that copy instead. Glog has no live sync or cloud sign-in.
 
 For another gym app, use **Data → Workouts → Copy AI prompt**, provide the old log to a converter you trust, then paste its YAML and check the preview. Keep IDs when editing an export.
 

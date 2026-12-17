@@ -79,6 +79,12 @@ export type Entry = {
   carbs?: number
   fat?: number
   fiber?: number
+  nutritionSources?: Partial<
+    Record<
+      'calories' | 'protein' | 'carbs' | 'fat' | 'fiber',
+      'manual' | 'label' | 'estimate' | 'USDA' | 'mixed'
+    >
+  >
   lab?: string
   range?: string
   method?: string

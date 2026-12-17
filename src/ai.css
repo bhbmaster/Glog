@@ -1,0 +1,27 @@
+.ai-action {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--blue);
+}
+.ai-setup p,
+.ai-action p {
+  font-size: 13px;
+}
+.ai-action p {
+  color: var(--muted);
+}
+.ai-action p.ai-error,
+.ai-error {
+  color: var(--red);
+}
+.ai-send {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 5px;
+}
+.ai-setup .field input,
+.ai-setup .field select {
+  font-size: 16px;
+}

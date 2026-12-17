@@ -15,7 +15,11 @@ test('in-app prompt, example file and documentation show the same importable wor
   assert.ok(conversionPrompt.includes(file))
   const snippets = Array.from(docs.matchAll(/```yaml\n([\s\S]*?)```/g), (m) => m[1])
   assert.equal(snippets[0], file)
-  const profile = latestBody(parse(snippets[2]).entries)
+  const profileSection = docs.split('## Height and weight\n')[1].split('\n## ')[0]
+  const profileExample = profileSection.match(/\x60{3}yaml\n([\s\S]*?)\x60{3}/)
+  assert.ok(profileExample)
+  const profile = latestBody(parse(profileExample[1]).entries)
+  for (const snippet of snippets) assert.doesNotThrow(() => parse(snippet))
   assert.equal(profile.weight?.amount, 82)
   assert.equal(profile.height?.amount, 178)
   for (const name of names) assert.ok(conversionPrompt.includes(name))

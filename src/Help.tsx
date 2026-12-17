@@ -107,6 +107,53 @@ const tabs: Guide[] = [
     ],
   },
   {
+    name: 'Daily',
+    icon: CalendarDays,
+    intro: 'Log meals, supplements, weight and sleep. Import labs or weigh-ins by date.',
+    topics: [
+      [
+        'Add or change a daily entry',
+        'Tap the date or the arrows, then **Add entry**. Tap a timeline item to edit or delete it. **Quick log → Gym visit** and **Cardio / sports** use the selected date. For a rest day, use **Activity note → Mark as a rest day**. Use **Note** for anything else.',
+        'yesterday calendar backdate',
+      ],
+      [
+        'Log a meal and repeat it',
+        'Tap **Meal**. A name alone is enough. Enter any totals you know for the whole portion or use **Photo or ingredients** to add foods by weight or label. Adjust ingredient grams to recalculate. Changing the portion field on the meal form alone leaves totals unchanged. Tap a recent meal to repeat it.',
+        'food eating macros nutrition manual calories protein carbs fat fiber',
+      ],
+      [
+        'Fill a meal from a photo or label',
+        'In **Meal → Photo or ingredients**, tap **Camera** or **Choose photo**. Use **Analyze on this device** if offered or approve an AI request. With **Describe a meal**, you can type or dictate foods and portions instead. For another AI app, use **Copy meal prompt**, paste the reply and tap **Fill meal form**. Check portions and tap **Use values** or **Use estimate** after any ingredient edits. If you already entered details, tap **Use draft** to replace them. Correct the totals before **Save meal**.',
+        'picture food calories protein scan screenshot',
+      ],
+      [
+        'Where did a nutrient value come from?',
+        'Each nutrient can come from a label, a USDA food match, an AI estimate or a manual entry. **Mixed** combines sources. Correcting an auto-filled number marks it **Edited**. A dash means unknown. Daily totals include only the values you recorded.',
+        'food calories protein carbs fat fiber nutrition sources accuracy missing',
+      ],
+      [
+        'Track supplements and cycles',
+        'Choose **Supplement**, enter the item, amount and unit, then select **Taken**, **Skipped** or **Planned**. Repeat recent items with a tap. Use **Cycle** to name a phase with start and optional end dates. Tap a phase to edit it. In **Progress → Timeline**, turn on the phase overlay to compare dates.',
+        'supplements reminders protocol phases',
+      ],
+      [
+        'Track weight, height and sleep',
+        'Use **Quick log → Weight** for one weigh-in. Open **Body profile** in Daily or Settings for height and weight. A dated weight lets Training compare eligible lifts to your weight at the time. For **Sleep**, enter duration and choose the date you woke up.',
+        'body stats lb kg cm feet inches measurements',
+      ],
+      [
+        'Record blood work',
+        'Choose **Lab**. Copy the marker, numeric value, unit and collection date. Add any qualifier, lab name, reference range, method or flag as printed. For several results, tap **Import labs**. Review trends under **Progress → Timeline**.',
+        'labs test biomarkers results Quest Labcorp Rythm',
+      ],
+      [
+        'Import labs or weight from a photo or file',
+        'Tap **Import labs** or **Import weight** in Daily or Data. Paste YAML, CSV or TSV, or select a photo for an AI draft. To use another AI app, choose **Copy AI prompt** and paste its YAML reply. Under **Review readings**, check dates, numbers, units and lab qualifiers against the original. Tap **Edit** to fix a reading, then **Add** to save checked rows.',
+        'measurements scale weigh-in screenshots bloodwork spreadsheet paste',
+      ],
+    ],
+  },
+  {
     name: 'Progress',
     icon: ChartNoAxesCombined,
     intro: 'See your week, charts and muscle recovery. Open History to correct a workout.',
@@ -154,43 +201,6 @@ const tabs: Guide[] = [
     ],
   },
   {
-    name: 'Daily',
-    icon: CalendarDays,
-    intro: 'Pick a date to log meals, supplements, weight, sleep, labs or a past gym visit.',
-    topics: [
-      [
-        'Add or change a daily entry',
-        'Tap the date or the arrows, then **Add entry**. Tap a timeline item to edit or delete it. **Quick log → Gym visit** and **Cardio / sports** use the selected date. For a rest day, use **Activity note → Mark as a rest day**. Use **Note** for anything else.',
-        'yesterday calendar backdate',
-      ],
-      [
-        'Log a meal and repeat it',
-        'Choose **Meal**. Name the food and enter at least one total for the entire portion. You can track calories, protein, carbs, fat and fiber. Editing the serving size alone leaves the totals unchanged. Tap a recent meal to repeat it.',
-        'food eating macros nutrition',
-      ],
-      [
-        'Estimate nutrition from a photo',
-        'In **Meal**, use **Camera** or **Choose photo**. Analyze on this device if offered, or pick ingredients and enter grams. Check portions, oils and sauces. Tap **Use estimate**, review the values and save. The optional AI prompt sends nothing by itself. An external AI service receives any image you share with it.',
-        'picture food calories protein scan',
-      ],
-      [
-        'Track supplements and cycles',
-        'Choose **Supplement**, enter the item, amount and unit, then select **Taken**, **Skipped** or **Planned**. Repeat recent items with a tap. Use **Cycle** to name a phase with start and optional end dates. Tap a phase to edit it. In **Progress → Timeline**, turn on the phase overlay to compare dates.',
-        'supplements reminders protocol phases',
-      ],
-      [
-        'Track weight, height and sleep',
-        'Open **Body profile** in Daily or Settings and enter either reading or both. **Quick log → Weight** adds a weigh-in. A dated weight lets Training compare eligible lifts to your weight at the time. For **Sleep**, enter duration and choose the date you woke up.',
-        'body stats lb kg cm feet inches measurements',
-      ],
-      [
-        'Record blood work',
-        'Choose **Lab**. Copy the marker, numeric value, unit and collection date. Add any qualifier, lab name, reference range, method or flag as printed. For many results, use **Data → Lab CSV**. Review trends under **Progress → Timeline**.',
-        'labs test biomarkers results Quest Labcorp Rythm',
-      ],
-    ],
-  },
-  {
     name: 'Plan',
     icon: ClipboardList,
     intro: 'Build a routine, pin it to Train or get a four-week plan for your goals.',
@@ -230,25 +240,30 @@ const tabs: Guide[] = [
       [
         'Use the same log on phone and computer',
         [
-          'Glog automatically saves results on this device. Each browser has its own log. To switch devices, use one shared file and work on one device at a time.',
-          'Finish your workout. Choose **Data → Export YAML → Full backup**. This includes private entries. For privacy, turn on **Protect with a passphrase** before using cloud storage. Download the YAML or use **Share file** if offered.',
-          'Save the file in a private folder in Dropbox, Google Drive or iCloud Drive. Wait for it to upload.',
-          'Open Glog on the other device. In **Data**, tap **Open journal** or **Choose backup**. You can also use **Choose a file** for a one-time import. Select the newest backup and unlock it if needed.',
-          'Choose **Merge with my log**. Select **Use file settings** if offered to bring over gyms, goals and preferences. Review conflicts and deletions, then **Confirm import**.',
-          'After editing, tap **Save to file** if linked, or export a fresh full backup. Wait for upload and open that copy on the next device before editing. Glog has no automatic cloud sync.',
+          'Glog automatically saves and reopens your log in this browser. Each device has a separate copy. Work on one at a time.',
+          'Finish your workout. Choose **Data → Export YAML → Full backup**. This includes private entries, so use **Protect with a passphrase**.',
+          'Download or share the backup to a private Dropbox, Google Drive or iCloud Drive folder. Wait for the upload.',
+          'On the other device, tap **Data → Choose a file**. Pick the latest backup, even if its name ends in .yaml.txt. Unlock it if asked.',
+          'Keep **Merge with my log**. Select **Use file settings** if you want the file’s gyms, goals and pinned routine. Review changes, then tap **Confirm import**.',
+          'After editing, save a fresh backup before switching back. Glog has no automatic cloud sync.',
         ],
         'sync share transfer move export import PC Android iPhone browser laptop desktop file journal save results devices',
       ],
       [
         'Save to Dropbox or Google Drive on iPhone',
-        'Install the provider’s app and sign in. In Apple’s **Files → Browse → … → Edit**, turn on the provider. In Glog, export a full backup. If prompted, tap **Prepare to share**, then **Share file → Save to Files**. Choose your private folder. You can also move the downloaded file from Downloads in Files.',
+        'Install the provider’s app and sign in. Enable it in **Files → Browse → … → Edit**. Export a full backup. Tap **Prepare to share** if shown, then **Share file → Save to Files**. Choose your private folder. If sharing is unavailable, download the backup. In Chrome choose **Save… → Files**. For Safari, move it from **Downloads** in Files.',
         'iOS iPad Safari cloud mobile',
         ['Apple’s Files guide', 'https://support.apple.com/en-us/102238'],
       ],
       [
-        'Update one linked journal file',
-        'Finish any active workouts on both devices. If your browser supports it, use **Export YAML → Full backup → Create journal file** with a new filename, or **Open journal** for an existing full backup. Tap **Save to file** after changes. It writes a complete snapshot, including edits and deletions. Tap **Disconnect** to unlink the file. Reloading, replacing your entire log, changing encryption or clearing or restoring history also disconnects it. If the file changed elsewhere, open it again and merge before saving.',
-        'append overwrite update save changes link sync',
+        'Save changes to a linked journal on PC',
+        'Finish your workout. If available, tap **Open journal** for an existing .yaml or .yml full backup. Review the merge. For a new file, use **Export YAML → Full backup → Create journal file** and choose a new name. **Save to file** writes the entire log, including settings and deletions. If the file changed elsewhere, reopen it and review the merge first.',
+        'append overwrite update save changes link sync desktop browser',
+      ],
+      [
+        'Remember and reopen a file',
+        'After **Open journal**, choose **Remember this file** if offered. Next visit, tap **Data → Reconnect**, allow access and unlock the file if asked. Glog remembers the file link and name only. If another device made a newer backup, open that copy instead. **Forget** or **Disconnect** removes the shortcut and leaves your file intact.',
+        'PC Chrome permission reopen file restore password shortcut sync',
       ],
       [
         'Import, export or copy YAML',
@@ -267,7 +282,7 @@ const tabs: Guide[] = [
       ],
       [
         'Bring in another app or a workout screenshot',
-        'Import a Fitbod workout CSV for individual sets. For other exports or pictures, choose **From another app → Workouts → Copy AI prompt**. Use **Routine** for a reusable plan. Give the prompt and source to an AI you trust. Remove private details first. Check the returned YAML, paste it and preview. A routine adds no history.',
+        'Import a Fitbod workout CSV for individual sets. For other apps, choose **From another app → Workouts** or **Routine**, then **Copy AI prompt**. Give the prompt and source to an AI app you trust. Remove private details before sharing. Paste its YAML reply and check the preview before saving. A routine adds no history.',
         'AI import convert fitness csv program pictures',
       ],
       [
@@ -281,9 +296,9 @@ const tabs: Guide[] = [
         'Apple Watch iOS HealthKit sync',
       ],
       [
-        'Import blood test results',
-        'Use **Data → Lab CSV** for a CSV or TSV with one numeric result per row. Follow **Example columns** for dates, marker names, results and units. Choose the file, review records and skipped rows, then preview the merge. For a printed report or PDF, enter results in **Daily → Lab**.',
-        'Quest LabCorp Rythm bloodwork laboratory',
+        'Import lab results or scale history',
+        'Choose **Import labs** or **Import weight**. Paste or open YAML, CSV or TSV to read it on this device. For AI help, use report text or a **Photo** of the results. For a PDF, take a screenshot first. Remove personal details before sharing. Check **Review readings**, edit any errors, then tap **Add** to save the selected readings.',
+        'Quest LabCorp Rythm blood work laboratory scale measurements spreadsheet file duplicates',
       ],
     ],
   },
@@ -292,11 +307,11 @@ const tabs: Guide[] = [
 const settings: Guide = {
   name: 'Settings',
   icon: Settings2,
-  intro: 'Set up your gym, units, body profile and privacy.',
+  intro: 'Set up your gym, units, body profile, AI imports and privacy.',
   topics: [
     [
       'Save a gym and its equipment',
-      'Open the sliders at the top of Glog. Beside **Equipment**, tap **New gym**. Name the location, start from a preset and check the equipment available. Tap **Save gym**. Pick that gym in **Suggest** or **Plan** to tailor exercises. Select it and tap **Edit gym** to update or delete it. Floor exercises are always available.',
+      'Open the sliders at the top of Glog. Under **Default gym**, tap **New gym**. Name the location, start from a preset and check the equipment available. Tap **Save gym**. Pick that gym in **Suggest** or **Plan** to tailor exercises. Select it and tap **Edit gym** to update or delete it. Floor exercises are always available.',
       'home hotel gear profile checklist',
     ],
     [
@@ -305,8 +320,19 @@ const settings: Guide = {
       'pounds kilograms plate timer default',
     ],
     [
+      'Connect an AI tool for optional imports',
+      [
+        'You can enter values and import files without a key. AI requests can cost credits.',
+        'Create a dedicated OpenRouter key with a low spending limit. In **Settings → AI imports**, choose a model, enter your key and tap **Connect**. The key stays in this tab’s memory until you disconnect, leave or reload.',
+        'For meals, labs or weight, remove names and identifiers first. Only tap **Send** if you agree to share the selected text or photo and prompt with OpenRouter and the provider serving your model (GPT, Gemini or Claude).',
+        'Check the draft against your source before saving. **Copy AI prompt** lets you use another service manually. Copying alone sends nothing.',
+      ],
+      'connect disconnect upload scan AI photos imports privacy API credits provider',
+      ['OpenRouter data policies', 'https://openrouter.ai/docs/guides/privacy/data-collection'],
+    ],
+    [
       'Use Glog offline or recover unsaved changes',
-      'Open Glog online first so this browser can cache the app. On iPhone, use **Safari → Share → Add to Home Screen**. Reopen the same installed copy or browser each time. If you see **Unsaved**, keep the tab open, tap **Retry** or export a copy before leaving. Clearing site data can erase your local log.',
+      'Open Glog online first so this browser can cache it. On iPhone in Chrome or Safari, tap **Share → Add to Home Screen**. Use the same icon or browser each time. If you see **Unsaved**, keep the tab open, tap **Retry** or export a copy before leaving. Clearing site data can erase your local log.',
       'install Android phone lost results browser local storage',
     ],
     [
@@ -325,28 +351,33 @@ const settings: Guide = {
 const quickStart: Guide = {
   name: 'Quick start',
   icon: Laptop,
-  intro: 'Switch between iPhone and PC with Dropbox, then log a workout.',
+  intro: 'Log a workout and switch between iPhone and PC with Dropbox.',
   topics: [
     [
-      'Set up Dropbox once',
+      'Set up your iPhone and PC once',
       [
-        'Glog saves in this browser. Dropbox syncs the file you save. Use one device at a time.',
-        'On your PC, make a private **Glog** folder in Dropbox. On your iPhone, sign in to the same Dropbox account.',
+        'Glog saves and reopens your log in this browser. Use the same browser or Home Screen icon each time.',
+        'On iPhone, open Glog in **Chrome** or **Safari**. To add an icon, tap **Share → Add to Home Screen**. In Chrome, Share is beside the address bar. Turn on **Open as Web App** if offered, then tap **Add**.',
+        'To see your log on PC, make a private **Glog** folder in Dropbox. On your iPhone, install Dropbox and sign in to the same account.',
         'On iPhone, open **Files → Browse → … → Edit**, turn on **Dropbox** and tap **Done**.',
-        'On the device with your latest log, finish any workout. Tap **Data → Export YAML → Full backup**. For private data, choose **Protect with a passphrase** on each export.',
-        'Download the backup and move it into **Dropbox → Glog**. On iPhone you can also use **Share file → Save to Files**. Tap **Prepare to share** first if shown.',
       ],
-      'sync export iOS Windows computer setup start',
+      'sync install iOS Windows computer setup start shortcut',
     ],
     [
       'Switch between phone and PC',
       [
-        'Wait for Dropbox to finish uploading before you switch.',
-        'On the other device, open **Data → Choose a file** and pick the newest backup in **Dropbox → Glog**.',
-        'Keep **Merge with my log**. Check **Use file settings** if you want the saved gyms, goals and pinned routine. Review conflicts, then tap **Confirm import**.',
-        'Check **Progress → History**. After your next change, export a fresh full backup to that folder before switching back.',
+        'Chrome and Safari reopen your local log on iPhone. Pick a Dropbox backup again when you need changes from the other device. Use one device at a time.',
+        'Finish your workout. Tap **Data → Export YAML → Full backup**. This includes private entries, so use **Protect with a passphrase**.',
+        'Save to **Dropbox → Glog**. On PC, move the download there in File Explorer. On iPhone, tap **Prepare to share** if shown, then **Share file → Save to Files** or move the download in Files.',
+        'Wait for upload. On the other device, open **Data → Choose a file** and select the newest backup. Unlock it if asked.',
+        'Keep **Merge with my log**. Check **Use file settings** to bring over gyms, goals and your pinned routine. Review changes, then tap **Confirm import**. Repeat after edits before switching back.',
       ],
-      'sync iPhone desktop download import restore Dropbox',
+      'sync iPhone desktop download import export restore Dropbox',
+    ],
+    [
+      'Reopen a journal on PC',
+      'In desktop Chrome, use **Data → Open journal** if offered. Select a full .yaml backup. Choose **Remember this file** for a **Reconnect** shortcut next time. Check for a newer backup first. Review the merge and tap **Save to file** after edits. Glog saves automatically only in this browser.',
+      'sync desktop link remember save file',
     ],
     [
       'Log your workout fast',
@@ -361,7 +392,7 @@ const quickStart: Guide = {
     ],
     [
       'Log daily details and see results',
-      '**Daily → Add entry** saves meals, supplements, weight, sleep and labs by date. Use **Progress → History** to check workouts, **Training** for lift charts and **Recovery** for the muscle map.',
+      'Pick a date in **Daily**. Tap **Weight** for one weigh-in or **Meal** for food. Use **Import labs** or **Import weight** for several readings. **Add entry** includes supplements, sleep and notes. Open **Progress → Training** for lift charts, **Recovery** for the muscle map or **Timeline** for daily trends.',
       'food nutrition stats charts log',
     ],
   ],
@@ -565,7 +596,7 @@ export default function Help({ close, page }: { close: () => void; page?: string
           )}
           {!filter && (
             <footer className="help-credit">
-              <strong>Glog v{version.replace(/\.0$/, '')}</strong>
+              <strong>Glog v{version}</strong>
               <span>Made by Kostia (bhbmaster)</span>
               <a
                 className="gl-link"

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   Check,
@@ -12,6 +12,7 @@ import {
   FileCheck2,
   FileUp,
   FolderOpen,
+  Link2,
   Save,
   Share2,
   LockKeyhole,
@@ -20,7 +21,16 @@ import {
 import { stringify as yaml } from 'yaml'
 import type { Log, Props, Routine, Session } from './model'
 import { blank, day } from './model'
+import { MeasurementActions, type OpenMeasurements } from './MeasurementDialog'
 import { canLink, createJournal, pickJournal, saveJournal, type LinkedFile } from './journalFile'
+import {
+  canRememberJournal,
+  forgetJournal,
+  getRememberedJournal,
+  isSameFile,
+  rememberJournal,
+  reopenJournal,
+} from './rememberedJournal'
 import { stringify } from './yaml'
 import { reportExample, reportPrompt } from './reportPrompt'
 import { reportMatches, reportHighlights, resolveReports, type ReportAction } from './reports'
@@ -223,6 +233,13 @@ function ExportForm({
   const canShare = useMemo(() => !!shareable('glog: 1', 'glog.yaml'), [])
   const complete = log.workouts.filter((w) => !w.active).length
   const inFlight = useRef(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   async function share(file: File) {
     try {
       await navigator.share({ files: [file] })
@@ -247,7 +264,8 @@ function ExportForm({
     try {
       const text = scope === 'full' ? stringify(log) : partialYaml(log, scope)
       if (mode === 'create' && onLink) {
-        onLink(await createJournal(text, protect ? password : undefined))
+        const file = await createJournal(text, protect ? password : undefined)
+        if (mounted.current) onLink(file)
         return
       }
       const data = protect ? await seal(text, password) : text
@@ -584,6 +602,16 @@ function Coverage({ incoming }: { incoming: Log }) {
   )
 }
 
+function ReadableLogWarning() {
+  return (
+    <p className="gd-note">
+      <b>Your browser log is unencrypted.</b> This file is encrypted, but Glog will save imported records as
+      readable YAML in this browser. For local encryption, close this window and choose Settings → Encrypt
+      local log before importing.
+    </p>
+  )
+}
+
 function Preview({
   review,
   log,
@@ -592,10 +620,14 @@ function Preview({
   done,
   isDemo,
   linking,
+  localEncrypted,
+  protectionChanged,
 }: {
   linking?: boolean
   isDemo?: boolean
-  review: Review
+  localEncrypted: boolean
+  protectionChanged: boolean
+  review: Review & { encrypted?: boolean }
   done: (pin?: boolean, replacing?: boolean, fileChanged?: boolean) => void
 } & Props) {
   const { incoming, full, name } = review
@@ -699,6 +731,16 @@ function Preview({
             .join(' · ') || 'No records'}
         </p>
       </div>
+      {linking && (
+        <p className={protectionChanged || (localEncrypted && !review.encrypted) ? 'gd-note' : 'gd-summary'}>
+          <b>{review.encrypted ? 'Encrypted journal file.' : 'Unencrypted journal file.'}</b>{' '}
+          {protectionChanged && 'Protection differs from the current link. '}
+          {review.encrypted
+            ? 'Save to file will use the passphrase you just entered.'
+            : 'Save to file will write readable YAML, including all private records.'}
+        </p>
+      )}
+      {review.encrypted && !localEncrypted && !isDemo && <ReadableLogWarning />}
       {!!incoming.reports.length && (
         <p className="gd-summary">
           Saved separately in <b>Progress → Year</b>. Recap totals never add workouts, sets or records to your
@@ -739,7 +781,7 @@ function Preview({
       {replacing ? (
         <p className="gd-note">
           This will replace all records and settings on this device, including any workout in progress. It
-          also disconnects any open journal file.
+          also disconnects any open journal and forgets its saved shortcut.
         </p>
       ) : (
         <>
@@ -888,8 +930,11 @@ function Preview({
 
 export default function Data(
   props: Props & {
+    openMeasurements: OpenMeasurements
     linked?: LinkedFile & { dirty?: boolean }
     setLinked: (file?: LinkedFile, dirty?: boolean, source?: Log) => void
+    journalSaved: (file: LinkedFile, previous: LinkedFile, source: Log) => void
+    localEncrypted: boolean
     localReady: boolean
     isDemo?: boolean
     openYear: () => void
@@ -900,61 +945,157 @@ export default function Data(
   const { log, toast } = props
   const input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
-  const [review, setReview] = useState<Review>()
+  const [review, setReview] = useState<Review & { file?: LinkedFile; encrypted?: boolean }>()
   const [exporting, setExporting] = useState(false)
   const { linked, setLinked, localReady } = props
   const fileSupport = !props.isDemo && canLink()
-  const [candidate, setCandidate] = useState<LinkedFile>()
+  const candidate = review?.file
   const [fileError, fileProblem] = useState('')
-  const [saving, savingFile] = useState(false)
-  const [sealed, setSealed] = useState<{ content: string; name: string; file?: LinkedFile }>()
+  const [retryHandle, setRetryHandle] = useState<FileSystemFileHandle>()
+  const [job, setJob] = useState<'open' | 'save' | 'reconnect' | 'remember'>()
+  const saving = !!job
+  const [sealed, setSealed] = useState<{
+    content: string
+    name: string
+    file?: LinkedFile
+    reconnecting?: boolean
+  }>()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const active = log.workouts.some((w) => w.active)
-  async function journal(action: 'open' | 'save') {
-    if (saving || !localReady || active) return
-    savingFile(true)
+  const canRemember = fileSupport && canRememberJournal()
+  const handle = linked?.handle
+  const reconnectNeeded = !!handle && retryHandle === handle
+  const [shortcutError, setShortcutError] = useState('')
+  const [lookup, setLookup] = useState(0)
+  const [shortcut, setShortcut] = useState<{
+    file?: FileSystemFileHandle
+    compared?: FileSystemFileHandle
+    same: boolean
+  }>()
+  const checked = !!handle && shortcut?.compared === handle && shortcut.same
+  const remembered = canRemember && !linked ? shortcut?.file : undefined
+  const readyLog = useRef<Log | undefined>(undefined)
+  useEffect(() => {
+    if (!localReady) return
+    readyLog.current = log
+    return () => {
+      readyLog.current = undefined
+    }
+  }, [log, localReady])
+  const changingShortcut = job === 'remember'
+  useEffect(() => {
+    if (!canRemember || !localReady || changingShortcut) return
+    let version = 0
+    async function refresh() {
+      const attempt = ++version
+      try {
+        const file = await getRememberedJournal()
+        const same = !!file && !!handle && (await isSameFile(file, handle))
+        if (version !== attempt) return
+        setShortcut({ file, compared: handle, same })
+        setShortcutError('')
+      } catch (e) {
+        if (version !== attempt) return
+        setShortcut(undefined)
+        setShortcutError(errorText(e))
+      }
+    }
+    void refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      version++
+      window.removeEventListener('focus', refresh)
+    }
+  }, [canRemember, handle, localReady, changingShortcut, lookup])
+  async function remember(file?: FileSystemFileHandle, forgetOnly?: FileSystemFileHandle) {
+    setJob('remember')
     fileProblem('')
     try {
-      if (action === 'open') {
-        const file = await pickJournal()
-        preview(file.raw, file.name, file)
+      if (file) await rememberJournal(file)
+      else await forgetJournal(forgetOnly)
+      setShortcut({ file, compared: handle, same: !!file })
+      setShortcutError('')
+    } catch (e) {
+      fileProblem(errorText(e))
+    } finally {
+      setJob(undefined)
+    }
+  }
+  function disconnect(replacing = false) {
+    setLinked(undefined)
+    setRetryHandle(undefined)
+    fileProblem('')
+    if (canRemember) void remember(undefined, replacing ? undefined : handle)
+  }
+  async function journal(action: 'open' | 'save' | 'reconnect') {
+    if (saving || busy || !localReady || active) return
+    setJob(action)
+    fileProblem('')
+    try {
+      if (action !== 'save') {
+        let file: LinkedFile
+        if (action === 'reconnect') {
+          const target = handle ?? remembered
+          if (!target) throw Error('Choose your file with Open journal.')
+          file = await reopenJournal(target)
+        } else file = await pickJournal()
+        if (readyLog.current !== log) throw Error('Your local log changed. Open the journal again.')
+        preview(file.raw, file.name, file, action === 'reconnect')
       } else if (linked) {
-        setLinked(await saveJournal(linked, stringify(log)), false, log)
+        const saved = await saveJournal(linked, stringify(log))
+        props.journalSaved(saved, linked, log)
+        if (readyLog.current !== log) return
+        setRetryHandle(undefined)
         toast('Journal saved · Check your folder for upload status')
       }
     } catch (e) {
+      if (action === 'save') setRetryHandle(handle)
       if (!cancelled(e)) fileProblem(errorText(e))
     } finally {
-      savingFile(false)
+      setJob(undefined)
     }
   }
-  function preview(raw: string, name?: string, file?: LinkedFile) {
+  function preview(raw: string, name?: string, file?: LinkedFile, reconnecting = false, encrypted = false) {
     setError('')
     try {
       const content = cleanText(raw)
       if (/^https?:\/\//i.test(content)) choose('Year report')
       if (isSealed(content)) {
         setPassword('')
-        setSealed({ content, name: name || 'Pasted YAML', file })
+        setSealed({ content, name: name || 'Pasted YAML', file, reconnecting })
         return
       }
-      const next = readTransfer(content, name)
+      const next = readTransfer(content, name, log)
       if (file && !next.full) throw Error('Open a full Glog backup. For other formats use Choose a file.')
       if (file && next.incoming.workouts.some((w) => w.active))
         throw Error(
           'Finish the workout on the other device first or use Choose a file to review this backup.',
         )
-      setCandidate(file)
-      setReview(next)
+      if (
+        file &&
+        reconnecting &&
+        (!linked || linked.password === file.password) &&
+        next.full &&
+        !next.warnings?.length &&
+        !active &&
+        readyLog.current === log &&
+        stringify(log) === stringify(next.incoming)
+      ) {
+        setLinked(file, false, log)
+        setRetryHandle(undefined)
+        toast('Journal reconnected · Up to date')
+        return
+      }
+      setReview({ ...next, file, encrypted })
     } catch (e) {
       if (file) fileProblem(errorText(e))
       else setError(errorText(e))
     }
   }
   async function openFile(file: File) {
-    if (busy) return
+    if (busy || saving) return
     setError('')
     setBusy(true)
     try {
@@ -973,7 +1114,17 @@ export default function Data(
       const plain = await unseal(sealed.content, password)
       setSealed(undefined)
       setPassword('')
-      preview(plain, sealed.name, sealed.file ? { ...sealed.file, password } : undefined)
+      if (sealed.file && readyLog.current !== log) {
+        fileProblem('Your local log changed. Open the journal again.')
+        return
+      }
+      preview(
+        plain,
+        sealed.name,
+        sealed.file ? { ...sealed.file, password } : undefined,
+        sealed.reconnecting,
+        true,
+      )
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -1000,24 +1151,37 @@ export default function Data(
         <section className="panel gd-journal stack">
           <div className="between">
             <div>
-              <h2>{linked ? linked.name : 'One log on phone and PC'}</h2>
+              <h2>{linked?.name ?? remembered?.name ?? 'One log on phone and PC'}</h2>
               <p className="muted">
                 {linked
                   ? (linked.password ? 'Encrypted' : 'Readable YAML') +
                     ' · Open in this tab until reload. Save to file writes all records and settings.'
-                  : 'Keep a full backup in Files, Dropbox or Drive. Open the latest copy before logging and save it again when done. Wait for upload before switching devices.'}
+                  : remembered
+                    ? 'Remembered in this browser. Reconnect to check the file and review any changes.'
+                    : 'Keep a full backup in Files, Dropbox or Drive. Open the latest copy before logging and save it again when done. Wait for upload before switching devices.'}
               </p>
             </div>
             <div className="row">
-              {linked && (
+              {(remembered || reconnectNeeded) && (
                 <button
                   className="btn primary"
                   type="button"
-                  disabled={saving || active || !localReady}
+                  disabled={saving || busy || active || !localReady}
+                  onClick={() => void journal('reconnect')}
+                >
+                  <Link2 size={17} />
+                  {job === 'reconnect' ? 'Reconnecting…' : 'Reconnect'}
+                </button>
+              )}
+              {linked && (
+                <button
+                  className={reconnectNeeded ? 'btn' : 'btn primary'}
+                  type="button"
+                  disabled={saving || busy || active || !localReady}
                   onClick={() => void journal('save')}
                 >
                   <Save size={17} />
-                  {saving ? 'Working…' : 'Save to file'}
+                  {job === 'save' ? 'Working…' : 'Save to file'}
                 </button>
               )}
               <button
@@ -1029,32 +1193,70 @@ export default function Data(
                 <FolderOpen size={17} />
                 {fileSupport ? 'Open journal' : 'Choose backup'}
               </button>
-              {linked && (
+              {(linked || remembered) && (
                 <button
                   className="btn ghost"
                   type="button"
                   disabled={saving}
-                  onClick={() => {
-                    setLinked(undefined)
-                    fileProblem('')
-                  }}
+                  onClick={() => (linked ? disconnect() : void remember(undefined, remembered))}
                 >
-                  Disconnect
+                  {linked ? 'Disconnect' : 'Forget'}
                 </button>
               )}
             </div>
           </div>
+          {canRemember && linked && !shortcutError && (
+            <label className="gd-remember">
+              <input
+                type="checkbox"
+                aria-label="Remember this file"
+                aria-describedby="gd-remember-note"
+                checked={checked}
+                disabled={saving || !localReady || shortcut?.compared !== handle}
+                onChange={(event) =>
+                  void (event.target.checked ? remember(handle) : remember(undefined, handle))
+                }
+              />
+              <span>
+                <b>Remember this file</b>
+                <small id="gd-remember-note">
+                  This browser stores the file link and name. It may ask for permission again. Passphrases
+                  stay in this tab.
+                  {checked
+                    ? ' Disconnect forgets this link.'
+                    : shortcut?.file && ' This will replace the link to ' + shortcut.file.name + '.'}
+                </small>
+              </span>
+            </label>
+          )}
           <p className="gd-journal-info">
             {fileSupport
               ? active
                 ? 'Finish your workout before linking or updating a file. Regular imports and backups still work.'
-                : linked
-                  ? linked.dirty
-                    ? 'You have local changes. Save to file before switching devices.'
-                    : 'Local log matches the last file snapshot. Only this browser saves automatically.'
-                  : 'Use Export YAML → Create journal file to start. Then use Save to file after changes.'
+                : reconnectNeeded
+                  ? 'Reconnect to check the latest file before saving.'
+                  : linked
+                    ? linked.dirty
+                      ? 'You have local changes. Save to file before switching devices.'
+                      : 'Local log matches the last file snapshot. Only this browser saves automatically.'
+                    : remembered
+                      ? 'You may need to allow access again. Forget removes the shortcut and leaves the file in place.'
+                      : 'Use Export YAML → Create journal file to start. Then use Save to file after changes.'
               : 'This browser saves locally. Use Export YAML → Full backup each time you switch devices.'}
           </p>
+          {shortcutError && (
+            <div className="row">
+              <p className="gd-error" role="alert">
+                {shortcutError}
+              </p>
+              <button type="button" className="btn" disabled={saving} onClick={() => setLookup(lookup + 1)}>
+                Retry lookup
+              </button>
+              <button type="button" className="btn ghost" disabled={saving} onClick={() => void remember()}>
+                Forget saved shortcut
+              </button>
+            </div>
+          )}
           {fileError && (
             <p className="gd-error" role="alert">
               {fileError}
@@ -1069,13 +1271,14 @@ export default function Data(
             <h2>Import data</h2>
           </div>
           <p className="muted">
-            Import YAML, a Fitbod workout CSV or copied Fitbod Flex text. Review overlaps before saving.
+            Import YAML, CSV or copied report text. For a photo or AI help, choose a measurement below.
           </p>
+          <MeasurementActions open={props.openMeasurements} />
           <input
             ref={input}
             type="file"
             hidden
-            accept=".yaml,.yml,.txt,.csv,application/yaml,text/yaml,text/plain,text/csv"
+            accept=".yaml,.yml,.txt,.csv,.tsv,text/tab-separated-values,application/yaml,text/yaml,text/plain,text/csv"
             onChange={(e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
@@ -1085,7 +1288,7 @@ export default function Data(
           <button
             type="button"
             className="gd-choose"
-            disabled={busy}
+            disabled={busy || saving}
             onClick={() => input.current?.click()}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -1135,7 +1338,7 @@ export default function Data(
               type="button"
               className="btn"
               onClick={() => preview(text)}
-              disabled={!text.trim() || busy}
+              disabled={!text.trim() || busy || saving}
             >
               Preview import
               <ArrowRight size={16} />
@@ -1157,6 +1360,7 @@ export default function Data(
               fileSupport && localReady && !saving
                 ? (file) => {
                     setLinked(file, false, log)
+                    setRetryHandle(undefined)
                     setExporting(false)
                     fileProblem('')
                     toast('Journal created')
@@ -1188,6 +1392,7 @@ export default function Data(
               void unlock()
             }}
           >
+            {!props.localEncrypted && !props.isDemo && <ReadableLogWarning />}
             <label className="field">
               Backup passphrase
               <input
@@ -1212,27 +1417,22 @@ export default function Data(
         </Modal>
       )}
       {review && (
-        <Modal
-          title="Review import"
-          onClose={() => {
-            setReview(undefined)
-            setCandidate(undefined)
-          }}
-        >
+        <Modal title="Review import" onClose={() => setReview(undefined)}>
           <Preview
             {...props}
             review={review}
             linking={!!candidate}
+            protectionChanged={!!candidate && !!linked && candidate.password !== linked.password}
             done={(pinned, replacing, fileChanged) => {
-              if (replacing) setLinked(undefined)
+              if (replacing) disconnect(true)
               if (candidate) {
                 setLinked(candidate, fileChanged)
-                setCandidate(undefined)
+                setRetryHandle(undefined)
                 fileProblem('')
               } else if (pinned) props.openTrain()
               else if (review.incoming.reports.length) props.openYear()
               setReview(undefined)
-              setText('')
+              if (!candidate) setText('')
               setError('')
             }}
           />

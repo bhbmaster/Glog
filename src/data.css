@@ -406,3 +406,31 @@
 .gd-journal button {
   min-height: 44px;
 }
+.gd-remember {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.gd-remember input {
+  flex-shrink: 0;
+  margin: 2px 0 0;
+  width: 18px;
+  height: 18px;
+}
+.gd-remember small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 520px) {
+  .gd-journal .row,
+  .gd-journal .btn.primary {
+    width: 100%;
+  }
+  .gd-journal .btn {
+    flex: auto;
+    padding-inline: 8px;
+  }
+}

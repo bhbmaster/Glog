@@ -24,6 +24,9 @@ import { seal, unseal, isSealed } from './protect'
 import * as vault from './vault'
 import { clearHistory, restoreHistory } from './historyReset'
 import type { LinkedFile } from './journalFile'
+import { forgetJournal } from './rememberedJournal'
+import MeasurementImport from './MeasurementDialog'
+import type { MeasurementKind } from './measurementImport'
 import Train from './Train'
 import Progress from './Progress'
 import Daily from './Daily'
@@ -36,8 +39,8 @@ import SessionDetail from './SessionDetail'
 
 const nav = [
   ['Train', Dumbbell],
-  ['Progress', ChartNoAxesCombined],
   ['Daily', CalendarDays],
+  ['Progress', ChartNoAxesCombined],
   ['Plan', ClipboardList],
   ['Data', ArrowLeftRight],
 ] as const
@@ -93,6 +96,8 @@ function App() {
     [password, pass] = useState(''),
     [guard, setGuard] = useState(false),
     [safe, setSafe] = useState(false),
+    [readingBatch, setReadingBatch] = useState(0),
+    [measurement, measure] = useState<{ kind: MeasurementKind; date: string }>(),
     [visitDate, setVisitDate] = useState(''),
     [fallback, setFallback] = useState('')
   const rev = useRef(0),
@@ -208,6 +213,18 @@ function App() {
     }
     return true
   }
+  function openMeasurements(kind: MeasurementKind, date = day()) {
+    measure({ kind, date })
+  }
+  async function unlink() {
+    setLinked(undefined)
+    try {
+      await forgetJournal()
+      problem('')
+    } catch {
+      problem('Your local log was updated. Could not forget the journal shortcut. Open Data to remove it.')
+    }
+  }
   async function changeHistory(action: 'clear' | 'restore') {
     if (demo || protecting.current || status !== 'ready') throw Error('Wait for this log to finish saving.')
     protecting.current = true
@@ -224,12 +241,11 @@ function App() {
       }
       const raw = stringify(draft)
       rev.current = await vault.write(p ? await seal(raw, p) : raw, rev.current, false, change)
-      setLinked(undefined)
+      await unlink()
       current.current = draft
       setLog(draft)
       setArchive(action === 'clear')
       setView('')
-      problem('')
       toast(action === 'clear' ? 'Workout history cleared' : 'Workout history restored')
     } finally {
       protecting.current = false
@@ -246,9 +262,8 @@ function App() {
       rev.current = await vault.write(p ? await seal(text, p) : text, rev.current, true)
       key.current = p
       setArchive(false)
-      setLinked(undefined)
+      await unlink()
       setSafe(!!p)
-      problem('')
       mark('ready')
       toast(p ? 'Local log encrypted' : 'Local encryption removed')
     } catch (e) {
@@ -447,8 +462,9 @@ function App() {
         )}
         {page === 'Daily' && (
           <Daily
+            openMeasurements={openMeasurements}
             openVisit={setVisitDate}
-            key={date}
+            key={date + '/' + readingBatch}
             {...props}
             initialDate={date}
             openSession={setView}
@@ -478,8 +494,17 @@ function App() {
         )}
         {page === 'Data' && (
           <Data
+            openMeasurements={openMeasurements}
             {...props}
             linked={linked}
+            localEncrypted={safe}
+            journalSaved={(file, previous, source) => {
+              setLinked((prior) =>
+                prior && prior.handle === previous.handle && prior.raw === previous.raw
+                  ? { ...file, dirty: current.current !== source }
+                  : prior,
+              )
+            }}
             setLinked={(file, dirty = false, source?) => {
               if (source && current.current !== source) return
               setLinked(file ? { ...file, dirty } : undefined)
@@ -491,6 +516,19 @@ function App() {
           />
         )}
       </div>
+      {measurement && (
+        <MeasurementImport
+          {...props}
+          kind={measurement.kind}
+          initialDate={measurement.date}
+          close={() => measure(undefined)}
+          done={(d) => {
+            measure(undefined)
+            setReadingBatch((n) => n + 1)
+            go('Daily', d)
+          }}
+        />
+      )}
       {help && <Help page={page} close={() => setHelp(false)} />}
       {show && (
         <Settings

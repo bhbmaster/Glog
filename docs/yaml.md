@@ -2,6 +2,8 @@
 
 Glog uses readable YAML by default. A full export includes your workouts, imported year reports, daily entries, routines, settings and deletion history. Keep it in a private folder. For transfers you can choose a passphrase-protected YAML backup.
 
+[Quick start for iPhone and PC](quick-start.md) · [Import labs and weight](#import-labs-and-weight) · [Meals](#meal-nutrition) · [Move a backup](#sharing-a-backup-between-devices) · [Remember a journal file](#linked-journal-files)
+
 ## Bring in another gym log
 
 1. Open **Data** and choose **Workouts** and copy the conversion prompt or use the [example file](../public/example.yaml) as a template. The prompt describes the format for an AI converter. Check its output against the original log, especially dates, units, repeated sets and per-hand loads.
@@ -61,6 +63,29 @@ entries:
   - {date: "2026-03-15", kind: meal, name: "Oats", calories: 310, protein: 12, estimated: true}
 ```
 
+## Meal nutrition
+
+Use **Daily → Meal** to enter totals for the portion eaten. Leave any unknown numbers blank. For **Photo or ingredients**, select an ingredient and grams to use the built-in USDA food list, or choose **Add food from a label** and enter a serving size with any printed values. Changing an ingredient's grams rescales amounts when its original weight is known. Adjust portions in the ingredient list, tap **Use values** or **Use estimate**, then **Save meal**. Editing the portion field on the final form leaves the nutrient totals unchanged.
+
+The calculator works nutrient by nutrient. A supplied manual or label value takes priority for an ingredient. A matching food and known weight can supply USDA values. An estimate can cover a food missing from the list. If an ingredient lacks a nutrient, Glog can use a whole-meal value when available. Otherwise that total stays blank. A known zero is different from a missing value.
+
+In exported YAML, each nutrient and its source are optional. Enter `calories` in kcal and `protein`, `carbs`, `fat` and `fiber` in grams. In `nutritionSources`, use `manual`, `label`, `USDA`, `estimate` or `mixed`. A total that combines several kinds of source uses `mixed`. Set `estimated: true` when portions or values are approximate.
+
+```yaml
+glog: 1
+entries:
+  - date: "2026-03-15"
+    kind: meal
+    name: "Yogurt and berries"
+    calories: 230
+    protein: 18
+    fiber: 3
+    estimated: true
+    nutritionSources: {calories: mixed, protein: manual, fiber: USDA}
+```
+
+For a food photo, use **Analyze on this device** if offered or an [optional AI draft](../README.md#optional-ai-imports). With a separate tool, use **Copy meal prompt** and paste its reply into **Photo or ingredients → Paste an AI reply or copy a prompt → Fill meal form**. That reply describes a meal and its ingredients. The regular **Data** importer expects the dated `glog: 1` format above. The journal stores the saved values and notes and leaves out the photo.
+
 ## Height and weight
 
 **Settings → Body profile** writes dated `body` entries. You can import measurements independently, including just one weigh-in. Use `cm` or `in` for height and `kg` or `lb` for weight. Include the measurement time when available to distinguish readings before and after a workout. Readings with only a date sort before timed readings that day.
@@ -70,6 +95,57 @@ glog: 1
 entries:
   - {date: "2026-03-10", kind: body, name: "Height", amount: 178, unit: cm}
   - {date: "2026-03-15", time: "07:15", kind: body, name: "Body weight", amount: 82, unit: kg}
+```
+
+## Import labs and weight
+
+For one reading, use **Daily → Weight** or **Daily → Lab**. For a list, open **Daily** or **Data** and select **Import labs** or **Import weight**. Paste or load YAML, CSV or TSV. Include column headers in CSV and TSV. For a photo, use an [optional AI draft](../README.md#optional-ai-imports), or **Copy AI prompt** and paste the response from a trusted tool. Crop out names, birth dates and identifiers before sending anything.
+
+Under **Review readings**, check dates, units, decimal places, comparison signs, skipped rows and possible duplicates against your source. Select the records you want and tap **Add** with the selected count. Existing entries stay unchanged.
+
+For these two importers, send only `glog` and `entries`, with one kind of reading per document. Omit IDs, notes and unrelated fields. Glog adds IDs. Use dates that have already occurred. Add a time when you have more than one reading on the same day. Import a full backup through **Data → Choose a file**.
+
+### Lab results
+
+Use the specimen collection date and the test name as printed. Keep any comparison symbol in a separate quoted `qualifier` field. Enter only the numeric result in `amount`. Copy the original units, preserving case. Optional lab fields include `range`, `flag`, `lab` and `method`. The example is fictional.
+
+```yaml
+glog: 1
+entries:
+  - date: "2025-03-10"
+    kind: lab
+    name: "Example marker"
+    amount: 0.4
+    qualifier: "<"
+    unit: "mg/dL"
+    range: "0.0–1.0"
+    lab: "Example Lab"
+```
+
+For CSV, put one numeric result per row. Include its comparison symbol with the value or in a separate `Qualifier` column.
+
+```csv
+Collection Date,Biomarker,Result,Unit,Reference Range,Lab
+2025-03-10,Example marker,<0.4,mg/dL,0.0–1.0,Example Lab
+```
+
+### Scale readings
+
+Enter the measured weight as a positive number. Use `kg`, `lb`, `g` or `st` and exclude goal weight or weight change. Use `kind: body` with `name: "Body weight"`.
+
+```yaml
+glog: 1
+entries:
+  - {date: "2025-03-10", time: "07:15", kind: body, name: "Body weight", amount: 72.4, unit: kg}
+  - {date: "2025-03-11", time: "07:20", kind: body, name: "Body weight", amount: 72.2, unit: kg}
+```
+
+For a scale CSV, use a date or timestamp and one weight column. Give the unit in the column header, with each weight or in a separate `Unit` column. Conflicting values at one timestamp can be skipped. Keep each reading's original time.
+
+```csv
+Date,Time,Weight (kg)
+2025-03-10,07:15,72.4
+2025-03-11,07:20,72.2
 ```
 
 ## Visits and exercise lists
@@ -260,9 +336,9 @@ Use the exact labels below for `gear`. Duplicate labels count once. An empty lis
 
 ## Sharing a backup between devices
 
-Glog reads, merges and writes files in your browser. It saves changes automatically to this browser's IndexedDB. You control when a copy leaves the device. Your chosen file provider handles uploads and downloads.
+Glog reads, merges and writes files in your browser. It automatically saves changes to this browser's IndexedDB and opens that local log again on your next visit. Your chosen file provider handles uploads and downloads. Browser profiles and installed copies may have separate storage. Use the same one every day and keep a backup before changing browsers or clearing site data.
 
-On iPhone, install and sign in to Dropbox or Google Drive. In **Files → Browse → … → Edit**, enable your provider and tap **Done**. See [Apple’s guide to cloud apps in Files](https://support.apple.com/en-us/102238).
+On iPhone, install and sign in to Dropbox or Google Drive. In **Files → Browse → … → Edit**, enable your provider and tap **Done**. See [Apple’s guide to cloud apps in Files](https://support.apple.com/en-us/102238) and the [Safari and Chrome quick start](quick-start.md). If your Dropbox app has a passcode, [Dropbox may be unavailable in Files](https://help.dropbox.com/integrations/ios-files-app). You can [save a local copy from Dropbox](https://help.dropbox.com/installs/export-files-mobile) for import.
 
 1. Finish the workout. Choose **Data → Export YAML → Full backup**. Select **Protect with a passphrase** if needed. File protection is independent of local encryption.
 2. On a phone, tap **Share file**. For encrypted files, first tap **Prepare to share**. On iPhone choose **Save to Files** and pick a private folder. You can also choose Dropbox or Google Drive directly when offered. If sharing is unavailable, download the file and move it from Downloads. Glog may add a `.txt` extension for sharing. Open `.yaml.txt` files through **Choose a file**.
@@ -276,7 +352,8 @@ If **Open journal** appears in **Data**, your browser can update a full YAML bac
 - To start a new file, use **Export YAML → Full backup → Create journal file**. Choose a fresh name in a private folder. Cancel any prompt to replace an existing file. A system save dialog may clear that file before Glog can check it.
 - For an existing `.yaml` or `.yml` file, use **Open journal** and review the merge. Opening reads the file. Confirming applies the selected records and settings to this browser.
 - Tap **Save to file** after finishing your changes. This writes the entire combined log and settings. **Any versions you skipped during review will be overwritten in the file.** An encrypted file stays encrypted with its file passphrase.
-- Use **Disconnect** to release the file. Closing or reloading the tab or changing local encryption also ends the link. Reopen the latest file when you return.
+- On supported browsers, select **Remember this file** to save the name and link in this browser. Next time, open **Data → Reconnect**, allow access if the browser asks, unlock an encrypted file again and review changes. If you saved a newer backup under another name, open that copy instead.
+- **Disconnect** ends the current link and forgets its shortcut. To remove the shortcut without reconnecting, tap **Forget**. Both leave the file in place. The shortcut and file passphrase stay out of YAML exports. Glog keeps the passphrase in memory only while the file is open.
 
 Glog checks the file for changes during a save. If it changed, reopen it and review the merge before saving again. Glog cannot see a pending upload or a change on another device until your provider delivers it. There is no live sync. Keep a separate backup and verify the upload before switching devices.
 

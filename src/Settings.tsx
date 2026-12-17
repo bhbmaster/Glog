@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ChevronRight, FlaskConical, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react'
 import Modal from './Modal'
+import { AiSettings } from './AiAction'
 import GymPicker from './GymPicker'
 import ClearHistory from './ClearHistory'
 import type { Props, Unit } from './model'
@@ -183,6 +184,7 @@ export default function Settings({
           </span>
           <ChevronRight size={17} />
         </button>
+        <AiSettings />
         <section className="stack" style={{ gap: 8 }}>
           <h3>Default gym</h3>
           <GymPicker

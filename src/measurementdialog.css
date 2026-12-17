@@ -1,0 +1,60 @@
+.mi-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.mi-actions .btn {
+  padding: 10px 6px;
+  color: var(--blue);
+  font-size: 14px;
+  line-height: 1.3;
+}
+.mi-source p {
+  font-size: 13px;
+}
+.mi-source .field textarea,
+.mi-source .field input {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+  resize: vertical;
+}
+.mi-help summary {
+  display: list-item;
+  color: var(--blue);
+  padding-block: 12px;
+  cursor: pointer;
+}
+.mi-help .stack {
+  margin-top: 6px;
+}
+.mi-help textarea {
+  font-family: var(--mono);
+}
+.mi-photo {
+  position: relative;
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 8px;
+}
+.mi-photo img {
+  display: block;
+  object-fit: contain;
+  width: 100%;
+  max-height: min(230px, 30vh);
+}
+.mi-photo .icon-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--panel);
+}
+.mi-source .mi-error {
+  color: var(--red);
+}
+@media (max-width: 375px) {
+  .mi-actions .btn {
+    font-size: 13px;
+    gap: 5px;
+  }
+}

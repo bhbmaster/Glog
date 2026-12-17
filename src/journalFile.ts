@@ -2,7 +2,8 @@ import { isSealed, seal, unseal } from './protect'
 import { cleanText, transferFile } from './transfer'
 import { parse } from './yaml'
 
-// Keep the handle, last disk snapshot and optional passphrase in memory only.
+// Only the file handle can be remembered. The disk snapshot and any
+// passphrase stay in memory for the current connection.
 export type LinkedFile = {
   name: string
   handle: FileSystemFileHandle
@@ -34,7 +35,7 @@ function pickers() {
   return window as typeof window & Pickers
 }
 
-async function exactText(file: File) {
+export async function exactText(file: File) {
   const raw = await transferFile(file)
   // File.text() strips a leading UTF-8 BOM and replaces invalid byte sequences.
   // Preserve the original text for change detection, even on Windows exports.

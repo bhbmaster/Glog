@@ -81,7 +81,11 @@ function readNode(node: unknown, path = '', depth = 0): unknown {
   if (isAlias(node)) bad(path, 'YAML aliases are not supported.')
   if (!isMap(node) && !isSeq(node) && !isScalar(node)) bad(path, 'Expected a value.')
   if (node.anchor || node.tag) bad(path, 'Remove YAML tags and anchors.')
-  if (isScalar(node)) return node.value
+  if (isScalar(node)) {
+    if (node.value === 0 && /[1-9]/.test((node.source || '').split(/[eE]/)[0]))
+      bad(path, 'Number is too small to represent.')
+    return node.value
+  }
   if (node.items.length > MAX_ROWS) bad(path, 'Maximum of 50,000 items per collection.')
   if (isSeq(node)) return node.items.map((v, i) => readNode(v, path + '[' + i + ']', depth + 1))
   const record: Dict = {}
@@ -268,6 +272,7 @@ const workout = fields<Session>({
   pausedSeconds: positive,
   restAt: timestamp,
 })
+const nutrientSource = opt(choices('manual', 'label', 'estimate', 'USDA', 'mixed'))
 const entry = fields<Entry>({
   id,
   date,
@@ -282,6 +287,15 @@ const entry = fields<Entry>({
   carbs: positive,
   fat: positive,
   fiber: positive,
+  nutritionSources: opt(
+    fields<NonNullable<Entry['nutritionSources']>>({
+      calories: nutrientSource,
+      protein: nutrientSource,
+      carbs: nutrientSource,
+      fat: nutrientSource,
+      fiber: nutrientSource,
+    }),
+  ),
   lab: info,
   range: info,
   method: info,
@@ -578,7 +592,11 @@ export function transferWith(incoming: Log, changes: Partial<Log>): Log {
   if (workoutTransfers.has(incoming)) workoutTransfers.add(next)
   return next
 }
-export function parse(text: string, onFullBackup?: (full: boolean) => void): Log {
+export function parse(
+  text: string,
+  onFullBackup?: (full: boolean) => void,
+  onDocument?: (input: Readonly<Dict>) => void,
+): Log {
   let input: Dict
   try {
     preflight(text)
@@ -599,6 +617,7 @@ export function parse(text: string, onFullBackup?: (full: boolean) => void): Log
       bad('YAML', 'File is too complex. Use the structure shown in the example.')
     throw error
   }
+  onDocument?.(input)
   const complete = completeImport(input)
   const log = validate(input)
   if (Object.hasOwn(input, 'workouts') && Object.keys(input).length === 2) workoutTransfers.add(log)
