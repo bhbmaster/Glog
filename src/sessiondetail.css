@@ -1,0 +1,266 @@
+.sd-root {
+  min-width: 0;
+  container-type: inline-size;
+}
+.sd-root .muted,
+.sd-note,
+.sd-times {
+  font-size: 13px;
+}
+.sd-heading > div {
+  flex: 1;
+  min-width: min(100%, 200px);
+}
+.sd-heading h2 {
+  font-size: 24px;
+  margin-top: 6px;
+}
+.sd-heading h2 + p {
+  margin-top: 4px;
+}
+.sd-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  background: var(--bg);
+  border-radius: 13px;
+  padding: 16px;
+}
+.sd-summary div {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+}
+.sd-summary span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.sd-summary strong {
+  font: 500 18px var(--mono);
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.sd-summary div:last-child strong {
+  color: var(--blue);
+}
+.sd-times {
+  margin-top: -6px;
+}
+.sd-note {
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+.sd-record {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.sd-record > .between {
+  margin-bottom: 10px;
+}
+.sd-record > .between .muted {
+  overflow-wrap: anywhere;
+}
+.sd-record > .sd-note {
+  margin-bottom: 9px;
+}
+.sd-fact {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 8px 0;
+}
+.sd-fact + .sd-fact {
+  border-top: 1px solid var(--line);
+}
+.sd-badge {
+  background: var(--raised);
+  color: var(--muted);
+  font: 500 11px var(--mono);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+}
+.sd-fact strong {
+  font-size: 14px;
+  font-weight: 540;
+  overflow-wrap: anywhere;
+}
+.sd-fact time,
+.sd-fact small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sd-fact small,
+.sd-fact p {
+  grid-column: 2/-1;
+}
+.sd-fact time {
+  font-variant-numeric: tabular-nums;
+}
+.sd-root .sd-delete,
+.sd-commit [role='alert'] {
+  color: var(--red);
+}
+.sd-box {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: 16px;
+  border-radius: 14px;
+}
+.sd-box .field :is(input, select),
+.sd-set-row :is(input, select) {
+  background: var(--panel);
+}
+.sd-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.sd-wide {
+  grid-column: 1/-1;
+}
+.sd-root .field,
+.sd-root .sd-columns > * {
+  min-width: 0;
+}
+.sd-root input[type='date'] {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.sd-root .sd-movement {
+  gap: 12px;
+}
+.sd-moves {
+  display: flex;
+  align-items: center;
+}
+.sd-movement > .between {
+  margin: -6px -6px -5px 0;
+}
+.sd-set-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) minmax(105px, 1fr) 40px;
+  gap: 8px;
+  align-items: center;
+}
+.sd-set-row span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.sd-set-row :is(input, select) {
+  padding-inline: 9px;
+}
+.sd-labels {
+  margin-bottom: 5px;
+}
+.sd-set-edit {
+  margin-bottom: 9px;
+}
+.sd-set-edit:last-of-type {
+  margin-bottom: 12px;
+}
+.sd-root .sd-extras {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-left: 20px;
+  min-height: 36px;
+  color: var(--blue);
+  font-size: 12px;
+}
+.sd-extras[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.sd-extra-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sd-extra-fields[hidden] {
+  display: none;
+}
+.sd-add {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sd-add .field {
+  flex: 1;
+  min-width: min(100%, 165px);
+}
+.sd-commit {
+  position: sticky;
+  bottom: -1px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  padding: 12px 0;
+}
+.sd-commit [role='alert'] {
+  margin-bottom: 8px;
+}
+.sd-warning {
+  font-size: 13px;
+  color: var(--amber);
+  margin-bottom: 9px;
+}
+@container (max-width:460px) {
+  .sd-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 14px;
+  }
+  .sd-box {
+    padding: 12px;
+  }
+  .sd-set-row {
+    grid-template-columns: 16px 1.1fr 0.86fr minmax(84px, 1.3fr) 32px;
+    gap: 5px;
+  }
+  .sd-set-row :is(input, select),
+  .sd-extra-fields input {
+    min-width: 0;
+    padding-inline: 5px;
+  }
+  .sd-set-row .icon-btn {
+    width: 32px;
+    min-height: 44px;
+  }
+  .sd-root .sd-extras {
+    margin-left: 12px;
+  }
+  .sd-movement > .between .eyebrow {
+    font-size: 10px;
+  }
+  .sd-root .sd-moves .icon-btn {
+    width: 36px;
+  }
+  .sd-root .sd-columns select {
+    padding-inline: 6px;
+  }
+  .sd-actions .btn {
+    width: 100%;
+  }
+}
+@container (max-width:310px) {
+  .sd-columns:not(.sd-extra-fields) {
+    grid-template-columns: 1fr;
+  }
+  .sd-set-row {
+    grid-template-columns: 12px minmax(44px, 1fr) minmax(38px, 0.8fr) minmax(66px, 1.4fr) 28px;
+    gap: 4px;
+  }
+  .sd-movement > .between {
+    flex-wrap: wrap;
+  }
+  .sd-set-row select {
+    font-size: 13px;
+  }
+  .sd-root .sd-commit .btn {
+    padding: 9px 10px;
+  }
+}

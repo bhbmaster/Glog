@@ -1,0 +1,857 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowDown,
+  ArrowUp,
+  BookmarkPlus,
+  Check,
+  ChevronDown,
+  Pencil,
+  Plus,
+  Repeat2,
+  Trash2,
+  X,
+} from 'lucide-react'
+import Modal from './Modal'
+import {
+  iso,
+  uid,
+  type LiftSet,
+  type Load,
+  type Movement,
+  type Props,
+  type Session,
+  type Start,
+  type Unit,
+} from './model'
+import { names } from './exercises'
+import { elapsed, fmt, lift, nfmt, template } from './training'
+import { sessionSummary } from './stats'
+import './sessiondetail.css'
+
+type DetailProps = Props & { id: string; start: Start; onClose: () => void }
+type SessionProps = DetailProps & { session: Session }
+const loadNames: Record<Load, string> = {
+  total: 'Total load',
+  each: 'Per hand',
+  assisted: 'Assistance',
+  added: 'Added load',
+  bodyweight: 'Bodyweight',
+}
+const clock = (time: string) =>
+  new Date(time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+const dateText = (date: string) =>
+  new Date(date + 'T12:00').toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+const hasTime = (w: Session) => w.seconds != null || Boolean(w.start && (w.end || w.active))
+const optional = (value: string) => (value === '' ? undefined : Number(value))
+const num = (n: number) => (Number.isFinite(n) ? n : '')
+const withoutEstimate = (note?: string) =>
+  note?.replace(/Estimated mean bar power,[^\n]*?on one ascent\.?/g, '').trim() || undefined
+function localStamp(timestamp?: string) {
+  if (!timestamp) return ''
+  const d = new Date(timestamp)
+  return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+}
+function clearEstimate(s: LiftSet) {
+  if (s.note?.includes('Estimated mean bar power')) {
+    s.watts = undefined
+    s.note = withoutEstimate(s.note)
+  }
+}
+
+function setLabel(m: Movement, s: LiftSet) {
+  return m.load === 'bodyweight'
+    ? s.reps + (s.reps === 1 ? ' rep' : ' reps')
+    : nfmt(s.weight) + ' ' + m.unit + ' × ' + s.reps
+}
+function Summary({ s, unit }: { s: Session; unit: Unit }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!s.active || s.pausedAt) return
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [s.active, s.pausedAt])
+  const stats = sessionSummary(s, unit)
+  return (
+    <div className="sd-summary">
+      <div>
+        <span>Duration</span>
+        <strong>{hasTime(s) ? fmt(elapsed(s, now)) : '—'}</strong>
+      </div>
+      <div>
+        <span>Work sets</span>
+        <strong>{stats.sets}</strong>
+      </div>
+      <div>
+        <span>Reps</span>
+        <strong>{stats.reps}</strong>
+      </div>
+      <div>
+        <span>Volume · {unit}</span>
+        <strong>{nfmt(stats.volume)}</strong>
+      </div>
+    </div>
+  )
+}
+function LiftRecord({ m }: { m: Movement }) {
+  return (
+    <section className="sd-record">
+      <div className="between">
+        <h3>{m.name}</h3>
+        <span className="muted">
+          {loadNames[m.load ?? 'total']}
+          {m.group ? ' · Group ' + m.group : ''}
+        </span>
+      </div>
+      {m.note && <p className="sd-note">{m.note}</p>}
+      {!m.sets.length && <p className="muted">No sets logged</p>}
+      {m.sets.map((s, i) => {
+        const extra = [
+          s.type === 'warmup' ? 'Warm-up' : '',
+          s.effort == null ? '' : 'RPE ' + s.effort,
+          s.seconds == null ? '' : nfmt(s.seconds) + ' s',
+          s.watts == null
+            ? ''
+            : (s.note?.includes('Estimated mean bar power') ? '≈ ' : '') + nfmt(s.watts) + ' W',
+        ].filter(Boolean)
+        return (
+          <div className="sd-fact" key={s.id}>
+            <span className="sd-badge">{i + 1}</span>
+            <strong>{setLabel(m, s)}</strong>
+            {s.time && <time dateTime={s.time}>{clock(s.time)}</time>}
+            {extra.length > 0 && <small>{extra.join(' · ')}</small>}
+            {s.note && <p className="sd-note">{s.note}</p>}
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+function SetEditor({
+  m,
+  set: s,
+  index,
+  patch,
+  remove,
+}: {
+  m: Movement
+  set: LiftSet
+  index: number
+  patch: (f: (s: LiftSet) => void) => void
+  remove: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const label = m.name + ' set ' + (index + 1)
+  return (
+    <div className="sd-set-edit">
+      <div className="sd-set-row">
+        <span>{index + 1}</span>
+        {m.load === 'bodyweight' ? (
+          <span className="muted">Body</span>
+        ) : (
+          <input
+            aria-label={label + ' weight in ' + m.unit}
+            type="number"
+            inputMode="decimal"
+            step="any"
+            required
+            min="0"
+            max="100000"
+            value={num(s.weight)}
+            onChange={(e) => {
+              const w = e.currentTarget.valueAsNumber
+              patch((row) => {
+                if (w !== row.weight) clearEstimate(row)
+                row.weight = w
+              })
+            }}
+          />
+        )}
+        <input
+          type="number"
+          min="1"
+          max="10000"
+          inputMode="numeric"
+          required
+          aria-label={label + ' reps'}
+          value={num(s.reps)}
+          onChange={(e) => {
+            const reps = e.currentTarget.valueAsNumber
+            patch((row) => {
+              row.reps = reps
+            })
+          }}
+        />
+        <select
+          aria-label={label + ' type'}
+          value={s.type ?? 'work'}
+          onChange={(e) =>
+            patch((row) => {
+              row.type = e.target.value as LiftSet['type']
+            })
+          }
+        >
+          <option value="work">Work</option>
+          <option value="warmup">Warm-up</option>
+        </select>
+        <button type="button" aria-label={'Remove ' + label} className="icon-btn" onClick={remove}>
+          <X size={16} />
+        </button>
+      </div>
+      <button
+        type="button"
+        className="sd-extras"
+        aria-label={label + ' details'}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {s.time ? clock(s.time) + ' · ' : ''}Details
+        {s.watts != null ? ' · ' + nfmt(s.watts) + ' W' : ''}
+        <ChevronDown size={14} />
+      </button>
+      <div hidden={!open} className="sd-columns sd-extra-fields">
+        <label className="field">
+          RPE (0–10)
+          <input
+            type="number"
+            min={0}
+            max={10}
+            step="any"
+            inputMode="decimal"
+            value={s.effort ?? ''}
+            onChange={(e) =>
+              patch((row) => {
+                row.effort = optional(e.target.value)
+              })
+            }
+          />
+        </label>
+        <label className="field">
+          Seconds
+          <input
+            type="number"
+            min={0}
+            max={Number.MAX_SAFE_INTEGER}
+            step="any"
+            inputMode="decimal"
+            value={s.seconds ?? ''}
+            onChange={(e) =>
+              patch((row) => {
+                row.seconds = optional(e.target.value)
+              })
+            }
+          />
+        </label>
+        <label className="field">
+          Watts
+          <input
+            type="number"
+            min={0}
+            max={1e6}
+            step="any"
+            inputMode="decimal"
+            value={s.watts ?? ''}
+            onChange={(e) =>
+              patch((row) => {
+                row.watts = optional(e.target.value)
+                row.note = withoutEstimate(row.note)
+              })
+            }
+          />
+        </label>
+        <label className="field sd-wide">
+          Recorded time (local)
+          <input
+            type="datetime-local"
+            min="0001-01-01T00:00"
+            max="9999-12-31T23:59:59"
+            step="1"
+            value={localStamp(s.time)}
+            onChange={(e) => {
+              const value = e.target.value
+              if (!value || Number.isFinite(Date.parse(value)))
+                patch((row) => {
+                  row.time = value ? new Date(value).toISOString() : undefined
+                })
+            }}
+          />
+        </label>
+        <label className="field sd-wide">
+          Set note
+          <input
+            maxLength={16384}
+            value={s.note ?? ''}
+            onChange={(e) =>
+              patch((row) => {
+                row.note = e.target.value || undefined
+              })
+            }
+          />
+        </label>
+      </div>
+    </div>
+  )
+}
+
+function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
+  const [draft, setDraft] = useState<Session | null>(null)
+  const [remove, setRemove] = useState(false)
+  const [savingRoutine, setSavingRoutine] = useState(false)
+  const [routineName, setRoutineName] = useState(session.name)
+  const [addName, setAddName] = useState('')
+  const [error, setError] = useState('')
+  const top = useRef<HTMLDivElement>(null)
+  const current = session.active
+  const s = draft || session
+  const canRepeat = s.exercises.length > 0
+  const canAdd = addName.trim().length > 0
+  const remaining = draft && new Set(draft.exercises.flatMap((m) => m.sets.map((t) => t.id)))
+  const removed = remaining
+    ? session.exercises.reduce((total, m) => total + m.sets.filter((t) => !remaining.has(t.id)).length, 0)
+    : 0
+  const otherActive = log.workouts.some((w) => w.active && w.id !== session.id)
+  function change(f: (copy: Session) => void) {
+    if (!draft) return
+    const copy = structuredClone(draft)
+    f(copy)
+    setError('')
+    setDraft(copy)
+  }
+  function focusTop() {
+    top.current?.closest('dialog')?.scrollTo({ top: 0 })
+  }
+  function edit() {
+    setDraft(structuredClone(session))
+    setSavingRoutine(false)
+    setRemove(false)
+    setError('')
+    focusTop()
+  }
+  function cancel() {
+    setDraft(null)
+    setAddName('')
+    setError('')
+    focusTop()
+  }
+  function save() {
+    if (!draft) return
+    if (!draft.name.trim() || draft.exercises.some((m) => !m.name.trim())) {
+      setError('Give the workout and each exercise a name.')
+      return
+    }
+    if (addName.trim()) {
+      setError('Add the new exercise or clear its name before saving.')
+      return
+    }
+    const saved = structuredClone(draft)
+    saved.name = saved.name.trim()
+    saved.exercises.forEach((m) => {
+      m.name = m.name.trim()
+    })
+    if (saved.active && saved.restAt) {
+      const anchor = session.exercises.flatMap((m) => m.sets).find((t) => t.time === saved.restAt)
+      if (anchor)
+        saved.restAt = saved.exercises.flatMap((m) => m.sets).find((t) => t.id === anchor.id)?.time
+    }
+    saved.updated = iso()
+    if (
+      !update((l) => {
+        const i = l.workouts.findIndex((w) => w.id === session.id)
+        if (i >= 0) l.workouts[i] = saved
+      })
+    ) {
+      setError('Could not save this workout. Your draft is still here.')
+      return
+    }
+    cancel()
+    toast('Workout updated')
+  }
+  function makeRoutine() {
+    if (!routineName.trim()) return
+    const routine = {
+      id: uid(),
+      name: routineName.trim(),
+      updated: iso(),
+      block: s.block,
+      exercises: template(s, log),
+    }
+    if (
+      !update((l) => {
+        l.routines.push(routine)
+      })
+    ) {
+      setError('Could not save this routine.')
+      return
+    }
+    setSavingRoutine(false)
+    toast('Routine saved to Plan')
+    onClose()
+  }
+  function erase() {
+    if (
+      !update((l) => {
+        l.workouts = l.workouts.filter((w) => w.id !== session.id)
+        l.deleted[session.id] = iso()
+      })
+    ) {
+      setError('Could not delete this workout.')
+      return
+    }
+    onClose()
+    toast('Workout deleted')
+  }
+  function move(i: number, direction: number) {
+    change((copy) => {
+      const next = i + direction
+      if (next < 0 || next >= copy.exercises.length) return
+      const selected = copy.exercises[copy.current ?? 0]
+      const [m] = copy.exercises.splice(i, 1)
+      copy.exercises.splice(next, 0, m)
+      if (copy.current != null || copy.active) copy.current = copy.exercises.indexOf(selected)
+    })
+  }
+  function drop(i: number) {
+    change((copy) => {
+      copy.exercises.splice(i, 1)
+      if (copy.current != null) {
+        if (copy.current > i) copy.current--
+        copy.current = Math.max(0, Math.min(copy.current, copy.exercises.length - 1))
+      }
+    })
+  }
+  function add() {
+    if (!canAdd) return
+    change((w) => w.exercises.push(lift(addName.trim(), log.settings.unit)))
+    setAddName('')
+  }
+  return (
+    <Modal title={draft ? 'Edit workout' : 'Workout details'} onClose={onClose} wide>
+      <div className="sd-root" ref={top}>
+        {!draft ? (
+          <div className="stack">
+            <div className="between sd-heading">
+              <div>
+                <div className="eyebrow">
+                  {dateText(s.date)}
+                  {current ? (s.pausedAt ? ' · Paused' : ' · Active') : ''}
+                </div>
+                <h2>{s.name}</h2>
+                {(s.block || s.source) && (
+                  <p className="muted">{[s.block, s.source].filter(Boolean).join(' · ')}</p>
+                )}
+              </div>
+              <button type="button" className="btn" onClick={edit}>
+                <Pencil size={16} />
+                Edit workout
+              </button>
+            </div>
+            <Summary s={s} unit={log.settings.unit} />
+            {error && (
+              <p role="alert" className="sd-warning">
+                {error}
+              </p>
+            )}
+            {(s.start || s.end) && (
+              <div className="between muted sd-times">
+                {s.start && <span>Started {clock(s.start)}</span>}
+                {s.end && <span>Finished {clock(s.end)}</span>}
+              </div>
+            )}
+            {s.note && <p className="sd-note">{s.note}</p>}
+            {canRepeat && (
+              <div className="row sd-actions">
+                {!current && !otherActive && (
+                  <button
+                    className="btn primary"
+                    type="button"
+                    onClick={() => {
+                      start(session)
+                      onClose()
+                    }}
+                  >
+                    <Repeat2 size={17} />
+                    Repeat workout
+                  </button>
+                )}
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => {
+                    setSavingRoutine(!savingRoutine)
+                    setRoutineName(session.name)
+                    setRemove(false)
+                  }}
+                >
+                  <BookmarkPlus size={17} />
+                  Save as routine
+                </button>
+                {otherActive && !current && (
+                  <span className="muted">Finish the active workout to repeat this one.</span>
+                )}
+              </div>
+            )}
+            {savingRoutine && (
+              <form
+                className="sd-box stack"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  makeRoutine()
+                }}
+              >
+                <label className="field">
+                  Routine name
+                  <input
+                    required
+                    maxLength={2048}
+                    value={routineName}
+                    onChange={(e) => setRoutineName(e.target.value)}
+                  />
+                </label>
+                <p className="muted">
+                  The routine keeps the exercise order and uses each first working set as its starting
+                  target.
+                </p>
+                <div className="row">
+                  <button className="btn primary" disabled={!routineName.trim()}>
+                    Save routine
+                  </button>
+                  <button className="btn ghost" type="button" onClick={() => setSavingRoutine(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+            {s.exercises.map((m, i) => (
+              <LiftRecord key={i} m={m} />
+            ))}
+            {!s.exercises.length && (
+              <p className="muted">No exercises in this workout. Edit to add an exercise.</p>
+            )}
+            {!remove ? (
+              <div>
+                <button
+                  type="button"
+                  className="btn ghost sd-delete"
+                  onClick={() => {
+                    setRemove(true)
+                    setSavingRoutine(false)
+                  }}
+                >
+                  <Trash2 size={16} />
+                  Delete workout
+                </button>
+              </div>
+            ) : (
+              <div className="sd-box stack" role="alert">
+                <strong>Delete {s.name} and all its sets?</strong>
+                <div className="row">
+                  <button className="btn danger" type="button" onClick={erase}>
+                    Confirm deletion
+                  </button>
+                  <button className="btn" type="button" onClick={() => setRemove(false)}>
+                    Keep workout
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault()
+              save()
+            }}
+            onInvalid={(e) => {
+              const section = (e.target as HTMLElement).closest('.sd-extra-fields')
+              if (section?.hasAttribute('hidden'))
+                (section.previousElementSibling as HTMLButtonElement)?.click()
+            }}
+          >
+            <div className="sd-columns">
+              <label className="field">
+                Workout name
+                <input
+                  required
+                  maxLength={2048}
+                  value={s.name}
+                  onChange={(e) =>
+                    change((w) => {
+                      w.name = e.target.value
+                    })
+                  }
+                />
+              </label>
+              <label className="field">
+                Log date
+                <input
+                  type="date"
+                  required
+                  disabled={!!current}
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  value={s.date}
+                  onChange={(e) =>
+                    change((w) => {
+                      w.date = e.target.value
+                    })
+                  }
+                />
+              </label>
+              <label className="field">
+                Training block
+                <input
+                  maxLength={2048}
+                  placeholder="Optional"
+                  value={s.block ?? ''}
+                  onChange={(e) =>
+                    change((w) => {
+                      w.block = e.target.value || undefined
+                    })
+                  }
+                />
+              </label>
+              {current ? (
+                <label className="field">
+                  Duration
+                  <input disabled value="From timer" />
+                </label>
+              ) : (
+                <label className="field">
+                  Elapsed seconds
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={Number.MAX_SAFE_INTEGER}
+                    step="any"
+                    placeholder={hasTime(s) ? String(elapsed(s)) : 'Unknown'}
+                    value={s.seconds ?? ''}
+                    onChange={(e) =>
+                      change((w) => {
+                        w.seconds = optional(e.target.value)
+                      })
+                    }
+                  />
+                </label>
+              )}
+              {s.date !== session.date && (
+                <p className="sd-wide muted">
+                  Only the log date changes. Recorded timestamps will stay intact.
+                </p>
+              )}
+              <label className="field sd-wide">
+                Workout note
+                <textarea
+                  maxLength={16384}
+                  value={s.note ?? ''}
+                  onChange={(e) =>
+                    change((w) => {
+                      w.note = e.target.value || undefined
+                    })
+                  }
+                />
+              </label>
+            </div>
+            <datalist id="sd-names">
+              {names.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+            {s.exercises.map((m, i) => {
+              const patch = (f: (m: Movement) => void) => change((w) => f(w.exercises[i]))
+              return (
+                <section key={i} className="sd-box sd-movement stack">
+                  <div className="between">
+                    <span className="eyebrow">
+                      Exercise {i + 1}
+                      {current && (s.current ?? 0) === i ? ' · Current' : ''}
+                    </span>
+                    <div className="sd-moves">
+                      <button
+                        className="icon-btn"
+                        type="button"
+                        aria-label={'Move ' + m.name + ' up'}
+                        disabled={i === 0}
+                        onClick={() => move(i, -1)}
+                      >
+                        <ArrowUp size={18} />
+                      </button>
+                      <button
+                        className="icon-btn"
+                        type="button"
+                        aria-label={'Move ' + m.name + ' down'}
+                        disabled={i === s.exercises.length - 1}
+                        onClick={() => move(i, 1)}
+                      >
+                        <ArrowDown size={18} />
+                      </button>
+                      <button
+                        className="icon-btn sd-delete"
+                        type="button"
+                        aria-label={'Remove ' + m.name}
+                        disabled={!!current && s.exercises.length === 1}
+                        onClick={() => drop(i)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="sd-columns">
+                    <label className="field sd-wide">
+                      Exercise
+                      <input
+                        list="sd-names"
+                        required
+                        maxLength={2048}
+                        value={m.name}
+                        onChange={(e) =>
+                          patch((d) => {
+                            d.name = e.target.value
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      Load type
+                      <select
+                        value={m.load ?? 'total'}
+                        onChange={(e) =>
+                          patch((d) => {
+                            d.load = e.target.value as Load
+                            d.sets.forEach((t) => {
+                              clearEstimate(t)
+                              if (d.load === 'bodyweight' && !Number.isFinite(t.weight)) t.weight = 0
+                            })
+                          })
+                        }
+                      >
+                        {Object.entries(loadNames).map(([v, label]) => (
+                          <option key={v} value={v}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      Unit label
+                      <select
+                        value={m.unit}
+                        onChange={(e) =>
+                          patch((d) => {
+                            d.unit = e.target.value as Unit
+                            d.sets.forEach(clearEstimate)
+                          })
+                        }
+                      >
+                        <option>lb</option>
+                        <option>kg</option>
+                      </select>
+                    </label>
+                    {session.exercises[i]?.unit !== m.unit && m.sets.length > 0 && (
+                      <p className="sd-wide muted">Changing the label keeps weight numbers unchanged.</p>
+                    )}
+                  </div>
+                  <div>
+                    {m.sets.length > 0 && (
+                      <div className="sd-set-row sd-labels">
+                        <span>#</span>
+                        <span>{m.unit}</span>
+                        <span>Reps</span>
+                        <span>Type</span>
+                      </div>
+                    )}
+                    {m.sets.map((t, j) => (
+                      <SetEditor
+                        m={m}
+                        set={t}
+                        key={t.id}
+                        index={j}
+                        patch={(f) => patch((d) => f(d.sets[j]))}
+                        remove={() =>
+                          patch((d) => {
+                            d.sets.splice(j, 1)
+                          })
+                        }
+                      />
+                    ))}
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() =>
+                        patch((d) => {
+                          const last = d.sets.at(-1)
+                          d.sets.push({
+                            id: uid(),
+                            weight: d.load === 'bodyweight' ? 0 : (last?.weight ?? d.weight ?? 0),
+                            reps: last?.reps ?? d.reps ?? 8,
+                          })
+                        })
+                      }
+                    >
+                      <Plus size={16} />
+                      Add set
+                    </button>
+                  </div>
+                </section>
+              )
+            })}
+            <div className="sd-add">
+              <label className="field">
+                New exercise
+                <input
+                  list="sd-names"
+                  maxLength={2048}
+                  placeholder="Choose or type a name"
+                  value={addName}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      add()
+                    }
+                  }}
+                  onChange={(e) => {
+                    setAddName(e.target.value)
+                    setError('')
+                  }}
+                />
+              </label>
+              <button className="btn" type="button" onClick={add} disabled={!canAdd}>
+                <Plus size={16} />
+                Add exercise
+              </button>
+            </div>
+            <footer className="sd-commit">
+              {error && <p role="alert">{error}</p>}
+              {removed > 0 && (
+                <p className="sd-warning">
+                  {removed} {removed === 1 ? 'set' : 'sets'} will be removed on save.
+                </p>
+              )}
+              <div className="between">
+                <button className="btn ghost" type="button" onClick={cancel}>
+                  Cancel
+                </button>
+                <button className="btn primary" type="submit">
+                  <Check size={18} />
+                  Save changes
+                </button>
+              </div>
+            </footer>
+          </form>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+export default function SessionDetail(props: DetailProps) {
+  const session = props.log.workouts.find((w) => w.id === props.id)
+  if (!session) return null
+  return <Detail key={props.id} {...props} session={session} />
+}

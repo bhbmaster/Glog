@@ -1,0 +1,405 @@
+import { useEffect, useRef, useState, useCallback, type FormEvent } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Dumbbell,
+  ChartNoAxesCombined,
+  CalendarDays,
+  ClipboardList,
+  ArrowLeftRight,
+  Settings2,
+  LockKeyhole,
+  ShieldAlert,
+  Download,
+} from 'lucide-react'
+import './style.css'
+import { type Log, type Update, type Start, blank, day } from './model'
+import { session, sample } from './training'
+import { parse, stringify } from './yaml'
+import { seal, unseal, isSealed } from './protect'
+import * as vault from './vault'
+import Train from './Train'
+import Progress from './Progress'
+import Daily from './Daily'
+import Plan from './Plan'
+import Data from './Data'
+import Settings from './Settings'
+import SessionDetail from './SessionDetail'
+
+const nav = [
+  ['Train', Dumbbell],
+  ['Progress', ChartNoAxesCombined],
+  ['Daily', CalendarDays],
+  ['Plan', ClipboardList],
+  ['Data', ArrowLeftRight],
+] as const
+type Page = (typeof nav)[number][0]
+const getPage = (): Page => nav.find(([p]) => p.toLowerCase() === location.hash.slice(1))?.[0] || 'Train'
+const message = (e: unknown) => (e instanceof Error ? e.message : 'Unable to save changes')
+function Brand() {
+  return (
+    <span className="gl-brand">
+      <svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
+        <g transform="translate(20 20) rotate(-27)">
+          <rect x="-19" y="-2" width="38" height="4" rx="1.5" />
+          <rect x="-16" y="-9" width="4.5" height="18" rx="1.5" />
+          <rect x="11.5" y="-9" width="4.5" height="18" rx="1.5" />
+          <rect x="-10" y="-14" width="5" height="28" rx="1.5" />
+          <rect x="5" y="-14" width="5" height="28" rx="1.5" />
+        </g>
+      </svg>
+      Glog
+    </span>
+  )
+}
+function rescue(yaml: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([yaml], { type: 'application/yaml' }))
+  a.download = 'glog-recovery-' + day() + '.yaml'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
+function App() {
+  const [log, setLog] = useState<Log>(),
+    [status, mark] = useState<'ready' | 'busy' | 'error'>('ready')
+  const [page, setPage] = useState(getPage),
+    [date, setDate] = useState(day()),
+    [show, setShow] = useState(false),
+    [view, setView] = useState(''),
+    [alert, problem] = useState(''),
+    [msg, flash] = useState(''),
+    [locked, lock] = useState(''),
+    [password, pass] = useState(''),
+    [guard, setGuard] = useState(false),
+    [safe, setSafe] = useState(false),
+    [demo, setDemo] = useState(false),
+    [fallback, setFallback] = useState('')
+  const rev = useRef(0),
+    real = useRef<Log>(blank()),
+    current = useRef<Log>(blank()),
+    key = useRef(''),
+    sequence = useRef(Promise.resolve()),
+    seq = useRef(0),
+    to = useRef(0),
+    protecting = useRef(false)
+  const toast = useCallback((m: string) => {
+    flash(m)
+    clearTimeout(to.current)
+    to.current = window.setTimeout(() => flash(''), 3000)
+  }, [])
+  function go(p: Page, d?: string) {
+    if (p === 'Daily') setDate(d || day())
+    setPage(p)
+    location.hash = p.toLowerCase()
+    window.scrollTo(0, 0)
+  }
+  function activate(data: Log, p = '') {
+    key.current = p
+    real.current = current.current = data
+    setLog(data)
+    setSafe(!!p)
+    problem('')
+    mark('ready')
+    lock('')
+    pass('')
+  }
+  useEffect(() => {
+    vault
+      .read()
+      .then(({ yaml, rev: r }) => {
+        rev.current = r
+        setFallback(yaml)
+        if (isSealed(yaml)) {
+          lock(yaml)
+          return
+        }
+        activate(yaml ? parse(yaml) : blank())
+      })
+      .catch((e) => problem(message(e)))
+    const navigate = () => {
+      setPage(getPage())
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
+  useEffect(() => {
+    if (status === 'ready') return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [status])
+  function save(yaml: string) {
+    mark('busy')
+    const id = ++seq.current,
+      p = key.current
+    sequence.current = sequence.current.then(async () => {
+      try {
+        const text = p ? await seal(yaml, p) : yaml
+        rev.current = await vault.write(text, rev.current)
+        if (id === seq.current) {
+          mark('ready')
+          problem('')
+        }
+      } catch (e) {
+        if (id === seq.current) {
+          mark('error')
+          problem(message(e))
+        }
+      }
+    })
+  }
+  const update: Update = (fn) => {
+    if (protecting.current) return false
+    const next = structuredClone(current.current)
+    let yaml: string
+    try {
+      fn(next)
+      yaml = stringify(next)
+    } catch (e) {
+      toast(message(e))
+      problem(message(e))
+      return false
+    }
+    current.current = next
+    setLog(next)
+    if (!demo) {
+      real.current = next
+      save(yaml)
+      if (!rev.current) void vault.persist()
+    }
+    return true
+  }
+  async function protect(p: string) {
+    if (protecting.current || demo) return
+    protecting.current = true
+    mark('busy')
+    try {
+      await sequence.current
+      const text = stringify(current.current)
+      rev.current = await vault.write(p ? await seal(text, p) : text, rev.current, true)
+      key.current = p
+      setSafe(!!p)
+      problem('')
+      mark('ready')
+      toast(p ? 'Local log encrypted' : 'Local encryption removed')
+    } catch (e) {
+      mark('error')
+      problem(message(e))
+      throw e
+    } finally {
+      protecting.current = false
+    }
+  }
+  const swap = () => {
+    if (status !== 'ready') {
+      toast('Finish saving before switching logs')
+      return
+    }
+    setView('')
+    setShow(false)
+    setDemo(!demo)
+    problem('')
+    current.current = demo ? real.current : sample()
+    setLog(current.current)
+    go(demo ? 'Train' : 'Progress')
+  }
+  const start: Start = (r) => {
+    setView('')
+    if (current.current.workouts.some((w) => w.active)) {
+      toast('Finish or discard the current workout first')
+      go('Train')
+      return
+    }
+    if (
+      update((l) => {
+        l.workouts.push(session(r, l))
+      })
+    )
+      go('Train')
+  }
+  async function unlock(e: FormEvent) {
+    e.preventDefault()
+    setGuard(true)
+    try {
+      activate(parse(await unseal(locked, password)), password)
+    } catch (e) {
+      problem(message(e))
+    } finally {
+      setGuard(false)
+    }
+  }
+  if (!log)
+    return (
+      <section className="gl-login panel stack">
+        <Brand />
+        {locked ? (
+          <form className="stack" onSubmit={unlock}>
+            <h2>Unlock this log</h2>
+            <input
+              type="password"
+              autoComplete="current-password"
+              aria-label="Passphrase"
+              placeholder="Passphrase"
+              value={password}
+              onChange={(e) => pass(e.target.value)}
+              autoFocus
+            />
+            <button className="btn primary" disabled={guard}>
+              <LockKeyhole size={17} /> Unlock
+            </button>
+          </form>
+        ) : (
+          !alert && <p className="muted">Opening local log…</p>
+        )}
+        {alert && (
+          <>
+            <p role="alert">{alert}</p>
+            {fallback && (
+              <button className="btn" onClick={() => rescue(fallback)}>
+                Save original YAML
+              </button>
+            )}
+            <button className="btn" onClick={() => location.reload()}>
+              Retry
+            </button>
+            <button
+              className="btn ghost"
+              onClick={async () => {
+                const prev = await vault.previous()
+                if (prev) rescue(prev)
+                else problem('No recovery copy available.')
+              }}
+            >
+              Download previous copy
+            </button>
+          </>
+        )}
+      </section>
+    )
+  const active = log.workouts.find((s) => s.active)
+  const props = { log, update, toast }
+  return (
+    <>
+      <header className="gl-top">
+        <div className="gl-width gl-header">
+          <button onClick={() => go('Train')} aria-label="Glog home">
+            <Brand />
+          </button>
+          <nav className="gl-nav" aria-label="Main">
+            {nav.map(([p, Icon]) => (
+              <button key={p} aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}>
+                <Icon size={18} />
+                {p}
+              </button>
+            ))}
+          </nav>
+          <div className="gl-account">
+            <button
+              onClick={() => go('Data')}
+              className={'gl-status ' + (status === 'ready' ? '' : 'warn')}
+            >
+              <i />
+              {safe && !demo && <LockKeyhole size={13} />}
+              <span>
+                {demo
+                  ? 'Demo'
+                  : status === 'error'
+                    ? 'Unsaved'
+                    : status === 'busy'
+                      ? 'Saving…'
+                      : 'On this device'}
+              </span>
+            </button>
+            <button className="icon-btn" aria-label="Settings" onClick={() => setShow(true)}>
+              <Settings2 size={21} />
+            </button>
+          </div>
+        </div>
+      </header>
+      {demo && (
+        <div className="gl-banner">
+          Demo log · Changes stay in this preview <button onClick={swap}>Exit demo</button>
+        </div>
+      )}
+      {active && page !== 'Train' && (
+        <div className="gl-banner">
+          {active.name} {active.pausedAt ? 'paused' : 'in progress'}
+          <button onClick={() => go('Train')}>Resume workout</button>
+        </div>
+      )}
+      <div className="gl-width gl-main" key={String(demo)}>
+        {alert && (
+          <div className="panel gl-issue stack" role="alert">
+            <div className="row">
+              <ShieldAlert size={18} />
+              {status === 'error' ? 'Unsaved changes. ' : ''}
+              {alert}
+            </div>
+            <div className="row">
+              {status === 'error' ? (
+                <>
+                  <button className="btn" onClick={() => save(stringify(current.current))}>
+                    Retry
+                  </button>
+                  <button className="btn" onClick={() => go('Data')}>
+                    <Download size={16} /> Export a copy
+                  </button>
+                </>
+              ) : (
+                <button className="btn" onClick={() => problem('')}>
+                  Dismiss
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {page === 'Train' && (
+          <Train
+            {...props}
+            start={start}
+            openSession={setView}
+            openPlan={() => go('Plan')}
+            openData={() => go('Data')}
+            openSettings={() => setShow(true)}
+            demo={demo ? undefined : swap}
+          />
+        )}
+        {page === 'Daily' && <Daily key={date} {...props} initialDate={date} openSession={setView} />}
+        {page === 'Plan' && <Plan {...props} start={start} />}
+        {page === 'Progress' && (
+          <Progress
+            {...props}
+            openSession={setView}
+            openDay={(d) => go('Daily', d)}
+            demo={demo ? undefined : swap}
+          />
+        )}
+        {page === 'Data' && <Data {...props} />}
+      </div>
+      {show && (
+        <Settings
+          {...props}
+          close={() => setShow(false)}
+          lock={() => {
+            if (status === 'ready') location.reload()
+          }}
+          protect={protect}
+          encrypted={safe}
+          busy={status !== 'ready'}
+          demo={swap}
+          isDemo={demo}
+        />
+      )}
+      {view && <SessionDetail {...props} id={view} start={start} onClose={() => setView('')} />}
+      <div role="status" aria-live="polite" className={msg ? 'gl-toast' : ''}>
+        {msg}
+      </div>
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)
+if (import.meta.env.PROD && 'serviceWorker' in navigator)
+  navigator.serviceWorker.register('./sw.js').catch(() => console.warn('Offline cache unavailable'))

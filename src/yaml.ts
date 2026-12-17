@@ -1,0 +1,515 @@
+import { isAlias, isMap, isScalar, isSeq, Lexer, parseDocument } from 'yaml'
+import {
+  blank,
+  type Entry,
+  type LiftSet,
+  type Log,
+  type Movement,
+  type Routine,
+  type Session,
+  type Settings,
+} from './model'
+
+export const MAX_BYTES = 12 * 1024 * 1024
+const MAX_ROWS = 50_000
+const MAX_TOKENS = 3_600_000
+const groups = ['workouts', 'entries', 'routines'] as const
+type Group = (typeof groups)[number]
+type Row = Session | Entry | Routine
+type Dict = Record<string, unknown>
+type Reader<T> = (input: unknown, path: string, date?: string) => T
+
+function bad(path: string, explanation: string): never {
+  throw new Error((path ? path + ' — ' : '') + explanation)
+}
+function size(text: string) {
+  if (text.length > MAX_BYTES || new TextEncoder().encode(text).length > MAX_BYTES) {
+    bad('YAML', 'File exceeds 12 MiB. Split it into smaller files.')
+  }
+}
+
+// Cap work before composing YAML nodes. A few megabytes of commas or opening
+// brackets alone can otherwise consume much more memory than a normal backup.
+function preflight(text: string) {
+  size(text)
+  let count = 0,
+    scalar = false,
+    indents = 0,
+    items = 0
+  const flow: number[] = []
+  for (const token of new Lexer().lex(text)) {
+    if (++count > MAX_TOKENS) bad('YAML', 'Too many tokens. Split this import into smaller files.')
+    if (scalar) {
+      scalar = false
+      continue
+    }
+    if (token === '\x1f') scalar = true
+    else if (token === '[' || token === '{') flow.push(0)
+    else if (token === ']' || token === '}') flow.pop()
+    else if (token === ',' && flow.length && ++flow[flow.length - 1] > MAX_ROWS) {
+      bad('YAML', 'Maximum of 50,000 items per collection.')
+    } else if (token === '\n' || token === '\r\n') indents = 0
+    else if (token === '-' || token === '?') {
+      indents++
+      if (++items > 250_000) bad('YAML', 'Too many list items. Split this import into smaller files.')
+    }
+    if (flow.length > 16 || indents > 16 || (token.length > 256 && token[0] === ' ')) {
+      bad('YAML', 'Too many nested levels or too much indentation.')
+    }
+  }
+}
+
+function child(path: string, key: string) {
+  return path ? path + '.' + key : key
+}
+
+function safeKey(key: string) {
+  return key !== '<<' && key !== 'prototype' && !Object.hasOwn(Object.prototype, key)
+}
+
+// No aliases, implicit merges, tagged values or complex keys. Walk the syntax
+// tree ourselves so no unvalidated keys get assigned to an ordinary JS object.
+function readNode(node: unknown, path = '', depth = 0): unknown {
+  if (depth > 12) bad(path, 'Too deeply nested.')
+  if (isAlias(node)) bad(path, 'YAML aliases are not supported.')
+  if (!isMap(node) && !isSeq(node) && !isScalar(node)) bad(path, 'Expected a value.')
+  if (node.anchor || node.tag) bad(path, 'Remove YAML tags and anchors.')
+  if (isScalar(node)) return node.value
+  if (node.items.length > MAX_ROWS) bad(path, 'Maximum of 50,000 items per collection.')
+  if (isSeq(node)) return node.items.map((v, i) => readNode(v, path + '[' + i + ']', depth + 1))
+  const record: Dict = {}
+  for (const { key, value } of node.items) {
+    if (!isScalar(key) || key.tag || key.anchor || typeof key.value !== 'string')
+      bad(path, 'Keys must be simple strings.')
+    const name = key.value
+    const field = child(path, name.slice(0, 160))
+    if (!safeKey(name)) bad(field, 'Reserved key.')
+    if (Object.hasOwn(record, name)) bad(field, 'Duplicate key.')
+    record[name] = readNode(value, field, depth + 1)
+  }
+  return record
+}
+
+function object(value: unknown, path: string): Dict {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    bad(path, 'Expected a mapping of fields.')
+  return value as Dict
+}
+function fields<T extends object>(spec: { [K in keyof T]-?: Reader<T[K]> }): Reader<T> {
+  const keys = Object.keys(spec) as (keyof T & string)[]
+  return (input, path, date) => {
+    const source = object(input, path)
+    for (const k of Object.keys(source)) {
+      if (!Object.hasOwn(spec, k))
+        bad(child(path, k.slice(0, 160)), 'Unknown field. Check the example for supported names.')
+    }
+    const out = {} as T
+    for (const k of keys) {
+      const value = spec[k](source[k], child(path, k), date)
+      if (value !== undefined) out[k] = value
+      if (k === 'date') date = value as string
+    }
+    return out
+  }
+}
+function list<T>(item: Reader<T>): Reader<T[]> {
+  return (v, p, d) => {
+    if (!Array.isArray(v)) bad(p, 'Expected a list.')
+    if (v.length > MAX_ROWS) bad(p, 'Maximum of 50,000 items.')
+    return v.map((x, i) => item(x, p + '[' + i + ']', d))
+  }
+}
+function opt<T>(read: Reader<T>): Reader<T | undefined> {
+  return (v, p, d) => (v === undefined ? undefined : read(v, p, d))
+}
+function fallback<T>(read: Reader<T>, value: T): Reader<T> {
+  return (v, p, d) => (v === undefined ? value : read(v, p, d))
+}
+function choices<const T extends string>(...options: T[]): Reader<T> {
+  return (v, p) => (options.includes(v as T) ? (v as T) : bad(p, 'Choose ' + options.join(', ') + '.'))
+}
+function text(max = 2048, required = false): Reader<string> {
+  return (v, p) => {
+    if (typeof v !== 'string' || (required && !v.trim()))
+      bad(p, 'Expected ' + (required ? 'nonempty ' : '') + 'text. Quote numeric-looking strings.')
+    if (v.length > max) bad(p, 'Maximum of ' + max + ' characters.')
+    return v
+  }
+}
+function number(min = 0, max = Number.MAX_SAFE_INTEGER, integer = false): Reader<number> {
+  return (v, p) => {
+    if (
+      typeof v !== 'number' ||
+      !Number.isFinite(v) ||
+      v < min ||
+      v > max ||
+      (integer && !Number.isSafeInteger(v))
+    ) {
+      bad(
+        p,
+        'Expected ' +
+          (integer ? 'a whole number' : 'a finite number') +
+          ' from ' +
+          min +
+          ' to ' +
+          max +
+          '.',
+      )
+    }
+    return v
+  }
+}
+const bool: Reader<boolean> = (v, p) => (typeof v === 'boolean' ? v : bad(p, 'Expected true or false.'))
+const date: Reader<string> = (v, p) => {
+  if (
+    typeof v !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(v) ||
+    !Number.isFinite(Date.parse(v)) ||
+    new Date(v).toISOString().slice(0, 10) !== v
+  )
+    bad(p, 'Expected a real date in YYYY-MM-DD format.')
+  return v
+}
+const time: Reader<string> = (v, p, d) => {
+  if (typeof v !== 'string') bad(p, 'Expected a timestamp.')
+  if (d && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(v)) {
+    const local = new Date(d + 'T' + v)
+    if (local.getHours() !== Number(v.slice(0, 2)))
+      bad(p, 'Invalid local time. Provide a full ISO timestamp.')
+    return local.toISOString()
+  }
+  if (
+    !/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/.test(
+      v,
+    ) ||
+    !Number.isFinite(Date.parse(v))
+  )
+    bad(p, 'Expected an ISO timestamp with timezone' + (d ? ' or HH:mm' : '') + '.')
+  date(v.slice(0, 10), p)
+  return v
+}
+const id: Reader<string> = (v, p) => {
+  if (v === undefined) return '' // Generated after normalization.
+  const key = text(160, true)(v, p)
+  if (!safeKey(key) || /[\x00-\x1f\x7f]/.test(key)) bad(p, 'Invalid or reserved ID.')
+  return key
+}
+const name = text(2048, true),
+  note = opt(text(16_384)),
+  info = opt(text())
+const unit = choices('lb', 'kg'),
+  weight = number(0, 100_000),
+  reps = number(1, 10_000, true)
+const positive = opt(number()),
+  timestamp = opt(time)
+const set = fields<LiftSet>({
+  id,
+  weight,
+  reps,
+  time: timestamp,
+  type: opt(choices('work', 'warmup')),
+  seconds: positive,
+  watts: opt(number(0, 1e6)),
+  effort: opt(number(0, 10)),
+  note,
+})
+const movement = fields<Movement>({
+  name,
+  unit,
+  load: opt(choices('total', 'each', 'added', 'assisted', 'bodyweight')),
+  sets: list(set),
+  target: opt(reps),
+  reps: opt(reps),
+  weight: opt(weight),
+  step: opt(number(0.000001, 100_000)),
+  group: info,
+  note,
+})
+const exercises = list(movement)
+const workout = fields<Session>({
+  id,
+  date,
+  name,
+  exercises,
+  start: timestamp,
+  end: timestamp,
+  seconds: positive,
+  note,
+  source: info,
+  updated: timestamp,
+  block: info,
+  active: opt(bool),
+  current: opt(number(0, MAX_ROWS, true)),
+  pausedAt: timestamp,
+  pausedSeconds: positive,
+  restAt: timestamp,
+})
+const entry = fields<Entry>({
+  id,
+  date,
+  kind: choices('meal', 'supplement', 'lab', 'body', 'sleep', 'note', 'cycle', 'activity'),
+  name,
+  time: timestamp,
+  endDate: opt(date),
+  amount: opt(number(-Number.MAX_SAFE_INTEGER)),
+  unit: info,
+  calories: positive,
+  protein: positive,
+  carbs: positive,
+  fat: positive,
+  fiber: positive,
+  lab: info,
+  range: info,
+  method: info,
+  flag: info,
+  status: opt(choices('taken', 'skipped', 'planned')),
+  note,
+  estimated: opt(bool),
+  updated: timestamp,
+  source: info,
+  qualifier: info,
+})
+const routine = fields<Routine>({ id, name, exercises, block: info, note, updated: timestamp })
+const defaults = blank().settings
+const settings = fields<Settings>({
+  unit: fallback(unit, defaults.unit),
+  rest: fallback(number(0, 86400), defaults.rest),
+  barLb: fallback(weight, defaults.barLb),
+  barKg: fallback(weight, defaults.barKg),
+  goal: info,
+  days: opt(number(1, 7, true)),
+  minutes: opt(number(1, 1440)),
+  equipment: info,
+  hidePrivate: opt(bool),
+})
+const deleted: Reader<Log['deleted']> = (v, p) => {
+  const out: Log['deleted'] = {}
+  const items = Object.entries(object(v === undefined ? {} : v, p))
+  if (items.length > MAX_ROWS) bad(p, 'Maximum of 50,000 deletion markers.')
+  for (const [key, value] of items) {
+    const path = child(p, key)
+    id(key, path)
+    out[key] = time(value, path)
+  }
+  return out
+}
+const source = fields<Log>({
+  glog: (v, p) => (v === 1 ? 1 : bad(p, 'Use format version “glog: 1”.')),
+  workouts: (v, p) => (v === undefined ? [] : list(workout)(v, p)),
+  entries: (v, p) => (v === undefined ? [] : list(entry)(v, p)),
+  routines: (v, p) => (v === undefined ? [] : list(routine)(v, p)),
+  settings: (v, p) => settings(v === undefined ? {} : v, p),
+  deleted,
+})
+
+// Fingerprint unlabelled source rows. Sorting keys makes the ID independent
+// of YAML formatting. Use the original clock strings before local conversion.
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_, v) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v
+    return Object.fromEntries(
+      Object.keys(v)
+        .sort()
+        .map((k) => [k, v[k]]),
+    )
+  })
+}
+function fingerprint(s: string) {
+  let a = 0x811c9dc5,
+    b = 0x9e3779b9
+  for (let i = 0; i < s.length; i++) {
+    a = Math.imul(a ^ s.charCodeAt(i), 0x01000193)
+    b = Math.imul(b ^ s.charCodeAt(i), 0x5bd1e995)
+    b ^= b >>> 15
+  }
+  return (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36)
+}
+
+function validate(input: Dict): Log {
+  const log = source(input, '')
+  if (![...groups, 'deleted'].some((field) => Object.hasOwn(input, field))) {
+    bad('YAML', 'Include workouts, entries or routines.')
+  }
+  const ids = new Set(Object.keys(log.deleted))
+  const occurrences = new Map<string, number>()
+  let active = false
+  for (const group of groups) {
+    log[group].forEach((row, i) => {
+      const path = group + '[' + i + ']'
+      if (!row.id) {
+        const key = group + '-' + fingerprint(canonical((input[group] as unknown[])[i]))
+        const n = (occurrences.get(key) || 0) + 1
+        occurrences.set(key, n)
+        row.id = key + '-' + n
+      }
+      if (ids.has(row.id)) bad(path + '.id', 'Duplicate ID or ID already in deleted.')
+      ids.add(row.id)
+      if ('active' in row && row.active) {
+        if (active) bad(path + '.active', 'Only one workout may be active.')
+        active = true
+      }
+      if ('start' in row && row.start && row.end && Date.parse(row.end) < Date.parse(row.start)) {
+        bad(path + '.end', 'End precedes start. Use full ISO timestamps for overnight sessions.')
+      }
+      if ('endDate' in row && row.endDate && row.endDate < row.date)
+        bad(path + '.endDate', 'End precedes start.')
+      if (
+        'current' in row &&
+        row.current !== undefined &&
+        row.current >= Math.max(1, row.exercises.length)
+      ) {
+        bad(path + '.current', 'Index is outside the exercise list.')
+      }
+      if ('exercises' in row) {
+        const setIds = new Set<string>()
+        row.exercises.forEach((movement, m) =>
+          movement.sets.forEach((s, j) => {
+            s.id ||= 'set-' + fingerprint(row.id) + '-' + m + '-' + j
+            if (setIds.has(s.id))
+              bad(path + '.exercises[' + m + '].sets[' + j + '].id', 'Duplicate set ID.')
+            setIds.add(s.id)
+          }),
+        )
+      }
+    })
+  }
+  return log
+}
+
+export function parse(text: string, onFullBackup?: (full: boolean) => void): Log {
+  let input: Dict
+  try {
+    preflight(text)
+    // Duplicate checking is linear in readNode, including large deletion maps.
+    const doc = parseDocument(text, {
+      schema: 'core',
+      resolveKnownTags: false,
+      merge: false,
+      uniqueKeys: false,
+      stringKeys: true,
+    })
+    const issue = doc.errors[0] || doc.warnings[0]
+    if (issue) bad('YAML', issue.message.slice(0, 400))
+    if (doc.directives.yaml.version !== '1.2') bad('YAML', 'Use YAML 1.2.')
+    input = object(readNode(doc.contents), 'YAML')
+  } catch (error) {
+    if (error instanceof RangeError)
+      bad('YAML', 'File is too complex. Use the structure shown in the example.')
+    throw error
+  }
+  const log = validate(input)
+  const controls = input.settings as Dict | undefined
+  onFullBackup?.(
+    [...groups, 'deleted'].every((k) => Object.hasOwn(input, k)) &&
+      !!controls &&
+      Object.keys(defaults).every((k) => Object.hasOwn(controls, k)),
+  )
+  return log
+}
+
+// Glog stores only block mappings, lists and JSON-compatible scalars. A small
+// emitter for this subset avoids constructing an entire YAML syntax tree on
+// every logged set. Quote all strings and keys supplied by the user.
+function emit(value: unknown, depth: number, quoteKeys = false): string {
+  const pad = '  '.repeat(depth)
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '[]'
+    return value.map((item) => '- ' + emit(item, depth + 1)).join('\n' + pad)
+  }
+  if (value !== null && typeof value === 'object') {
+    const lines = Object.entries(value).map(([key, v]) => {
+      const body = emit(v, depth + 1, key === 'deleted')
+      const block = typeof v === 'object' && body !== '[]' && body !== '{}'
+      return (quoteKeys ? JSON.stringify(key) : key) + (block ? ':\n' + pad + '  ' : ': ') + body
+    })
+    return lines.join('\n' + pad) || '{}'
+  }
+  return JSON.stringify(value)
+}
+export function stringify(log: Log): string {
+  const text = emit(validate(log), 0) + '\n'
+  // Large, unusually dense documents must remain readable by our importer.
+  // Smaller exports cannot exhaust the token budget of the emitted subset.
+  if (text.length > MAX_TOKENS) preflight(text)
+  else size(text)
+  return text
+}
+
+function label(row: Row) {
+  return ('date' in row ? row.date + ' · ' : '') + row.name.slice(0, 80)
+}
+
+// Record-level merge. Clocks on two devices can disagree, so never replace
+// a different record solely because one timestamp looks newer.
+export function merge(current: Log, incoming: Log, prefer: 'local' | 'incoming' = 'local') {
+  const rows = new Map<string, { group: Group; row: Row }>()
+  const log = blank()
+  log.settings = { ...current.settings }
+  log.deleted = { ...current.deleted }
+  const conflictDetails: string[] = []
+  let added = 0,
+    duplicates = 0,
+    removed = 0,
+    changed = 0,
+    tombstones = 0
+  for (const group of groups) {
+    for (const row of current[group]) rows.set(row.id, { group, row })
+  }
+  for (const group of groups) {
+    for (const row of incoming[group]) {
+      const old = rows.get(row.id)
+      if (old) {
+        if (old.group === group && canonical(old.row) === canonical(row)) {
+          duplicates++
+          continue
+        }
+        conflictDetails.push(
+          'Edited · ' + label(old.row) + (old.row.name === row.name ? '' : ' → ' + label(row)),
+        )
+        if (prefer === 'local') continue
+        changed++
+      } else if (Object.hasOwn(log.deleted, row.id)) {
+        conflictDetails.push('Deleted locally · ' + label(row))
+        if (prefer === 'local') continue
+        delete log.deleted[row.id]
+        added++
+      } else added++
+      rows.set(row.id, { group, row })
+    }
+  }
+  for (const [key, stamp] of Object.entries(incoming.deleted)) {
+    const old = rows.get(key)
+    if (old) {
+      conflictDetails.push('Deleted in file · ' + label(old.row))
+      if (prefer === 'local') continue
+      rows.delete(key)
+      removed++
+    } else if (Object.hasOwn(log.deleted, key)) {
+      if (Date.parse(stamp) <= Date.parse(log.deleted[key])) continue
+      tombstones++
+    } else tombstones++
+    log.deleted[key] = stamp
+  }
+  for (const { group, row } of rows.values()) {
+    const collection: Row[] = log[group]
+    collection.push(structuredClone(row))
+  }
+  const active = log.workouts.filter((w) => w.active)
+  if (active.length > 1) {
+    const keep = (prefer === 'local' ? current : incoming).workouts.find((w) => w.active)?.id
+    const other = active.find((w) => w.id !== keep)!
+    conflictDetails.push('Two active workouts · save ' + label(other) + ' to history')
+    other.active = false
+    if (prefer === 'incoming') changed++
+  }
+  return {
+    log,
+    added,
+    duplicates,
+    removed,
+    changed,
+    tombstones,
+    conflicts: conflictDetails.length,
+    conflictDetails,
+  }
+}

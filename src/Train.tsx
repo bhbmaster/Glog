@@ -1,0 +1,1034 @@
+import { useState, useRef, useEffect, useMemo } from 'react'
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CirclePlay,
+  Dumbbell,
+  Ellipsis,
+  History,
+  Import,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Timer,
+  Video,
+  Settings2,
+  Undo2,
+  ClipboardList,
+  Trash2,
+  PencilLine,
+  Flag,
+  Bookmark,
+} from 'lucide-react'
+import {
+  day,
+  iso,
+  uid,
+  convert,
+  type LiftSet,
+  type Movement,
+  type Props,
+  type Session,
+  type Start,
+  type Routine,
+  type Load,
+} from './model'
+import { session, starter, lift, elapsed, sum, nfmt, fmt, history, done, addSet, end } from './training'
+import { names, loadFor } from './exercises'
+import Bar from './Bar'
+import Modal from './Modal'
+import Capture from './Capture'
+import './train.css'
+type TrainProps = Props & {
+  start: Start
+  openSession: (id: string) => void
+  openPlan: () => void
+  openData: () => void
+  openSettings: () => void
+  demo?: () => void
+}
+const loadNames: Record<Load, string> = {
+  total: 'Total weight',
+  bodyweight: 'Bodyweight',
+  each: 'Each dumbbell',
+  added: 'Added weight',
+  assisted: 'Assistance',
+}
+const cleanNote = (text?: string) =>
+  text?.replace(/Estimated mean bar power,[^\n]*?on one ascent\.?/g, '').trim() || undefined
+const label = (m: Movement, s: LiftSet) =>
+  m.load === 'bodyweight' ? s.reps + ' reps' : nfmt(s.weight) + ' ' + m.unit + ' × ' + s.reps
+const barbell = (m: Movement) =>
+  (m.load || 'total') === 'total' &&
+  /^(bench press|barbell|squat|deadlift|front squat|romanian deadlift|incline bench press|close-grip bench press|overhead press|hip thrust)/i.test(
+    m.name,
+  )
+const dateName = (s: string) =>
+  new Date(s + 'T12:00:00').toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
+type Details = { seconds?: number; watts?: number; note?: string; effort?: number }
+type Dialog = 'add' | 'edit' | 'finish' | 'choose' | 'capture' | 'details' | 'discard' | 'save'
+function NumberStep({
+  name,
+  value,
+  onChange,
+  step,
+  min = 0,
+  max = 100000,
+}: {
+  name: string
+  value: number
+  onChange: (n: number) => void
+  step: number
+  min?: number
+  max?: number
+}) {
+  const [raw, input] = useState<string | null>(null)
+  const apply = (n: number) => onChange(Math.max(min, Math.min(max, Math.round(n * 1000) / 1000)))
+  return (
+    <label className="t-step">
+      <span>{name}</span>
+      <div>
+        <button
+          type="button"
+          aria-label={'Decrease ' + name}
+          onClick={() => apply(value - step)}
+          disabled={value <= min}
+        >
+          <Minus size={22} />
+        </button>
+        <input
+          aria-label={name}
+          type="text"
+          inputMode={min === 1 ? 'numeric' : 'decimal'}
+          value={raw ?? value}
+          onFocus={(e) => {
+            input(String(value))
+            e.target.select()
+          }}
+          onClick={(e) => e.currentTarget.select()}
+          onChange={(e) => {
+            const str = e.target.value.replace(',', '.')
+            if (/^[0-9]{0,6}(\.[0-9]{0,3})?$/.test(str)) {
+              input(str)
+              if (str && Number.isFinite(+str)) apply(min === 1 ? Math.floor(+str) : +str)
+            }
+          }}
+          onBlur={() => input(null)}
+        />
+        <button
+          type="button"
+          aria-label={'Increase ' + name}
+          onClick={() => apply(value + step)}
+          disabled={value >= max}
+        >
+          <Plus size={22} />
+        </button>
+      </div>
+    </label>
+  )
+}
+function MovementForm({
+  move,
+  save,
+  close,
+  add,
+  recents,
+}: {
+  move: Movement
+  save: (m: Movement) => void
+  close: () => void
+  add: boolean
+  recents: string[]
+}) {
+  const [m, set] = useState(move),
+    [q, query] = useState(add ? '' : move.name),
+    [list, search] = useState(add)
+  const found = Array.from(new Set([...recents, ...names]))
+    .filter((n) => n.toLowerCase().includes(q.toLowerCase()))
+    .slice(0, 8)
+  const patch = (p: Partial<Movement>) => set({ ...m, ...p })
+  return (
+    <Modal title={add ? 'Add exercise' : 'Edit exercise'} onClose={close}>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (q.trim())
+            save({ ...m, name: q.trim(), load: add && m.name !== q.trim() ? loadFor(q) : m.load })
+        }}
+      >
+        <label className="field">
+          Exercise name
+          <input
+            placeholder="Find or type any exercise"
+            autoFocus={add}
+            value={q}
+            required
+            maxLength={120}
+            onFocus={() => search(true)}
+            onChange={(e) => {
+              query(e.target.value)
+              search(true)
+              if (add) patch({ name: e.target.value, load: loadFor(e.target.value) })
+            }}
+          />
+        </label>
+        {list && !!found.length && (
+          <div className="t-search">
+            {found.map((n) => (
+              <button
+                type="button"
+                key={n}
+                onClick={() => {
+                  query(n)
+                  search(false)
+                  patch({ name: n, load: loadFor(n) })
+                }}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="gl-grid2">
+          <label className="field">
+            Load type
+            <select
+              disabled={!!m.sets.length}
+              value={m.load || 'total'}
+              onChange={(e) => patch({ load: e.target.value as Load })}
+            >
+              {Object.entries(loadNames).map(([v, k]) => (
+                <option value={v} key={v}>
+                  {k}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Unit
+            <select
+              disabled={!!m.sets.length}
+              value={m.unit}
+              onChange={(e) =>
+                patch({
+                  unit: e.target.value as 'kg' | 'lb',
+                  step: e.target.value === 'kg' ? 2.5 : 5,
+                  weight: undefined,
+                })
+              }
+            >
+              <option>lb</option>
+              <option>kg</option>
+            </select>
+          </label>
+          {(['target', 'reps', 'weight', 'step'] as const).map((k, i) => (
+            <label className="field" key={k}>
+              {['Working sets', 'Target reps', 'Starting load', 'Load increment'][i]}
+              <input
+                type="number"
+                min={i < 2 ? 1 : i === 2 ? 0 : 0.001}
+                max={i < 2 ? 1000 : 100000}
+                step={i < 2 ? 1 : 'any'}
+                value={m[k] ?? ''}
+                onChange={(e) => patch({ [k]: e.target.value ? +e.target.value : undefined })}
+              />
+            </label>
+          ))}
+        </div>
+        <label className="field">
+          Superset group
+          <input
+            value={m.group || ''}
+            maxLength={30}
+            placeholder="Use the same letter for paired exercises"
+            onChange={(e) => patch({ group: e.target.value.trim() || undefined })}
+          />
+        </label>
+        <button className="btn primary" disabled={!q.trim()}>
+          {add ? 'Add exercise' : 'Save exercise'}
+        </button>
+      </form>
+    </Modal>
+  )
+}
+export default function Train({
+  log,
+  update,
+  toast,
+  openSession,
+  openPlan,
+  openData,
+  openSettings,
+  start,
+  demo,
+}: TrainProps) {
+  const unit = log.settings.unit,
+    active = log.workouts.find((w) => w.active)
+  const recent = useMemo(
+    () =>
+      log.workouts
+        .filter((w) => !w.active && w.exercises.length)
+        .sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date)),
+    [log.workouts],
+  )
+  const fallback = useMemo(
+    () => session(recent[0] || log.routines[0] || starter(unit), log),
+    [recent, unit, log],
+  )
+  const [pick, choose] = useState(0),
+    [dialog, modal] = useState<Dialog>(),
+    [clock, tick] = useState(Date.now()),
+    [savedName, rename] = useState('')
+  const w = active || fallback,
+    idx = Math.min((active ? w.current : pick) ?? 0, Math.max(w.exercises.length - 1, 0)),
+    m = w.exercises[idx]
+  const [weight, weigh] = useState(m?.weight ?? 0),
+    [reps, count] = useState(m?.reps ?? 8),
+    [warmup, warm] = useState(false),
+    [details, extra] = useState<Details>({}),
+    [editing, edit] = useState<LiftSet>()
+  const [undo, revert] = useState<{ before: Session; id: string; set: LiftSet; name: string }>()
+  const guard = useRef(0)
+  const key = [w.id, idx, m?.name, m?.unit, m?.reps, m?.weight, m?.sets.length].join('/')
+  const reset = () => {
+    weigh(m?.weight ?? 0)
+    count(m?.reps ?? 8)
+    warm(false)
+    extra({})
+  }
+  const restoring = useRef(false)
+  useEffect(() => {
+    if (restoring.current) restoring.current = false
+    else reset()
+  }, [key])
+  useEffect(() => {
+    if (!active) return
+    const t = setInterval(() => tick(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [!!active])
+  const close = () => modal(undefined)
+  const change = (fn: (draft: Session) => void) =>
+    update((l) => {
+      let draft = l.workouts.find((x) => x.active)
+      if (!draft) {
+        draft = structuredClone(fallback)
+        draft.start = iso()
+        draft.current = idx
+        l.workouts.push(draft)
+      }
+      fn(draft)
+      draft.updated = iso()
+    })
+  const prev = useMemo(() => (m ? history(log, m)[0]?.e : undefined), [log, m])
+  const before = prev?.sets.filter((s) => s.type !== 'warmup') || []
+  const all = w.exercises.flatMap((e) => e.sets),
+    n = all.length
+  const select = (i: number) => {
+    if (active) change((x) => (x.current = i))
+    else choose(i)
+    if (window.innerWidth < 820) window.scrollTo(0, 0)
+  }
+  const rest = w.restAt
+    ? Math.max(0, log.settings.rest - Math.floor((clock - Date.parse(w.restAt)) / 1000))
+    : 0
+  const submit = () => {
+    if (!m || w.pausedAt || Date.now() - guard.current < 630) return
+    if (weight === 0 && m.load !== 'bodyweight' && m.weight == null) {
+      toast('Enter a starting weight or choose Bodyweight')
+      return
+    }
+    guard.current = Date.now()
+    const set: LiftSet = {
+      id: uid(),
+      weight: m.load === 'bodyweight' ? 0 : weight,
+      reps,
+      time: iso(),
+      type: warmup ? 'warmup' : 'work',
+      ...details,
+    }
+    const snap = structuredClone(w)
+    snap.current = idx
+    tick(Date.now())
+    if (!change((x) => addSet(x, idx, set))) return
+    revert({ before: snap, id: set.id, set, name: m.name })
+    reset()
+  }
+  const last = all.filter((s) => s.time).sort((a, b) => Date.parse(b.time!) - Date.parse(a.time!))[0]
+  function undoLast() {
+    if (!active || !last) return
+    const use = undo?.id === last.id ? undo : undefined
+    restoring.current = true
+    change((x) => {
+      if (use) {
+        x.exercises = use.before.exercises
+        x.current = use.before.current
+        x.restAt = use.before.restAt
+      } else {
+        x.current = x.exercises.findIndex((e) => e.sets.some((t) => t.id === last.id))
+        x.exercises[x.current].sets = x.exercises[x.current].sets.filter((t) => t.id !== last.id)
+        x.restAt = undefined
+      }
+    })
+    weigh(last.weight)
+    count(last.reps)
+    warm(last.type === 'warmup')
+    extra({ watts: last.watts, seconds: last.seconds, effort: last.effort, note: last.note })
+    guard.current = 0
+    revert(undefined)
+  }
+  function pause() {
+    change((x) => {
+      if (x.pausedAt) {
+        x.pausedSeconds = (x.pausedSeconds || 0) + Math.floor((Date.now() - Date.parse(x.pausedAt)) / 1000)
+        delete x.pausedAt
+      } else x.pausedAt = iso()
+    })
+    tick(Date.now())
+  }
+  function saveMovement(e: Movement) {
+    const prior = history(log, e)[0]?.e
+    if (dialog === 'add' && prior && e.weight == null)
+      e.weight = convert(prior.sets.at(-1)?.weight || 0, prior.unit, e.unit)
+    if (
+      !change((x) => {
+        if (dialog === 'add') {
+          x.current = x.exercises.length
+          x.exercises.push(e)
+        } else x.exercises[idx] = e
+      })
+    )
+      return
+    revert(undefined)
+    close()
+  }
+  const suggested = !active && !recent.length && !log.routines.length
+  const next = w.exercises.findIndex((v, i) => i !== idx && done(v) < (v.target || 3))
+  const completed = m && done(m) >= (m.target || 3)
+  const openSet = (s?: LiftSet) => {
+    edit(s)
+    modal('details')
+  }
+  const onWeight = (n: number) => {
+    if (details.watts != null) extra({ ...details, watts: undefined, note: cleanNote(details.note) })
+    weigh(n)
+  }
+  const editActive = () => {
+    revert(undefined)
+    if (active) openSession(active.id)
+  }
+  const beginCurrent = () => {
+    restoring.current = !!m && m.weight !== weight && (m.weight != null || !!weight)
+    change((x) => {
+      x.current = idx
+      if (m && (m.weight != null || weight)) x.exercises[idx].weight = weight
+    })
+  }
+  const begin = (r: Routine | Session) => {
+    close()
+    start(r)
+  }
+  const finish = () => {
+    if (!change(end)) return
+    close()
+    toast('Workout finished · ' + n + (n === 1 ? ' set · ' : ' sets · ') + nfmt(sum(w, unit)) + ' ' + unit)
+  }
+  const doneTotal = w.exercises.reduce((t, e) => t + done(e), 0),
+    targetTotal = w.exercises.reduce((t, e) => t + (e.target || 3), 0)
+  return (
+    <main className="t-page">
+      <header className="page-title t-title">
+        <div>
+          <div className="eyebrow">
+            {dateName(active ? w.date : day())} <span>/</span>{' '}
+            {active
+              ? w.pausedAt
+                ? 'Paused'
+                : 'In progress'
+              : suggested
+                ? 'Starter routine'
+                : 'Ready to train'}
+          </div>
+          <button className="t-title-name" onClick={() => (active ? editActive() : modal('choose'))}>
+            <h1>{w.name}</h1>
+            {active ? <PencilLine size={17} /> : <ChevronDown size={20} />}
+          </button>
+        </div>
+        <div className="t-actions">
+          {active ? (
+            <>
+              <button
+                className="btn t-duration"
+                aria-label={w.pausedAt ? 'Resume workout' : 'Pause workout'}
+                onClick={pause}
+              >
+                {w.pausedAt ? <Play size={17} /> : <Pause size={16} />} {fmt(elapsed(w, clock))}
+              </button>
+              <button className="btn primary" onClick={() => modal('finish')}>
+                Finish <Flag size={15} />
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn t-change" onClick={() => modal('choose')}>
+                <ClipboardList size={17} /> Change workout
+              </button>
+              <button className="btn primary" onClick={beginCurrent}>
+                <Play size={16} fill="currentColor" /> Start workout
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+      <div className="t-layout">
+        <div className="t-focus">
+          {m ? (
+            <section className="panel t-log">
+              <div className="between t-log-head">
+                <div>
+                  <div className="eyebrow">
+                    {m.group ? 'Superset ' + m.group + ' · ' : ''}
+                    {completed
+                      ? 'Target complete'
+                      : warmup
+                        ? 'Warm-up'
+                        : 'Set ' + (done(m) + 1) + ' of ' + (m.target || 3)}
+                  </div>
+                  <button className="t-name" onClick={() => modal('edit')}>
+                    <h2>{m.name}</h2>
+                    <ChevronDown size={18} />
+                  </button>
+                </div>
+                <div className="row t-tools">
+                  <button
+                    className="icon-btn"
+                    title="Review photo, video or camera"
+                    aria-label="Review photo, video or camera"
+                    onClick={() => modal('capture')}
+                  >
+                    <Video size={20} />
+                  </button>
+                  <button
+                    title="Set details"
+                    aria-label="Set details"
+                    className="icon-btn"
+                    onClick={() => openSet()}
+                  >
+                    <Ellipsis size={21} />
+                  </button>
+                </div>
+              </div>
+              {m.weight == null && weight === 0 && m.load !== 'bodyweight' ? (
+                <div className="t-line">Choose your starting weight below</div>
+              ) : barbell(m) ? (
+                <Bar move={m} weight={weight} settings={log.settings} />
+              ) : (
+                <div className="t-line">
+                  <Dumbbell size={25} />
+                  {loadNames[m.load || 'total']} · {m.target || 3} × {m.reps || 8}
+                </div>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  submit()
+                }}
+              >
+                <div className={'t-inputs ' + (m.load === 'bodyweight' ? 'single' : '')}>
+                  {m.load !== 'bodyweight' && (
+                    <NumberStep
+                      name={
+                        (m.load === 'each'
+                          ? 'Each'
+                          : m.load === 'added'
+                            ? 'Added'
+                            : m.load === 'assisted'
+                              ? 'Assistance'
+                              : 'Weight') +
+                        ' (' +
+                        m.unit +
+                        ')'
+                      }
+                      value={weight}
+                      onChange={onWeight}
+                      step={m.step || (m.unit === 'kg' ? 2.5 : 5)}
+                    />
+                  )}
+                  <NumberStep name="Reps" step={1} min={1} max={10000} value={reps} onChange={count} />
+                </div>
+                <div className="between t-options">
+                  <button
+                    type="button"
+                    className={'t-warm ' + (warmup ? 'on' : '')}
+                    aria-pressed={warmup}
+                    onClick={() => warm(!warmup)}
+                  >
+                    <span>{warmup && <Check size={12} />}</span> Warm-up
+                  </button>
+                  <button type="button" className="gl-link" onClick={() => openSet()}>
+                    {details.watts != null ? nfmt(details.watts) + ' W · ' : ''}
+                    {details.seconds != null ? fmt(details.seconds) + ' · ' : ''}
+                    {Object.values(details).some((v) => v != null) ? 'Edit details' : '+ Set details'}
+                  </button>
+                </div>
+                {w.pausedAt ? (
+                  <button type="button" className="btn primary t-submit" onClick={pause}>
+                    <Play size={19} />
+                    Resume workout
+                  </button>
+                ) : (
+                  <button className="btn primary t-submit">
+                    <Check size={21} strokeWidth={2.5} /> Log{' '}
+                    {warmup ? 'warm-up' : completed ? 'extra set' : 'set'} <span>·</span>{' '}
+                    {m.load !== 'bodyweight' && nfmt(weight) + ' ' + m.unit + ' × '}
+                    {reps}
+                    {m.load === 'bodyweight' ? ' reps' : ''}
+                  </button>
+                )}
+              </form>
+              <div className="t-last">
+                <button className="t-rest" onClick={openSettings}>
+                  <Timer size={16} />
+                  {w.restAt
+                    ? rest
+                      ? 'Rest ' + fmt(rest)
+                      : 'Rest complete'
+                    : 'Rest ' + fmt(log.settings.rest)}
+                </button>
+                {active && last ? (
+                  <button className="gl-link" aria-label="Undo last set" onClick={undoLast}>
+                    <span className="t-saved">
+                      {label(
+                        w.exercises.find((e) => e.sets.includes(last))!,
+                        last,
+                      )}
+                    </span>
+                    <Undo2 size={15} /> Undo
+                  </button>
+                ) : (
+                  <span>{active ? 'Ready for set 1' : 'First set starts the clock'}</span>
+                )}
+              </div>
+              {rest > 0 && (
+                <div className="t-restline">
+                  <i style={{ width: Math.min(100, (100 * rest) / log.settings.rest) + '%' }} />
+                </div>
+              )}
+              {completed && next >= 0 && (
+                <button className="t-next" onClick={() => select(next)}>
+                  Next · {w.exercises[next].name} <ArrowRight size={17} />
+                </button>
+              )}
+            </section>
+          ) : (
+            <section className="panel gl-empty stack">
+              <h2>Choose your first exercise</h2>
+              <button className="btn primary" onClick={() => modal('add')}>
+                <Plus size={17} /> Add exercise
+              </button>
+            </section>
+          )}
+          {m && (
+            <section className="panel t-sheet">
+              <div className="between">
+                <h3>Set history</h3>
+                {before.length > 0 && (
+                  <span className="muted">Last time · {before.map((s) => s.reps).join(' / ')} reps</span>
+                )}
+              </div>
+              <div className="t-row t-label">
+                <span>Set</span>
+                <span>Previous</span>
+                <span>Today</span>
+                <span>Time</span>
+              </div>
+              {Array.from(
+                {
+                  length: Math.min(
+                    100,
+                    Math.max(m.sets.length, (m.target || 3) + m.sets.length - done(m), before.length),
+                  ),
+                },
+                (_, i) => {
+                  const s = m.sets[i],
+                    a = i - m.sets.slice(0, i).filter((t) => t.type === 'warmup').length,
+                    b = s?.type === 'warmup' ? undefined : before[a]
+                  return (
+                    <button
+                      className={'t-row ' + (s ? 'actual' : i === m.sets.length ? 'soon' : '')}
+                      key={i}
+                      disabled={!s}
+                      onClick={() => s && openSet(s)}
+                    >
+                      <span>{s?.type === 'warmup' ? 'W' : a + 1}</span>
+                      <span>{b && prev ? label(prev, b) : '—'}</span>
+                      <span>{s ? label(m, s) : i === m.sets.length ? 'Next' : '—'}</span>
+                      <span>
+                        {s?.time
+                          ? new Date(s.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                          : '—'}
+                        {s && <PencilLine size={13} />}
+                      </span>
+                    </button>
+                  )
+                },
+              )}
+            </section>
+          )}
+        </div>
+        <aside className="t-side">
+          <section className="panel t-queue">
+            <div className="between">
+              <h3>
+                Exercises <span>{w.exercises.length}</span>
+              </h3>
+              {active && (
+                <button className="gl-link" onClick={editActive}>
+                  Edit workout
+                </button>
+              )}
+            </div>
+            <div className="t-list">
+              {w.exercises.map((e, i) => (
+                <button key={i} className={idx === i ? 'here' : ''} onClick={() => select(i)}>
+                  <div className="t-index">
+                    {done(e) >= (e.target || 3) ? <Check size={16} /> : String(i + 1).padStart(2, '0')}
+                  </div>
+                  <div>
+                    <strong>{e.name}</strong>
+                    <small>
+                      {e.group ? e.group + ' · ' : ''}
+                      {done(e) > 0
+                        ? done(e) + ' / ' + (e.target || 3) + ' sets'
+                        : (e.target || 3) + ' sets × ' + (e.reps || 8) + ' reps'}
+                    </small>
+                  </div>
+                  <ChevronRight size={17} />
+                </button>
+              ))}
+            </div>
+            <button className="btn t-add" onClick={() => modal('add')}>
+              <Plus size={17} /> Add exercise
+            </button>
+          </section>
+          {active ? (
+            <section className="panel t-summary">
+              <div className="between">
+                <h3>Session totals</h3>
+                <button
+                  className="gl-link"
+                  onClick={() => {
+                    rename(w.name)
+                    modal('save')
+                  }}
+                >
+                  <Bookmark size={14} /> Save routine
+                </button>
+              </div>
+              <div className="t-totals">
+                <div>
+                  <b>
+                    {doneTotal}
+                    <small> / {targetTotal}</small>
+                  </b>
+                  <p>Work sets</p>
+                </div>
+                <div>
+                  <b>
+                    {nfmt(sum(w, unit))}
+                    <small> {unit}</small>
+                  </b>
+                  <p>Volume incl. warm-ups</p>
+                </div>
+              </div>
+              <button className="gl-link t-discard" onClick={() => modal('discard')}>
+                Discard workout
+              </button>
+            </section>
+          ) : (
+            <section className="panel t-shortcuts">
+              <h3>Quick start</h3>
+              <button onClick={() => start({ id: uid(), exercises: [], name: 'Quick workout' })}>
+                <Plus size={18} />
+                Empty workout
+                <ChevronRight size={16} />
+              </button>
+              {recent.length > 0 ? (
+                <button onClick={() => openSession(recent[0].id)}>
+                  <History size={18} />
+                  Last workout
+                  <ChevronRight size={16} />
+                </button>
+              ) : (
+                <button onClick={openPlan}>
+                  <ClipboardList size={18} />
+                  Build a plan
+                  <ChevronRight size={16} />
+                </button>
+              )}
+              <button onClick={openData}>
+                <Import size={18} />
+                Import a log
+                <ChevronRight size={16} />
+              </button>
+              {demo && !log.workouts.length && (
+                <button onClick={demo}>
+                  <CirclePlay size={18} />
+                  Explore sample stats
+                  <ChevronRight size={16} />
+                </button>
+              )}
+            </section>
+          )}
+        </aside>
+      </div>
+      {dialog === 'choose' && (
+        <Modal title="Choose a workout" onClose={close}>
+          <div className="stack">
+            <button
+              className="btn primary"
+              onClick={() => begin({ id: uid(), name: 'Quick workout', exercises: [] })}
+            >
+              Start empty workout
+            </button>
+            <button className="btn" onClick={openPlan}>
+              Open planner
+            </button>
+            <p className="eyebrow">Routines</p>
+            {[...log.routines, starter(unit)].map((r) => (
+              <button className="btn between" key={r.id} onClick={() => begin(r)}>
+                {r.name}
+                <Play size={15} />
+              </button>
+            ))}
+            {!!recent.length && <p className="eyebrow">Repeat a session</p>}
+            {recent.slice(0, 6).map((r) => (
+              <button className="btn between" key={r.id} onClick={() => begin(r)}>
+                {r.name} · {r.date}
+                <RotateCcw size={15} />
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {(dialog === 'add' || dialog === 'edit') && (
+        <MovementForm
+          close={close}
+          save={saveMovement}
+          add={dialog === 'add'}
+          move={dialog === 'add' ? { ...lift('', unit), weight: undefined } : m}
+          recents={recent.flatMap((s) => s.exercises.map((x) => x.name))}
+        />
+      )}
+      {dialog === 'capture' && (
+        <Capture
+          name={m.name}
+          unit={m.unit}
+          load={m.load}
+          initialWeight={weight}
+          onClose={close}
+          onApply={(d) => {
+            if (d.reps) count(d.reps)
+            if (d.weight != null) weigh(d.weight)
+            extra({ seconds: d.seconds, watts: d.watts, note: d.note })
+          }}
+        />
+      )}
+      {dialog === 'details' && (
+        <SetForm
+          initial={editing || { id: 'draft', weight, reps, ...details, type: warmup ? 'warmup' : 'work' }}
+          move={m}
+          editing={!!editing}
+          close={close}
+          save={(s) => {
+            if (editing) {
+              if (
+                !change((x) => {
+                  const e = x.exercises[idx]
+                  e.sets = s
+                    ? e.sets.map((t) => (t.id === s.id ? s : t))
+                    : e.sets.filter((t) => t.id !== editing.id)
+                  if (!s && editing.time === x.restAt) delete x.restAt
+                })
+              )
+                return
+              revert(undefined)
+            } else if (s) {
+              weigh(s.weight)
+              count(s.reps)
+              warm(s.type === 'warmup')
+              extra({ seconds: s.seconds, watts: s.watts, note: s.note, effort: s.effort })
+            }
+            close()
+          }}
+        />
+      )}
+      {dialog === 'finish' && (
+        <Modal title="Finish workout?" onClose={close}>
+          <div className="stack">
+            <h3>{w.name}</h3>
+            <p>
+              {n} {n === 1 ? 'set' : 'sets'} · {nfmt(sum(w, unit))} {unit} · {fmt(elapsed(w, clock))}
+            </p>
+            {n ? (
+              <button className="btn primary" onClick={finish}>
+                <Check size={17} /> Finish workout
+              </button>
+            ) : (
+              <button className="btn danger" onClick={() => modal('discard')}>
+                Discard empty workout
+              </button>
+            )}
+            <button className="btn" onClick={close}>
+              Keep training
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog === 'discard' && (
+        <Modal title="Discard this workout?" onClose={close}>
+          <div className="stack">
+            <p>This removes the current session and all {n} logged sets.</p>
+            <button
+              className="btn danger"
+              onClick={() => {
+                update((l) => {
+                  l.workouts = l.workouts.filter((x) => x.id !== w.id)
+                  l.deleted[w.id] = iso()
+                })
+                close()
+              }}
+            >
+              Discard workout
+            </button>
+            <button className="btn" onClick={close}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog === 'save' && (
+        <Modal title="Save as routine" onClose={close}>
+          <div className="stack">
+            <label className="field">
+              Routine name
+              <input maxLength={100} value={savedName} onChange={(e) => rename(e.target.value)} />
+            </label>
+            <button
+              className="btn primary"
+              disabled={!savedName.trim() || !w.exercises.length}
+              onClick={() => {
+                if (
+                  !update((l) =>
+                    l.routines.push({
+                      name: savedName.trim(),
+                      id: uid(),
+                      updated: iso(),
+                      exercises: w.exercises.map((e) => ({ ...e, sets: [] })),
+                    }),
+                  )
+                )
+                  return
+                close()
+                toast('Saved in Plan')
+              }}
+            >
+              Save routine
+            </button>
+          </div>
+        </Modal>
+      )}
+    </main>
+  )
+}
+function SetForm({
+  initial,
+  move,
+  editing,
+  close,
+  save,
+}: {
+  initial: LiftSet
+  move: Movement
+  editing: boolean
+  close: () => void
+  save: (s?: LiftSet) => void
+}) {
+  const [s, set] = useState(initial),
+    [confirm, ask] = useState(false)
+  return (
+    <Modal title={editing ? 'Edit set' : 'Set details'} onClose={close}>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save(s)
+        }}
+      >
+        <div className="gl-grid2">
+          {(['weight', 'reps', 'seconds', 'watts', 'effort'] as const).map((k, i) => (
+            <label className="field" key={k}>
+              {
+                ['Weight (' + move.unit + ')', 'Reps', 'Work (seconds)', 'Power (watts)', 'Effort (0–10)'][
+                  i
+                ]
+              }
+              <input
+                required={i < 2}
+                type="number"
+                min={i === 1 ? 1 : 0}
+                step={i === 1 ? 1 : 'any'}
+                max={[100000, 10000, 86400, 1000000, 10][i]}
+                value={s[k] ?? ''}
+                onChange={(e) =>
+                  set({
+                    ...s,
+                    [k]: e.target.value === '' ? undefined : +e.target.value,
+                    ...(k === 'weight' && s.watts != null
+                      ? { watts: undefined, note: cleanNote(s.note) }
+                      : k === 'watts'
+                        ? { note: cleanNote(s.note) }
+                        : {}),
+                  })
+                }
+              />
+            </label>
+          ))}
+          <label className="field">
+            Type
+            <select
+              value={s.type || 'work'}
+              onChange={(e) => set({ ...s, type: e.target.value as LiftSet['type'] })}
+            >
+              <option value="work">Working</option>
+              <option value="warmup">Warm-up</option>
+            </select>
+          </label>
+        </div>
+        <label className="field">
+          Notes
+          <textarea
+            value={s.note || ''}
+            maxLength={16384}
+            onChange={(e) => set({ ...s, note: e.target.value || undefined })}
+          />
+        </label>
+        <button className="btn primary">{editing ? 'Save changes' : 'Apply to next set'}</button>
+        {editing && (
+          <button type="button" className="btn danger" onClick={() => (confirm ? save() : ask(true))}>
+            <Trash2 size={16} />
+            {confirm ? 'Confirm removal' : 'Remove set'}
+          </button>
+        )}
+      </form>
+    </Modal>
+  )
+}

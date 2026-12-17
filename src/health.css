@@ -1,0 +1,115 @@
+.health-files {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.health-files > div > p {
+  margin-top: 5px;
+}
+.health-reader {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.health-reader .health-dates {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+}
+.health-reader .health-dates input {
+  min-width: 0;
+  max-width: 100%;
+}
+.health-reader .health-check,
+.health-file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.health-reader .health-check {
+  padding-right: 10px;
+}
+.health-reader input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.health-file {
+  position: relative;
+  border: 1px dashed var(--muted);
+  border-radius: 12px;
+  justify-content: center;
+  padding: 18px;
+  color: var(--blue);
+  background: var(--raised);
+  text-align: center;
+}
+.health-file:focus-within {
+  outline: 2px solid var(--blue);
+}
+.health-file input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.health-example {
+  border-radius: 10px;
+  background: var(--raised);
+  padding: 12px;
+}
+.health-example code {
+  display: block;
+  font: 12px/1.6 var(--mono);
+  margin-top: 6px;
+}
+.health-warning {
+  font-size: 13px;
+  color: var(--amber);
+}
+.health-warning summary {
+  cursor: pointer;
+}
+.health-record {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 43%);
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.health-record .muted {
+  display: block;
+  font-size: 12px;
+}
+.health-value {
+  text-align: right;
+  font-weight: 500;
+}
+.health-value .muted {
+  font-weight: 400;
+}
+@media (max-width: 480px) {
+  .health-record {
+    gap: 8px;
+    font-size: 13px;
+  }
+  .health-files > .row {
+    width: 100%;
+  }
+  .health-files > .row .btn {
+    flex: auto;
+  }
+  .health-files > .row .btn svg {
+    display: none;
+  }
+}

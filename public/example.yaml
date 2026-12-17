@@ -1,0 +1,10 @@
+glog: 1
+workouts:
+  - date: "2026-03-15"
+    name: "Upper A"
+    exercises:
+      - name: "Bench press"
+        unit: lb
+        sets:
+          - {weight: 185, reps: 8}
+          - {weight: 185, reps: 7}

@@ -1,6 +1,6 @@
 # Delivery plan and release tests
 
-This document proposes a build order. All milestones are pending.
+This is the original roadmap and an ongoing test plan. See the [README](../README.md) for current features and limits.
 
 ## 1. An entire workout offline
 
@@ -19,7 +19,7 @@ Use a local transactional store such as IndexedDB. Give every session, set and c
 
 Build the day view, matched-set comparison, rep records and block comparison on the same saved records. Each chart point links back to its inputs. Compare a previous session from the phone or use keyboard navigation on desktop.
 
-Offer an encrypted, versioned **.glog** backup. Display the date of the last successful export. Use a reviewed encryption format with authenticated encryption and passphrase-based key derivation. Explain passphrase recovery limits before the first export. Keep encryption keys separate from the backup. Save to Files or a folder the user chooses outside the repository. Make media optional. A workout-only export uses an allowlist and excludes private notes, labs and routines.
+Offer an encrypted, versioned **.yaml** backup. Display the date of the last successful export. Use a reviewed encryption format with authenticated encryption and passphrase-based key derivation. Explain passphrase recovery limits before the first export. Keep encryption keys separate from the backup. Save to Files or a folder the user chooses outside the repository. Make media optional. A workout-only export uses an allowlist and excludes private notes, labs and routines.
 
 Import into a staging area, validate the file, preview additions and edits, then merge atomically. Use stable IDs, edit ancestry and deletion markers. Keep independent edits. Ask which version to keep if the same field changed on both devices. Save a recovery point before merging. File transfer is manual. Optional encrypted synchronization can build on these rules later.
 

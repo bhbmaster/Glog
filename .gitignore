@@ -46,3 +46,9 @@ apple_health_export/
 node_modules/
 dist/
 coverage/
+
+# Exports and conversions may contain sensitive records
+*.yaml
+*.yml
+!public/example.yaml
+!.github/workflows/*.yml

@@ -1,0 +1,118 @@
+.food-photo {
+  min-width: 0;
+}
+.food-photo .food-open {
+  width: 100%;
+  justify-content: flex-start;
+  color: var(--blue);
+}
+.food-photo .food-open svg:last-child {
+  margin-left: auto;
+}
+.food-builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border-radius: 0 0 12px 12px;
+  background: var(--bg);
+}
+.food-builder input[hidden] {
+  display: none;
+}
+.food-builder small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.45;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.food-builder small[role='alert'],
+.food-builder .food-part small {
+  color: var(--amber);
+}
+.food-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.food-buttons .btn {
+  flex: 1 1 auto;
+}
+.food-builder summary {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--blue);
+  cursor: pointer;
+  padding: 8px 0;
+}
+.food-assist,
+.food-total {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0;
+}
+.food-assist textarea {
+  font: 12px/1.5 var(--mono);
+  resize: vertical;
+}
+.food-preview {
+  position: relative;
+}
+.food-preview img {
+  display: block;
+  width: 100%;
+  max-height: 190px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.food-preview .icon-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: var(--panel);
+}
+.food-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 74px 42px;
+  align-items: center;
+  gap: 4px;
+}
+.food-part > small {
+  grid-column: 1 / -1;
+}
+.food-part select,
+.food-part input {
+  min-width: 0;
+  padding-inline: 7px;
+}
+.food-part input[aria-invalid='true'] {
+  border-color: var(--amber);
+}
+.food-total {
+  margin: 4px 0 0;
+  gap: 3px;
+}
+.food-total strong {
+  color: var(--ink);
+  line-height: 1.35;
+}
+@media (max-width: 460px) {
+  .food-builder {
+    padding: 10px;
+  }
+  .food-builder .btn {
+    padding-inline: 10px;
+  }
+  .food-part select,
+  .food-part input,
+  .food-assist textarea {
+    font-size: 16px;
+  }
+  .food-part {
+    grid-template-columns: minmax(0, 1fr) 42px;
+  }
+  .food-part select {
+    grid-column: 1 / -1;
+  }
+}

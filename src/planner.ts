@@ -1,0 +1,263 @@
+import { convert, match, uid } from './model'
+import type { Log, Movement, Routine } from './model'
+import { loadFor } from './exercises'
+
+export type PlanPrefs = {
+  goal: string
+  days: number
+  minutes: number
+  equipment: string
+  block: string
+  exclude: string[]
+}
+
+export const equipmentTypes = ['Full gym', 'Dumbbells', 'Bodyweight']
+export const goals = ['Strength', 'Muscle', 'Consistency']
+
+// Rows are priority-ordered. Short versions remove accessories before main lifts.
+const sessions: Record<string, string[][]> = {
+  'Full gym': [
+    ['Squat', 'Bench press', 'Barbell row', 'Leg curl', 'Lateral raise', 'Calf raise'],
+    ['Deadlift', 'Shoulder press', 'Lat pulldown', 'Leg press', 'Face pull', 'Cable curl'],
+    [
+      'Bench press',
+      'Front squat',
+      'Seated cable row',
+      'Romanian deadlift',
+      'Triceps pushdown',
+      'Cable crunch',
+    ],
+    ['Bench press', 'Barbell row', 'Shoulder press', 'Lat pulldown', 'Lateral raise', 'Triceps pushdown'],
+    ['Squat', 'Romanian deadlift', 'Leg press', 'Leg curl', 'Calf raise', 'Cable crunch'],
+    [
+      'Shoulder press',
+      'Lat pulldown',
+      'Incline bench press',
+      'Seated cable row',
+      'Face pull',
+      'Dumbbell curl',
+    ],
+    ['Deadlift', 'Front squat', 'Hip thrust', 'Leg extension', 'Calf raise', 'Dead bug'],
+  ],
+  Dumbbells: [
+    [
+      'Goblet squat',
+      'Dumbbell floor press',
+      'Dumbbell row',
+      'Dumbbell Romanian deadlift',
+      'Lateral raise',
+      'Dead bug',
+    ],
+    [
+      'Dumbbell Romanian deadlift',
+      'Dumbbell shoulder press',
+      'Dumbbell row',
+      'Dumbbell squat',
+      'Hammer curl',
+      'Glute bridge',
+    ],
+    [
+      'Dumbbell floor press',
+      'Dumbbell squat',
+      'Dumbbell reverse fly',
+      'Dumbbell lunge',
+      'Lateral raise',
+      'Crunch',
+    ],
+    [
+      'Dumbbell floor press',
+      'Dumbbell row',
+      'Dumbbell shoulder press',
+      'Dumbbell reverse fly',
+      'Lateral raise',
+      'Hammer curl',
+    ],
+    [
+      'Goblet squat',
+      'Dumbbell Romanian deadlift',
+      'Dumbbell lunge',
+      'Glute bridge',
+      'Dumbbell calf raise',
+      'Crunch',
+    ],
+    [
+      'Dumbbell shoulder press',
+      'Dumbbell row',
+      'Dumbbell floor press',
+      'Dumbbell shrug',
+      'Dumbbell curl',
+      'Lateral raise',
+    ],
+    [
+      'Dumbbell Romanian deadlift',
+      'Dumbbell squat',
+      'Reverse lunge',
+      'Glute bridge',
+      'Dumbbell calf raise',
+      'Dead bug',
+    ],
+  ],
+  Bodyweight: [
+    ['Bodyweight squat', 'Push-up', 'Prone Y raise', 'Glute bridge', 'Dead bug', 'Bodyweight calf raise'],
+    ['Reverse lunge', 'Pike push-up', 'Bird dog', 'Prone Y raise', 'Glute bridge', 'Crunch'],
+    ['Push-up', 'Split squat', 'Prone Y raise', 'Glute bridge', 'Dead bug', 'Bodyweight calf raise'],
+    ['Push-up', 'Prone Y raise', 'Pike push-up', 'Bird dog', 'Dead bug', 'Crunch'],
+    ['Bodyweight squat', 'Glute bridge', 'Reverse lunge', 'Bodyweight calf raise', 'Bird dog', 'Crunch'],
+    ['Pike push-up', 'Prone Y raise', 'Incline push-up', 'Dead bug', 'Bird dog', 'Crunch'],
+    ['Split squat', 'Glute bridge', 'Bodyweight squat', 'Bodyweight calf raise', 'Dead bug', 'Bird dog'],
+  ],
+}
+
+export function progress(log: Log, m: Movement): { next: Movement; reason: string } {
+  const next = { ...m, sets: [] }
+  const records = log.workouts
+    .filter((w) => !w.active)
+    .map((w) => ({
+      at: w.start || w.date,
+      sets: w.exercises
+        .filter((x) => match(x, m))
+        .flatMap((x) =>
+          x.sets
+            .filter((s) => s.type !== 'warmup')
+            .map((s) => ({ ...s, weight: convert(s.weight, x.unit, m.unit) })),
+        ),
+    }))
+    .filter((x) => x.sets.length)
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 2)
+  const last = records[0]?.sets
+  const body = m.load === 'bodyweight'
+  if (!last) {
+    return {
+      next,
+      reason: body
+        ? 'Set a comfortable rep target on your first round.'
+        : 'Choose a comfortable weight on your first set.',
+    }
+  }
+  const step = m.step || (m.unit === 'lb' ? 5 : 2.5)
+  const assisted = m.load === 'assisted'
+  const weights = last.map((s) => s.weight)
+  const originalWeight = assisted ? Math.max(...weights) : Math.min(...weights)
+  const mixed = weights.some((w) => Math.abs(w - originalWeight) > 0.001)
+  const weight = body ? 0 : Math.round(originalWeight * 1000) / 1000
+  const reps = Math.min(...last.map((s) => s.reps))
+  const goal = m.reps || reps
+  const target = m.target ?? last.length
+  const summary = (body ? '' : weight + ' ' + m.unit + ' × ') + last.map((s) => s.reps).join('/')
+  next.weight = weight
+  next.reps = Math.min(goal, reps)
+  if (mixed && !body) {
+    return { next, reason: 'Your last workout used several loads. Start with the easier one.' }
+  }
+  const wasHard = last.some((s) => (s.effort ?? 0) >= 9)
+  if (wasHard || last.length < target) {
+    return { next, reason: 'Last time ' + summary + '. Hold the load and check how the sets feel.' }
+  }
+  // Maximal or unrecorded effort is never taken as evidence to increase load.
+  const clearedTwice =
+    records.length === 2 &&
+    records.every(
+      (r) =>
+        r.sets.length >= target &&
+        r.sets
+          .slice(0, target)
+          .every(
+            (s) =>
+              Math.abs(s.weight - weight) < 0.001 &&
+              s.reps >= goal &&
+              s.effort !== undefined &&
+              s.effort <= 8,
+          ),
+    )
+  if (!body && !assisted && clearedTwice && weight > 0 && step <= weight * 0.1 && weight + step <= 100000) {
+    next.weight = Math.round((weight + step) * 1000) / 1000
+    next.reps = Math.max(1, goal - 2)
+    return { next, reason: 'Target reached twice at effort ≤ 8. Try one weight step with fewer reps.' }
+  }
+  if (reps < goal) {
+    next.reps = reps + 1
+    return { next, reason: 'Last time ' + summary + '. Aim for one more rep on the shortest set.' }
+  }
+  return {
+    next,
+    reason: 'Last time ' + summary + '. Repeat this load and record effort to guide the next session.',
+  }
+}
+
+function recentPace(log: Log) {
+  const recent = log.workouts
+    .filter((w) => !w.active && w.seconds)
+    .sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))
+    .slice(0, 8)
+    .map((w) => {
+      const working = w.exercises.reduce((n, m) => n + m.sets.filter((s) => s.type !== 'warmup').length, 0)
+      return working > 0 ? (w.seconds! - 240) / working : 0
+    })
+    .filter((n) => n >= 40 && n <= 450)
+    .sort((a, b) => a - b)
+  if (!recent.length) return 0
+  const mid = Math.floor(recent.length / 2)
+  return (recent[mid] + recent[Math.floor((recent.length - 1) / 2)]) / 2
+}
+
+export function estimate(log: Log, r: Routine): number {
+  // Reserve setup time and rest between sets. A slower observed pace wins.
+  const sets = r.exercises.reduce((n, m) => n + (m.target || 3), 0)
+  const planned = sets * 45 + Math.max(0, sets - 1) * log.settings.rest
+  return Math.ceil(4 + Math.max(planned, sets * recentPace(log)) / 60)
+}
+
+export function shortVersion(log: Log, r: Routine, minutes: number): Routine {
+  const short = structuredClone(r)
+  while (short.exercises.length > 1 && estimate(log, short) > minutes) {
+    const tail = short.exercises.pop()!
+    if (tail.group && short.exercises.filter((m) => m.group === tail.group).length === 1) {
+      const solo = short.exercises.find((m) => m.group === tail.group)
+      if (solo) delete solo.group
+    }
+  }
+  return short
+}
+
+export function buildPlan(log: Log, prefs: PlanPrefs): Routine[] {
+  const program = sessions[prefs.equipment] ?? sessions['Full gym']
+  const cadence = prefs.days <= 3 ? [0, 1, 2] : [3, 4, 5, 6, 3, 4]
+  const titles = [
+    'Full body',
+    'Full body',
+    'Full body',
+    'Upper body',
+    'Lower body',
+    'Upper body',
+    'Lower body',
+  ]
+  const exclude = new Set(prefs.exclude.map((n) => n.trim().toLowerCase()))
+  const unit = log.settings.unit
+  const strength = prefs.goal === 'Strength'
+  const light = prefs.goal === 'Consistency'
+  return cadence.slice(0, prefs.days).map((index, i) => {
+    const exercises = program[index]
+      .filter((n) => !exclude.has(n.toLowerCase()))
+      .map((name, j) => {
+        const load = loadFor(name)
+        const base: Movement = {
+          name,
+          unit,
+          load,
+          sets: [],
+          target: light || j >= 3 ? 2 : 3,
+          reps: strength && j < 3 && load !== 'bodyweight' ? 6 : light ? 8 : 10,
+          step: unit === 'lb' ? 5 : 2.5,
+        }
+        return progress(log, base).next
+      })
+    const r: Routine = {
+      id: uid(),
+      name: titles[index] + ' ' + String.fromCharCode(65 + i),
+      exercises,
+      block: prefs.block.trim(),
+    }
+    return shortVersion(log, r, prefs.minutes)
+  })
+}
