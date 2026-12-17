@@ -21,15 +21,34 @@ workouts:
         sets:
           - {weight: 185, reps: 8}
           - {weight: 185, reps: 7}
+      - name: "Wide-grip pull-up"
+        load: bodyweight
+        sets: [{reps: 9}, {reps: 7}]
 ```
 
-Use one UTF-8 YAML document up to 12 MiB. Indent with spaces. Omit unknown optional values. Avoid extra keys, anchors, aliases, tags and duplicate keys.
+Use one UTF-8 YAML document up to 12 MiB. Indent with spaces. The format remains `glog: 1`. Omit unknown optional values or leave them blank. Unknown keys, anchors, aliases, tags and duplicate keys are rejected to catch conversion mistakes.
 
-- **Workouts** need a date, name and exercises. Keep one workout per session. Optional fields include `start`, `end`, `seconds`, `source`, `block` and `note`.
-- **Exercises** need a name, a unit of `lb` or `kg`, and sets in completion order. Use `load` to specify `total`, `each` for a pair of dumbbells recorded per hand, `bodyweight` with zero weight, `added` or `assisted`.
-- **Sets** need a nonnegative numeric weight and a positive whole number of reps. Repeat a row for every completed set. Optional fields include `type` (`warmup` or `work`), `time`, `seconds`, measured `watts`, `effort` from 0 to 10 and `note`.
+- **Workouts** require a real calendar date. A missing name defaults to “Workout”. You can import a dated summary without exercises. Optional fields include `start`, `end`, `seconds`, `source`, `block` and `note`.
+- **Exercises** need a name. Specify `unit` as `lb` or `kg` for weighted exercises. List `sets` in completion order, or omit them if you have only a summary or routine.
+- **Sets** need a positive whole number of reps. A weighted set also needs a nonnegative numeric weight. For explicit `load: bodyweight`, reps alone are enough. Repeat a row for every completed set. Optional fields include `type` (`warmup` or `work`), `time`, `seconds`, measured `watts`, `effort` from 0 to 10 and `note`.
 - **Times** accept quoted local hours and minutes or a full ISO timestamp with a timezone offset. Use full timestamps for sessions crossing midnight.
 - **IDs** can be omitted on initial import. Glog generates repeatable IDs for unchanged records. Preserve IDs in subsequent edits so changes are recognized.
+
+## Loads and variations
+
+Use a consistent name for each variation. Glog matches the name and load type together, ignoring capitalization and surrounding spaces. `Narrow-grip pull-up` and `Wide-grip pull-up` keep separate records. You can use either with `bodyweight`, `added` or `assisted`. The AI conversion prompt includes the catalog names. Custom names also work.
+
+| Load | What to enter | Volume for 8 reps |
+| --- | --- | --- |
+| `total` (default) | Entire resistance, such as 180 lb on a leg press | 1,440 lb |
+| `each` | One of two 30 lb dumbbells, reps per arm | 480 lb |
+| `bodyweight` | Reps only | Reps tracked separately |
+| `added` | Just the 20 lb added to a dip | 160 lb |
+| `assisted` | The 40 lb assistance setting | Reps and assistance tracked separately |
+
+For a one-arm movement with a single implement, choose `total` and record each side separately. For alternating curls with two dumbbells, `each` means reps **per arm**. Body mass never contributes to external lifting volume.
+
+**Incomplete logs** can retain partial details in a `note` on the workout or exercise. For example, if you know you did curls but have no weight or unit, write `note: "Curls, 3 sets of 10, load unknown"` on the workout. Omit the incomplete sets. The preview summarizes coverage. Missing times and watts stay absent. A full export includes normalized lists, generated IDs and zero external weight for reps-only sets.
 
 ## Daily entries
 
@@ -42,10 +61,23 @@ entries:
   - {date: "2026-03-15", kind: meal, name: "Oats", calories: 310, protein: 12, estimated: true}
 ```
 
+## Height and weight
+
+**Settings → Body profile** writes dated `body` entries. You can import measurements independently, including just one weigh-in. Use `cm` or `in` for height and `kg` or `lb` for weight. Include the measurement time when available to distinguish readings before and after a workout. Readings with only a date sort before timed readings that day.
+
+```yaml
+glog: 1
+entries:
+  - {date: "2026-03-10", kind: body, name: "Height", amount: 178, unit: cm}
+  - {date: "2026-03-15", time: "07:15", kind: body, name: "Body weight", amount: 82, unit: kg}
+```
+
 ## Backups and privacy
 
-**Replace** is for full backups. Save a snapshot of your current log first, then confirm replacement. This overwrites local data and settings.
+**Merge** keeps local settings, including the planner’s optional `skipSquats` preference. Height and weight travel with your entries. Choosing the incoming version of a conflict replaces the whole record, including any missing notes.
 
-**Workout-only** exports include completed sessions, names, dates, IDs, timing and set measurements. They exclude active sessions, all notes, daily records, training block labels, routines, settings and deletion history. Check the remaining names and IDs for private details.
+**Replace** is for full backups. Partial imports with inferred IDs, names or lists can only be merged. Save a snapshot of your current log first, then confirm replacement. This overwrites local data and settings.
+
+**Workout-only** exports include completed sessions, names, dates, IDs, timing and set measurements. They exclude active sessions, all notes, camera power estimates, daily records, training block labels, routines, settings and deletion history. Pure bodyweight sets share zero external weight. Reimporting an unchanged projection preserves your private notes. Check the remaining names and IDs for private details.
 
 **Encrypted** backups contain a YAML envelope labeled `glog_backup` with version 1. The original YAML is protected with AES-256-GCM and a key derived with PBKDF2-HMAC-SHA256 using 600,000 iterations. Choose a unique passphrase of at least 12 characters. Save the exact passphrase separately. Glog cannot recover it. Leave the encrypted document unchanged and open it through **Data**. The passphrase protects that file only.

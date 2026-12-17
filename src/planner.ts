@@ -1,4 +1,4 @@
-import { convert, match, uid } from './model'
+import { convert, match, uid, newestSession } from './model'
 import type { Log, Movement, Routine } from './model'
 import { loadFor } from './exercises'
 
@@ -9,10 +9,17 @@ export type PlanPrefs = {
   equipment: string
   block: string
   exclude: string[]
+  skipSquats?: boolean
 }
 
 export const equipmentTypes = ['Full gym', 'Dumbbells', 'Bodyweight']
 export const goals = ['Strength', 'Muscle', 'Consistency']
+
+const squatAlternatives: Record<string, string[]> = {
+  'Full gym': ['Leg press', 'Leg extension', 'Dumbbell lunge'],
+  Dumbbells: ['Dumbbell lunge', 'Glute bridge'],
+  Bodyweight: ['Reverse lunge', 'Glute bridge'],
+}
 
 // Rows are priority-ordered. Short versions remove accessories before main lifts.
 const sessions: Record<string, string[][]> = {
@@ -113,7 +120,8 @@ export function progress(log: Log, m: Movement): { next: Movement; reason: strin
   const records = log.workouts
     .filter((w) => !w.active)
     .map((w) => ({
-      at: w.start || w.date,
+      date: w.date,
+      start: w.start,
       sets: w.exercises
         .filter((x) => match(x, m))
         .flatMap((x) =>
@@ -123,7 +131,8 @@ export function progress(log: Log, m: Movement): { next: Movement; reason: strin
         ),
     }))
     .filter((x) => x.sets.length)
-    .sort((a, b) => b.at.localeCompare(a.at))
+    .reverse()
+    .sort(newestSession)
     .slice(0, 2)
   const last = records[0]?.sets
   const body = m.load === 'bodyweight'
@@ -152,7 +161,8 @@ export function progress(log: Log, m: Movement): { next: Movement; reason: strin
   }
   const wasHard = last.some((s) => (s.effort ?? 0) >= 9)
   if (wasHard || last.length < target) {
-    return { next, reason: 'Last time ' + summary + '. Hold the load and check how the sets feel.' }
+    const cue = body ? 'Keep the same rep target.' : 'Hold the load and check how the sets feel.'
+    return { next, reason: 'Last time ' + summary + '. ' + cue }
   }
   // Maximal or unrecorded effort is never taken as evidence to increase load.
   const clearedTwice =
@@ -179,16 +189,15 @@ export function progress(log: Log, m: Movement): { next: Movement; reason: strin
     next.reps = reps + 1
     return { next, reason: 'Last time ' + summary + '. Aim for one more rep on the shortest set.' }
   }
-  return {
-    next,
-    reason: 'Last time ' + summary + '. Repeat this load and record effort to guide the next session.',
-  }
+  const cue = body ? 'Repeat these reps.' : 'Repeat this load and record effort to guide the next session.'
+  return { next, reason: 'Last time ' + summary + '. ' + cue }
 }
 
 function recentPace(log: Log) {
   const recent = log.workouts
     .filter((w) => !w.active && w.seconds)
-    .sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))
+    .reverse()
+    .sort(newestSession)
     .slice(0, 8)
     .map((w) => {
       const working = w.exercises.reduce((n, m) => n + m.sets.filter((s) => s.type !== 'warmup').length, 0)
@@ -233,25 +242,33 @@ export function buildPlan(log: Log, prefs: PlanPrefs): Routine[] {
     'Lower body',
   ]
   const exclude = new Set(prefs.exclude.map((n) => n.trim().toLowerCase()))
+  const skipSquats = prefs.skipSquats ?? log.settings.skipSquats
+  const alternatives = squatAlternatives[prefs.equipment] ?? squatAlternatives['Full gym']
   const unit = log.settings.unit
   const strength = prefs.goal === 'Strength'
   const light = prefs.goal === 'Consistency'
   return cadence.slice(0, prefs.days).map((index, i) => {
-    const exercises = program[index]
-      .filter((n) => !exclude.has(n.toLowerCase()))
-      .map((name, j) => {
-        const load = loadFor(name)
-        const base: Movement = {
-          name,
-          unit,
-          load,
-          sets: [],
-          target: light || j >= 3 ? 2 : 3,
-          reps: strength && j < 3 && load !== 'bodyweight' ? 6 : light ? 8 : 10,
-          step: unit === 'lb' ? 5 : 2.5,
-        }
-        return progress(log, base).next
-      })
+    // Give the replacement the squat's priority, even on a day that already lists it later.
+    const names = new Set<string>()
+    for (const name of program[index]) {
+      if (skipSquats && /\bsquat\b/i.test(name)) {
+        const replacement = alternatives.find((n) => !exclude.has(n.toLowerCase()) && !names.has(n))
+        if (replacement) names.add(replacement)
+      } else if (!exclude.has(name.toLowerCase())) names.add(name)
+    }
+    const exercises = Array.from(names, (name, j) => {
+      const load = loadFor(name)
+      const base: Movement = {
+        name,
+        unit,
+        load,
+        sets: [],
+        target: light || j >= 3 ? 2 : 3,
+        reps: strength && j < 3 && load !== 'bodyweight' ? 6 : light ? 8 : 10,
+        step: unit === 'lb' ? 5 : 2.5,
+      }
+      return progress(log, base).next
+    })
     const r: Routine = {
       id: uid(),
       name: titles[index] + ' ' + String.fromCharCode(65 + i),

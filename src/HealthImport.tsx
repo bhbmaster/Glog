@@ -9,7 +9,14 @@ type Props = { onImport: (log: Log) => void; workouts?: Session[] }
 type Kind = HealthFile['kind']
 const pageSize = 8
 const names = { apple: 'Apple Health', lab: 'Lab CSV' }
-const defaults: HealthOptions = { from: '', to: '', workouts: true, weight: true, sleep: true }
+const defaults: HealthOptions = {
+  from: '',
+  to: '',
+  workouts: true,
+  weight: true,
+  height: true,
+  sleep: true,
+}
 
 export default function HealthImport({ onImport, workouts = [] }: Props) {
   const [kind, setKind] = useState<Kind>()
@@ -73,7 +80,7 @@ function HealthDialog({ kind, workouts = [], onImport, close }: Props & { kind: 
   }
   function scan() {
     if (!file) return
-    if (apple && !options.sleep && !options.workouts && !options.weight)
+    if (apple && !options.sleep && !options.workouts && !options.weight && !options.height)
       return setProblem('Choose at least one category.')
     if (apple && options.from && options.to && options.from > options.to)
       return setProblem('Choose an end date on or after the start date.')
@@ -134,7 +141,7 @@ function HealthDialog({ kind, workouts = [], onImport, close }: Props & { kind: 
                   Select the ZIP or its <strong>export.xml</strong> file here.
                 </p>
                 <div className="row">
-                  {(['workouts', 'weight', 'sleep'] as const).map((key) => (
+                  {(['workouts', 'weight', 'height', 'sleep'] as const).map((key) => (
                     <label key={key} className="health-check">
                       <input
                         type="checkbox"
@@ -142,7 +149,7 @@ function HealthDialog({ kind, workouts = [], onImport, close }: Props & { kind: 
                         checked={options[key]}
                         onChange={() => setOptions({ ...options, [key]: !options[key] })}
                       />
-                      {{ workouts: 'Workouts', weight: 'Weight', sleep: 'Sleep' }[key]}
+                      {{ workouts: 'Workouts', weight: 'Weight', height: 'Height', sleep: 'Sleep' }[key]}
                     </label>
                   ))}
                 </div>

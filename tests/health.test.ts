@@ -105,3 +105,23 @@ test('exporting health data and reimporting does not double the workout, weight 
   assert.equal(correction.conflicts, 1)
   assert.equal(correction.added, 0)
 })
+
+test('Apple height and weight at the same instant remain independent, optional and repeatable', async () => {
+  const height = weight
+    .replace('BodyMass', 'Height')
+    .replace('154.7', '71')
+    .replace('unit="lb"', 'unit="in"')
+  const data = xml(weight + height + height.replace('unit="in"', 'unit="kg"'))
+  const { log, skipped } = await apple(data, { ...opts, height: true })
+  assert.equal(skipped, 1)
+  assert.deepEqual(
+    log.entries.map(({ name, unit, amount }) => [name, unit, amount]),
+    [
+      ['Body weight', 'lb', 154.7],
+      ['Height', 'in', 71],
+    ],
+  )
+  assert.equal(merge(parse(stringify(log)), log).duplicates, 2)
+  assert.equal((await apple(data, { ...opts, height: false })).log.entries.length, 1)
+  assert.equal((await apple(data, { ...opts, weight: false, height: true })).log.entries[0].name, 'Height')
+})

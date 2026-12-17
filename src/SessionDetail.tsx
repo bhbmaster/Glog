@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   BookmarkPlus,
   Check,
@@ -12,6 +13,8 @@ import {
   X,
 } from 'lucide-react'
 import Modal from './Modal'
+import ExercisePicker from './ExercisePicker'
+import { loadNames, renamedMovement } from './picker'
 import {
   iso,
   uid,
@@ -23,20 +26,12 @@ import {
   type Start,
   type Unit,
 } from './model'
-import { names } from './exercises'
-import { elapsed, fmt, lift, nfmt, template } from './training'
+import { elapsed, fmt, nfmt, template } from './training'
 import { sessionSummary } from './stats'
 import './sessiondetail.css'
 
 type DetailProps = Props & { id: string; start: Start; onClose: () => void }
 type SessionProps = DetailProps & { session: Session }
-const loadNames: Record<Load, string> = {
-  total: 'Total load',
-  each: 'Per hand',
-  assisted: 'Assistance',
-  added: 'Added load',
-  bodyweight: 'Bodyweight',
-}
 const clock = (time: string) =>
   new Date(time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 const dateText = (date: string) =>
@@ -76,6 +71,8 @@ function Summary({ s, unit }: { s: Session; unit: Unit }) {
     return () => window.clearInterval(id)
   }, [s.active, s.pausedAt])
   const stats = sessionSummary(s, unit)
+  const working = s.exercises.filter((m) => m.sets.some((t) => t.type !== 'warmup'))
+  const external = working.some((m) => m.load !== 'bodyweight' && m.load !== 'assisted')
   return (
     <div className="sd-summary">
       <div>
@@ -91,9 +88,12 @@ function Summary({ s, unit }: { s: Session; unit: Unit }) {
         <strong>{stats.reps}</strong>
       </div>
       <div>
-        <span>Volume · {unit}</span>
-        <strong>{nfmt(stats.volume)}</strong>
+        <span>{external ? 'Volume · ' + unit : 'Exercises'}</span>
+        <strong>{external ? nfmt(stats.volume) : working.length}</strong>
       </div>
+      {external && working.some((m) => m.load === 'bodyweight' || m.load === 'assisted') && (
+        <p className="sd-wide muted">Volume includes only external weight lifted in work sets.</p>
+      )}
     </div>
   )
 }
@@ -303,13 +303,24 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
   const [remove, setRemove] = useState(false)
   const [savingRoutine, setSavingRoutine] = useState(false)
   const [routineName, setRoutineName] = useState(session.name)
-  const [addName, setAddName] = useState('')
+  const [pickIndex, setPickIndex] = useState<number | null>(null)
   const [error, setError] = useState('')
   const top = useRef<HTMLDivElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
   const current = session.active
   const s = draft || session
   const canRepeat = s.exercises.length > 0
-  const canAdd = addName.trim().length > 0
+  // Identify previous loads by set ID so reordering or removing exercises cannot
+  // attach a correction to the wrong lift. The editor does not move sets across lifts.
+  const originalBySet = useMemo(
+    () => new Map(session.exercises.flatMap((m) => m.sets.map((t) => [t.id, { m, t }] as const))),
+    [session],
+  )
+  function relabeled(m: Movement) {
+    const old = originalBySet.get(m.sets[0]?.id)?.m
+    if (!old) return m.load === 'bodyweight' && m.sets.some((t) => t.weight > 0)
+    return old.unit !== m.unit || (old.load ?? 'total') !== (m.load ?? 'total')
+  }
   const remaining = draft && new Set(draft.exercises.flatMap((m) => m.sets.map((t) => t.id)))
   const removed = remaining
     ? session.exercises.reduce((total, m) => total + m.sets.filter((t) => !remaining.has(t.id)).length, 0)
@@ -334,7 +345,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
   }
   function cancel() {
     setDraft(null)
-    setAddName('')
+    setPickIndex(null)
     setError('')
     focusTop()
   }
@@ -344,14 +355,18 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
       setError('Give the workout and each exercise a name.')
       return
     }
-    if (addName.trim()) {
-      setError('Add the new exercise or clear its name before saving.')
-      return
-    }
     const saved = structuredClone(draft)
     saved.name = saved.name.trim()
     saved.exercises.forEach((m) => {
       m.name = m.name.trim()
+      if (relabeled(m)) m.sets.forEach(clearEstimate)
+      if (m.load === 'bodyweight') {
+        if (originalBySet.get(m.sets[0]?.id)?.m.load !== 'bodyweight') m.weight = 0
+        for (const t of m.sets) {
+          const old = originalBySet.get(t.id)
+          t.weight = old?.m.load === 'bodyweight' ? old.t.weight : 0
+        }
+      }
     })
     if (saved.active && saved.restAt) {
       const anchor = session.exercises.flatMap((m) => m.sets).find((t) => t.time === saved.restAt)
@@ -424,12 +439,27 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
       }
     })
   }
-  function add() {
-    if (!canAdd) return
-    change((w) => w.exercises.push(lift(addName.trim(), log.settings.unit)))
-    setAddName('')
+  function pick(movement: Movement) {
+    if (pickIndex == null) return
+    const previous = s.exercises[pickIndex]
+    setPickIndex(null)
+    if (previous?.sets.length) return
+    change((w) => {
+      w.exercises[pickIndex] = previous
+        ? {
+            ...movement,
+            target: previous.target ?? movement.target,
+            group: previous.group,
+            note: previous.note,
+          }
+        : movement
+    })
+    if (!previous)
+      requestAnimationFrame(() =>
+        addButton.current?.previousElementSibling?.scrollIntoView({ block: 'center' }),
+      )
   }
-  return (
+  const details = (
     <Modal title={draft ? 'Edit workout' : 'Workout details'} onClose={onClose} wide>
       <div className="sd-root" ref={top}>
         {!draft ? (
@@ -658,11 +688,6 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                 />
               </label>
             </div>
-            <datalist id="sd-names">
-              {names.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
             {s.exercises.map((m, i) => {
               const patch = (f: (m: Movement) => void) => change((w) => f(w.exercises[i]))
               return (
@@ -703,20 +728,32 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                     </div>
                   </div>
                   <div className="sd-columns">
-                    <label className="field sd-wide">
-                      Exercise
+                    <div className="field sd-wide">
+                      <div className="between">
+                        <label htmlFor={'sd-name-' + i}>Exercise</label>
+                        {!m.sets.length && (
+                          <button
+                            type="button"
+                            className="gl-link sd-swap"
+                            aria-label={'Swap exercise ' + (i + 1)}
+                            onClick={() => setPickIndex(i)}
+                          >
+                            <ArrowLeftRight size={15} /> Swap
+                          </button>
+                        )}
+                      </div>
                       <input
-                        list="sd-names"
+                        id={'sd-name-' + i}
                         required
                         maxLength={2048}
                         value={m.name}
                         onChange={(e) =>
                           patch((d) => {
-                            d.name = e.target.value
+                            Object.assign(d, renamedMovement(d, e.target.value))
                           })
                         }
                       />
-                    </label>
+                    </div>
                     <label className="field">
                       Load type
                       <select
@@ -724,10 +761,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                         onChange={(e) =>
                           patch((d) => {
                             d.load = e.target.value as Load
-                            d.sets.forEach((t) => {
-                              clearEstimate(t)
-                              if (d.load === 'bodyweight' && !Number.isFinite(t.weight)) t.weight = 0
-                            })
+                            if (!d.sets.length) d.weight = d.load === 'bodyweight' ? 0 : undefined
                           })
                         }
                       >
@@ -742,10 +776,14 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                       Unit label
                       <select
                         value={m.unit}
+                        disabled={m.load === 'bodyweight'}
                         onChange={(e) =>
                           patch((d) => {
                             d.unit = e.target.value as Unit
-                            d.sets.forEach(clearEstimate)
+                            if (!d.sets.length) {
+                              d.weight = undefined
+                              d.step = d.unit === 'lb' ? 5 : 2.5
+                            }
                           })
                         }
                       >
@@ -753,15 +791,27 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                         <option>kg</option>
                       </select>
                     </label>
-                    {session.exercises[i]?.unit !== m.unit && m.sets.length > 0 && (
-                      <p className="sd-wide muted">Changing the label keeps weight numbers unchanged.</p>
+                    {relabeled(m) && (
+                      <label
+                        className="sd-wide sd-correction"
+                        key={[m.sets[0].id, m.load, m.unit].join('/')}
+                      >
+                        <input type="checkbox" required />
+                        <span>
+                          {m.load === 'bodyweight'
+                            ? 'Clear recorded weights for this bodyweight exercise.'
+                            : 'Keep the entered numbers and apply these labels without converting weights.'}
+                          {m.sets.some((t) => t.note?.includes('Estimated mean bar power')) &&
+                            ' Estimated power will be cleared.'}
+                        </span>
+                      </label>
                     )}
                   </div>
                   <div>
                     {m.sets.length > 0 && (
                       <div className="sd-set-row sd-labels">
                         <span>#</span>
-                        <span>{m.unit}</span>
+                        <span>{m.load === 'bodyweight' ? 'Load' : m.unit}</span>
                         <span>Reps</span>
                         <span>Type</span>
                       </div>
@@ -788,7 +838,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                           const last = d.sets.at(-1)
                           d.sets.push({
                             id: uid(),
-                            weight: d.load === 'bodyweight' ? 0 : (last?.weight ?? d.weight ?? 0),
+                            weight: d.load === 'bodyweight' ? 0 : (last?.weight ?? d.weight ?? NaN),
                             reps: last?.reps ?? d.reps ?? 8,
                           })
                         })
@@ -801,31 +851,15 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                 </section>
               )
             })}
-            <div className="sd-add">
-              <label className="field">
-                New exercise
-                <input
-                  list="sd-names"
-                  maxLength={2048}
-                  placeholder="Choose or type a name"
-                  value={addName}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      add()
-                    }
-                  }}
-                  onChange={(e) => {
-                    setAddName(e.target.value)
-                    setError('')
-                  }}
-                />
-              </label>
-              <button className="btn" type="button" onClick={add} disabled={!canAdd}>
-                <Plus size={16} />
-                Add exercise
-              </button>
-            </div>
+            <button
+              ref={addButton}
+              className="btn"
+              type="button"
+              onClick={() => setPickIndex(s.exercises.length)}
+            >
+              <Plus size={16} />
+              Add exercise
+            </button>
             <footer className="sd-commit">
               {error && <p role="alert">{error}</p>}
               {removed > 0 && (
@@ -847,6 +881,19 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
         )}
       </div>
     </Modal>
+  )
+  return (
+    <>
+      {details}
+      {pickIndex != null && (
+        <ExercisePicker
+          title={pickIndex === s.exercises.length ? 'Add exercise' : 'Swap exercise'}
+          log={log}
+          onPick={pick}
+          onClose={() => setPickIndex(null)}
+        />
+      )}
+    </>
   )
 }
 

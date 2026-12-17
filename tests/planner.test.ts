@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blank, type Movement, type Routine, type Session } from '../src/model'
 import { buildPlan, estimate, progress, shortVersion } from '../src/planner'
+import { parse, stringify } from '../src/yaml'
 
 const bench: Movement = {
   name: 'Bench press',
@@ -107,6 +108,20 @@ test('private diary entries do not influence target weights, reps or progression
   assert.deepEqual(progress(log, bench), before)
 })
 
+test('bodyweight variants use their own rep history, without a load recommendation', () => {
+  const log = blank()
+  const wide: Movement = { ...bench, name: 'Wide-grip pull-up', load: 'bodyweight' }
+  log.workouts = [
+    workout('2026-01-04', 0, [8, 8, 8], { name: wide.name, load: wide.load }),
+    workout('2026-01-05', 0, [3, 2, 1], { name: 'Narrow-grip pull-up', load: wide.load }),
+    workout('2026-01-06', 25, [5, 5], { name: wide.name, load: 'assisted' }),
+  ]
+  const { next, reason } = progress(log, wide)
+  assert.equal(next.reps, 8)
+  assert.equal(next.weight, 0)
+  assert.doesNotMatch(reason, /load|weight|lb|kg/)
+})
+
 const defaults = {
   goal: 'Strength',
   equipment: 'Full gym',
@@ -151,6 +166,47 @@ test('an excluded movement is absent throughout the whole block regardless of ca
     assert.ok(plan.exercises.length)
     assert.ok(plan.exercises.every((m) => m.name.toUpperCase() !== excluded))
   }
+})
+
+test('skip squats applies to every variant and keeps replacements distinct for all equipment', () => {
+  const log = blank()
+  for (const [equipment, replacement] of [
+    ['Full gym', 'Leg press'],
+    ['Dumbbells', 'Dumbbell lunge'],
+    ['Bodyweight', 'Reverse lunge'],
+  ]) {
+    for (const days of [1, 2, 3, 4, 5, 6]) {
+      const prefs = { ...defaults, equipment, days, minutes: 90, skipSquats: true }
+      const plans = buildPlan(log, prefs)
+      assert.equal(plans[days <= 3 ? 0 : 1].exercises[0].name, replacement)
+      for (const r of plans) {
+        const names = r.exercises.map((m) => m.name)
+        assert.equal(new Set(names).size, names.length)
+        assert.ok(names.length > 0 && names.every((n) => !/squat/i.test(n)))
+        if (equipment === 'Bodyweight') assert.ok(r.exercises.every((m) => m.load === 'bodyweight'))
+      }
+      const exclude = [replacement.toUpperCase(), 'Squat']
+      const edited = buildPlan(log, { ...prefs, exclude })
+      for (const r of edited) {
+        assert.ok(r.exercises.every((m) => m.name !== replacement && !/squat/i.test(m.name)))
+      }
+    }
+  }
+})
+
+test('saved skip preference survives YAML and uses history for the replacement alone', () => {
+  const log = blank()
+  log.settings.skipSquats = true
+  log.workouts = [
+    workout('2026-01-01', 225, [6, 6], { name: 'Leg press' }),
+    workout('2026-01-02', 155, [6, 6], { name: 'Squat' }),
+  ]
+  const restored = parse(stringify(log))
+  const [first] = buildPlan(restored, { ...defaults, minutes: 20 })
+  assert.equal(first.exercises[0].name, 'Leg press')
+  assert.equal(first.exercises[0].weight, 225)
+  assert.equal(buildPlan(restored, { ...defaults, skipSquats: false })[0].exercises[0].name, 'Squat')
+  assert.equal(buildPlan(blank(), defaults)[0].exercises[0].name, 'Squat')
 })
 
 test('a short session keeps the priority lift and leaves the saved routine untouched', () => {

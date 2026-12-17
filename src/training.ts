@@ -1,5 +1,6 @@
 import {
   convert,
+  newestSession,
   day,
   iso,
   match,
@@ -42,7 +43,8 @@ export function starter(unit: Unit): Routine {
 export function history(log: Log, m: Movement, omit = '') {
   return log.workouts
     .filter((w) => !w.active && w.id !== omit)
-    .sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))
+    .reverse()
+    .sort(newestSession)
     .flatMap((w) =>
       w.exercises
         .filter((e) => match(e, m) && e.sets.some((s) => s.type !== 'warmup'))

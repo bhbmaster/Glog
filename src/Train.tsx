@@ -26,9 +26,10 @@ import {
 } from 'lucide-react'
 import {
   day,
+  newestSession,
   iso,
   uid,
-  convert,
+  type Log,
   type LiftSet,
   type Movement,
   type Props,
@@ -37,8 +38,9 @@ import {
   type Routine,
   type Load,
 } from './model'
-import { session, starter, lift, elapsed, sum, nfmt, fmt, history, done, addSet, end } from './training'
-import { names, loadFor } from './exercises'
+import { session, starter, elapsed, sum, nfmt, fmt, history, done, addSet, end } from './training'
+import ExercisePicker from './ExercisePicker'
+import { loadNames, renamedMovement } from './picker'
 import Bar from './Bar'
 import Modal from './Modal'
 import Capture from './Capture'
@@ -50,13 +52,6 @@ type TrainProps = Props & {
   openData: () => void
   openSettings: () => void
   demo?: () => void
-}
-const loadNames: Record<Load, string> = {
-  total: 'Total weight',
-  bodyweight: 'Bodyweight',
-  each: 'Each dumbbell',
-  added: 'Added weight',
-  assisted: 'Assistance',
 }
 const cleanNote = (text?: string) =>
   text?.replace(/Estimated mean bar power,[^\n]*?on one ascent\.?/g, '').trim() || undefined
@@ -74,7 +69,7 @@ const dateName = (s: string) =>
     day: 'numeric',
   })
 type Details = { seconds?: number; watts?: number; note?: string; effort?: number }
-type Dialog = 'add' | 'edit' | 'finish' | 'choose' | 'capture' | 'details' | 'discard' | 'save'
+type Dialog = 'add' | 'quick' | 'edit' | 'finish' | 'choose' | 'capture' | 'details' | 'discard' | 'save'
 function NumberStep({
   name,
   value,
@@ -139,125 +134,119 @@ function MovementForm({
   move,
   save,
   close,
-  add,
-  recents,
+  log,
 }: {
   move: Movement
   save: (m: Movement) => void
   close: () => void
-  add: boolean
-  recents: string[]
+  log: Log
 }) {
-  const [m, set] = useState(move),
-    [q, query] = useState(add ? '' : move.name),
-    [list, search] = useState(add)
-  const found = Array.from(new Set([...recents, ...names]))
-    .filter((n) => n.toLowerCase().includes(q.toLowerCase()))
-    .slice(0, 8)
+  const [m, set] = useState(move)
+  const [swap, showPicker] = useState(false)
+  const body = m.load === 'bodyweight'
   const patch = (p: Partial<Movement>) => set({ ...m, ...p })
   return (
-    <Modal title={add ? 'Add exercise' : 'Edit exercise'} onClose={close}>
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (q.trim())
-            save({ ...m, name: q.trim(), load: add && m.name !== q.trim() ? loadFor(q) : m.load })
-        }}
-      >
-        <label className="field">
-          Exercise name
-          <input
-            placeholder="Find or type any exercise"
-            autoFocus={add}
-            value={q}
-            required
-            maxLength={120}
-            onFocus={() => search(true)}
-            onChange={(e) => {
-              query(e.target.value)
-              search(true)
-              if (add) patch({ name: e.target.value, load: loadFor(e.target.value) })
-            }}
-          />
-        </label>
-        {list && !!found.length && (
-          <div className="t-search">
-            {found.map((n) => (
-              <button
-                type="button"
-                key={n}
-                onClick={() => {
-                  query(n)
-                  search(false)
-                  patch({ name: n, load: loadFor(n) })
-                }}
+    <>
+      <Modal title="Edit exercise" onClose={close}>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (m.name.trim()) save({ ...m, name: m.name.trim(), weight: body ? 0 : m.weight })
+          }}
+        >
+          <label className="field">
+            Exercise name
+            <input
+              value={m.name}
+              required
+              maxLength={120}
+              onChange={(e) => patch(renamedMovement(m, e.target.value))}
+            />
+          </label>
+          {!m.sets.length ? (
+            <button type="button" className="btn" onClick={() => showPicker(true)}>
+              Swap exercise
+            </button>
+          ) : (
+            <p className="muted">
+              Load type and unit are locked for logged sets. Add a separate exercise to switch variations.
+            </p>
+          )}
+          <div className="gl-grid2">
+            <label className="field">
+              Load type
+              <select
+                disabled={!!m.sets.length}
+                value={m.load || 'total'}
+                onChange={(e) => patch({ load: e.target.value as Load, weight: undefined })}
               >
-                {n}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="gl-grid2">
-          <label className="field">
-            Load type
-            <select
-              disabled={!!m.sets.length}
-              value={m.load || 'total'}
-              onChange={(e) => patch({ load: e.target.value as Load })}
-            >
-              {Object.entries(loadNames).map(([v, k]) => (
-                <option value={v} key={v}>
-                  {k}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            Unit
-            <select
-              disabled={!!m.sets.length}
-              value={m.unit}
-              onChange={(e) =>
-                patch({
-                  unit: e.target.value as 'kg' | 'lb',
-                  step: e.target.value === 'kg' ? 2.5 : 5,
-                  weight: undefined,
-                })
-              }
-            >
-              <option>lb</option>
-              <option>kg</option>
-            </select>
-          </label>
-          {(['target', 'reps', 'weight', 'step'] as const).map((k, i) => (
-            <label className="field" key={k}>
-              {['Working sets', 'Target reps', 'Starting load', 'Load increment'][i]}
-              <input
-                type="number"
-                min={i < 2 ? 1 : i === 2 ? 0 : 0.001}
-                max={i < 2 ? 1000 : 100000}
-                step={i < 2 ? 1 : 'any'}
-                value={m[k] ?? ''}
-                onChange={(e) => patch({ [k]: e.target.value ? +e.target.value : undefined })}
-              />
+                {Object.entries(loadNames).map(([v, k]) => (
+                  <option value={v} key={v}>
+                    {k}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
-        </div>
-        <label className="field">
-          Superset group
-          <input
-            value={m.group || ''}
-            maxLength={30}
-            placeholder="Use the same letter for paired exercises"
-            onChange={(e) => patch({ group: e.target.value.trim() || undefined })}
-          />
-        </label>
-        <button className="btn primary" disabled={!q.trim()}>
-          {add ? 'Add exercise' : 'Save exercise'}
-        </button>
-      </form>
-    </Modal>
+            <label className="field">
+              Unit
+              <select
+                disabled={body || !!m.sets.length}
+                value={m.unit}
+                onChange={(e) =>
+                  patch({
+                    unit: e.target.value as 'kg' | 'lb',
+                    step: e.target.value === 'kg' ? 2.5 : 5,
+                    weight: undefined,
+                  })
+                }
+              >
+                <option>lb</option>
+                <option>kg</option>
+              </select>
+            </label>
+            {(['target', 'reps', 'weight', 'step'] as const).map((k, i) =>
+              body && i >= 2 ? null : (
+                <label className="field" key={k}>
+                  {['Working sets', 'Target reps', 'Starting load', 'Load increment'][i]}
+                  <input
+                    type="number"
+                    min={i < 2 ? 1 : i === 2 ? 0 : 0.001}
+                    max={i < 2 ? 1000 : 100000}
+                    step={i < 2 ? 1 : 'any'}
+                    value={m[k] ?? ''}
+                    onChange={(e) => patch({ [k]: e.target.value ? +e.target.value : undefined })}
+                  />
+                </label>
+              ),
+            )}
+          </div>
+          <label className="field">
+            Superset group
+            <input
+              value={m.group || ''}
+              maxLength={30}
+              placeholder="Use the same letter for paired exercises"
+              onChange={(e) => patch({ group: e.target.value.trim() || undefined })}
+            />
+          </label>
+          <button className="btn primary" disabled={!m.name.trim()}>
+            Save exercise
+          </button>
+        </form>
+      </Modal>
+      {swap && (
+        <ExercisePicker
+          log={log}
+          title="Swap exercise"
+          onClose={() => showPicker(false)}
+          onPick={(replacement) => {
+            set({ ...replacement, target: m.target, group: m.group, note: m.note })
+            showPicker(false)
+          }}
+        />
+      )}
+    </>
   )
 }
 export default function Train({
@@ -277,7 +266,8 @@ export default function Train({
     () =>
       log.workouts
         .filter((w) => !w.active && w.exercises.length)
-        .sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date)),
+        .reverse()
+        .sort(newestSession),
     [log.workouts],
   )
   const fallback = useMemo(
@@ -291,17 +281,22 @@ export default function Train({
   const w = active || fallback,
     idx = Math.min((active ? w.current : pick) ?? 0, Math.max(w.exercises.length - 1, 0)),
     m = w.exercises[idx]
+  function lastReps(exercise?: Movement) {
+    return exercise?.sets.findLast((s) => s.type !== 'warmup')?.reps ?? exercise?.reps ?? 8
+  }
   const [weight, weigh] = useState(m?.weight ?? 0),
-    [reps, count] = useState(m?.reps ?? 8),
+    [reps, count] = useState(lastReps(m)),
     [warmup, warm] = useState(false),
     [details, extra] = useState<Details>({}),
     [editing, edit] = useState<LiftSet>()
   const [undo, revert] = useState<{ before: Session; id: string; set: LiftSet; name: string }>()
   const guard = useRef(0)
-  const key = [w.id, idx, m?.name, m?.unit, m?.reps, m?.weight, m?.sets.length].join('/')
+  const key = [w.id, idx, m?.name, m?.load, m?.unit, m?.reps, m?.weight, m?.sets.length, lastReps(m)].join(
+    '/',
+  )
   const reset = () => {
     weigh(m?.weight ?? 0)
-    count(m?.reps ?? 8)
+    count(lastReps(m))
     warm(false)
     extra({})
   }
@@ -395,9 +390,11 @@ export default function Train({
     tick(Date.now())
   }
   function saveMovement(e: Movement) {
-    const prior = history(log, e)[0]?.e
-    if (dialog === 'add' && prior && e.weight == null)
-      e.weight = convert(prior.sets.at(-1)?.weight || 0, prior.unit, e.unit)
+    if (dialog === 'quick') {
+      close()
+      start({ id: uid(), name: 'Quick workout', exercises: [e] })
+      return
+    }
     if (
       !change((x) => {
         if (dialog === 'add') {
@@ -409,6 +406,7 @@ export default function Train({
       return
     revert(undefined)
     close()
+    if (dialog === 'add') window.scrollTo(0, 0)
   }
   const suggested = !active && !recent.length && !log.routines.length
   const next = w.exercises.findIndex((v, i) => i !== idx && done(v) < (v.target || 3))
@@ -436,10 +434,15 @@ export default function Train({
     close()
     start(r)
   }
+  const volume = sum(w, unit)
+  const totalReps = all.reduce((n, s) => n + s.reps, 0)
+  const totalLabel = volume
+    ? nfmt(volume) + ' ' + unit
+    : nfmt(totalReps) + (totalReps === 1 ? ' rep' : ' reps')
   const finish = () => {
     if (!change(end)) return
     close()
-    toast('Workout finished · ' + n + (n === 1 ? ' set · ' : ' sets · ') + nfmt(sum(w, unit)) + ' ' + unit)
+    toast('Workout finished · ' + n + (n === 1 ? ' set · ' : ' sets · ') + totalLabel)
   }
   const doneTotal = w.exercises.reduce((t, e) => t + done(e), 0),
     targetTotal = w.exercises.reduce((t, e) => t + (e.target || 3), 0)
@@ -478,6 +481,14 @@ export default function Train({
             </>
           ) : (
             <>
+              <button
+                className="btn t-quick"
+                title="Start with one exercise"
+                aria-label="Start with an exercise"
+                onClick={() => modal('quick')}
+              >
+                <Plus size={17} /> <span>Quick workout</span>
+              </button>
               <button className="btn t-change" onClick={() => modal('choose')}>
                 <ClipboardList size={17} /> Change workout
               </button>
@@ -527,13 +538,22 @@ export default function Train({
                 </div>
               </div>
               {m.weight == null && weight === 0 && m.load !== 'bodyweight' ? (
-                <div className="t-line">Choose your starting weight below</div>
+                <div className="t-line">
+                  {m.load === 'each'
+                    ? 'Enter weight per dumbbell and reps per arm'
+                    : m.load === 'assisted'
+                      ? 'Enter the assistance shown on the machine'
+                      : m.load === 'added'
+                        ? 'Enter only the added weight'
+                        : 'Choose your starting weight below'}
+                </div>
               ) : barbell(m) ? (
                 <Bar move={m} weight={weight} settings={log.settings} />
               ) : (
                 <div className="t-line">
                   <Dumbbell size={25} />
                   {loadNames[m.load || 'total']} · {m.target || 3} × {m.reps || 8}
+                  {m.load === 'each' && ' per hand'}
                 </div>
               )}
               <form
@@ -685,40 +705,54 @@ export default function Train({
           )}
         </div>
         <aside className="t-side">
-          <section className="panel t-queue">
-            <div className="between">
-              <h3>
-                Exercises <span>{w.exercises.length}</span>
-              </h3>
-              {active && (
-                <button className="gl-link" onClick={editActive}>
-                  Edit workout
-                </button>
-              )}
-            </div>
-            <div className="t-list">
-              {w.exercises.map((e, i) => (
-                <button key={i} className={idx === i ? 'here' : ''} onClick={() => select(i)}>
-                  <div className="t-index">
-                    {done(e) >= (e.target || 3) ? <Check size={16} /> : String(i + 1).padStart(2, '0')}
-                  </div>
-                  <div>
-                    <strong>{e.name}</strong>
-                    <small>
-                      {e.group ? e.group + ' · ' : ''}
-                      {done(e) > 0
-                        ? done(e) + ' / ' + (e.target || 3) + ' sets'
-                        : (e.target || 3) + ' sets × ' + (e.reps || 8) + ' reps'}
-                    </small>
-                  </div>
-                  <ChevronRight size={17} />
-                </button>
-              ))}
-            </div>
-            <button className="btn t-add" onClick={() => modal('add')}>
-              <Plus size={17} /> Add exercise
-            </button>
-          </section>
+          {m && (
+            <section className="panel t-queue">
+              <div className="between">
+                <h3>
+                  Exercises <span>{w.exercises.length}</span>
+                </h3>
+                <div className="row">
+                  {active && (
+                    <button className="gl-link" onClick={editActive}>
+                      Edit workout
+                    </button>
+                  )}
+                  {m && (
+                    <button
+                      className="gl-link t-add-top"
+                      aria-label="Add exercise"
+                      onClick={() => modal('add')}
+                    >
+                      <Plus size={17} /> Add
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="t-list">
+                {w.exercises.map((e, i) => (
+                  <button key={i} className={idx === i ? 'here' : ''} onClick={() => select(i)}>
+                    <div className="t-index">
+                      {done(e) >= (e.target || 3) ? <Check size={16} /> : String(i + 1).padStart(2, '0')}
+                    </div>
+                    <div>
+                      <strong>{e.name}</strong>
+                      <small>
+                        {e.group ? e.group + ' · ' : ''}
+                        {e.load && e.load !== 'total' && loadNames[e.load] + ' · '}
+                        {done(e) > 0
+                          ? done(e) + ' / ' + (e.target || 3) + ' sets'
+                          : (e.target || 3) +
+                            (e.target === 1 ? ' set × ' : ' sets × ') +
+                            (e.reps || 8) +
+                            ' reps'}
+                      </small>
+                    </div>
+                    <ChevronRight size={17} />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {active ? (
             <section className="panel t-summary">
               <div className="between">
@@ -743,10 +777,10 @@ export default function Train({
                 </div>
                 <div>
                   <b>
-                    {nfmt(sum(w, unit))}
-                    <small> {unit}</small>
+                    {nfmt(volume || totalReps)}
+                    {volume > 0 && <small> {unit}</small>}
                   </b>
-                  <p>Volume incl. warm-ups</p>
+                  <p>{volume ? 'Volume' : 'Reps'} incl. warm-ups</p>
                 </div>
               </div>
               <button className="gl-link t-discard" onClick={() => modal('discard')}>
@@ -819,15 +853,15 @@ export default function Train({
           </div>
         </Modal>
       )}
-      {(dialog === 'add' || dialog === 'edit') && (
-        <MovementForm
-          close={close}
-          save={saveMovement}
-          add={dialog === 'add'}
-          move={dialog === 'add' ? { ...lift('', unit), weight: undefined } : m}
-          recents={recent.flatMap((s) => s.exercises.map((x) => x.name))}
+      {(dialog === 'add' || dialog === 'quick') && (
+        <ExercisePicker
+          log={log}
+          title={dialog === 'quick' ? 'Start with an exercise' : 'Add exercise'}
+          onClose={close}
+          onPick={saveMovement}
         />
       )}
+      {dialog === 'edit' && <MovementForm close={close} save={saveMovement} move={m} log={log} />}
       {dialog === 'capture' && (
         <Capture
           name={m.name}
@@ -876,7 +910,7 @@ export default function Train({
           <div className="stack">
             <h3>{w.name}</h3>
             <p>
-              {n} {n === 1 ? 'set' : 'sets'} · {nfmt(sum(w, unit))} {unit} · {fmt(elapsed(w, clock))}
+              {n} {n === 1 ? 'set' : 'sets'} · {totalLabel} · {fmt(elapsed(w, clock))}
             </p>
             {n ? (
               <button className="btn primary" onClick={finish}>
@@ -970,38 +1004,44 @@ function SetForm({
         className="stack"
         onSubmit={(e) => {
           e.preventDefault()
-          save(s)
+          save(move.load === 'bodyweight' ? { ...s, weight: 0 } : s)
         }}
       >
         <div className="gl-grid2">
-          {(['weight', 'reps', 'seconds', 'watts', 'effort'] as const).map((k, i) => (
-            <label className="field" key={k}>
-              {
-                ['Weight (' + move.unit + ')', 'Reps', 'Work (seconds)', 'Power (watts)', 'Effort (0–10)'][
-                  i
-                ]
-              }
-              <input
-                required={i < 2}
-                type="number"
-                min={i === 1 ? 1 : 0}
-                step={i === 1 ? 1 : 'any'}
-                max={[100000, 10000, 86400, 1000000, 10][i]}
-                value={s[k] ?? ''}
-                onChange={(e) =>
-                  set({
-                    ...s,
-                    [k]: e.target.value === '' ? undefined : +e.target.value,
-                    ...(k === 'weight' && s.watts != null
-                      ? { watts: undefined, note: cleanNote(s.note) }
-                      : k === 'watts'
-                        ? { note: cleanNote(s.note) }
-                        : {}),
-                  })
+          {(['weight', 'reps', 'seconds', 'watts', 'effort'] as const).map((k, i) =>
+            k === 'weight' && move.load === 'bodyweight' ? null : (
+              <label className="field" key={k}>
+                {
+                  [
+                    'Weight (' + move.unit + ')',
+                    'Reps',
+                    'Work (seconds)',
+                    'Power (watts)',
+                    'Effort (0–10)',
+                  ][i]
                 }
-              />
-            </label>
-          ))}
+                <input
+                  required={i < 2}
+                  type="number"
+                  min={i === 1 ? 1 : 0}
+                  step={i === 1 ? 1 : 'any'}
+                  max={[100000, 10000, 86400, 1000000, 10][i]}
+                  value={s[k] ?? ''}
+                  onChange={(e) =>
+                    set({
+                      ...s,
+                      [k]: e.target.value === '' ? undefined : +e.target.value,
+                      ...(k === 'weight' && s.watts != null
+                        ? { watts: undefined, note: cleanNote(s.note) }
+                        : k === 'watts'
+                          ? { note: cleanNote(s.note) }
+                          : {}),
+                    })
+                  }
+                />
+              </label>
+            ),
+          )}
           <label className="field">
             Type
             <select

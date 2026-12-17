@@ -242,7 +242,7 @@
 .t-list {
   display: grid;
   gap: 4px;
-  margin: 16px -6px 12px;
+  margin: 12px -6px -3px;
 }
 .t-list button {
   display: grid;
@@ -293,12 +293,11 @@
 .t-shortcuts button:hover {
   background: var(--raised);
 }
-.t-add {
-  width: 100%;
-  background: transparent;
-  color: var(--blue);
-  border: 1px dashed #3e516a;
-  min-height: 46px;
+.t-add-top {
+  padding: 7px 10px;
+  min-height: 38px;
+  background: #1c3048;
+  border-radius: 10px;
 }
 .t-shortcuts {
   display: grid;
@@ -382,18 +381,6 @@
 .t-discard {
   color: var(--muted);
 }
-.t-search {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-.t-search button {
-  padding: 8px 11px;
-  background: var(--raised);
-  color: var(--blue);
-  border-radius: 9px;
-  font-size: 13px;
-}
 @media (max-width: 980px) {
   .t-layout {
     grid-template-columns: 1.6fr 1fr;
@@ -448,6 +435,14 @@
   }
   .t-page {
     gap: 16px;
+  }
+  .t-quick.btn {
+    min-width: 42px;
+    padding: 8px;
+    color: var(--blue);
+  }
+  .t-quick.btn span {
+    display: none;
   }
   .t-change.btn {
     display: none;

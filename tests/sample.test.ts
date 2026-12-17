@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { stringify } from 'yaml'
 import { blank } from '../src/model'
+import { latestBody } from '../src/body'
+import { names } from '../src/exercises'
 import { conversionPrompt, example, publicWorkouts } from '../src/sample'
 import { parse } from '../src/yaml'
 
@@ -13,7 +15,18 @@ test('in-app prompt, example file and documentation show the same importable wor
   assert.ok(conversionPrompt.includes(file))
   const snippets = Array.from(docs.matchAll(/```yaml\n([\s\S]*?)```/g), (m) => m[1])
   assert.equal(snippets[0], file)
+  const profile = latestBody(parse(snippets[2]).entries)
+  assert.equal(profile.weight?.amount, 82)
+  assert.equal(profile.height?.amount, 178)
+  for (const name of names) assert.ok(conversionPrompt.includes(name))
   const workout = parse(file).workouts[0]
+  assert.deepEqual(
+    workout.exercises[1].sets.map((s) => [s.weight, s.reps]),
+    [
+      [0, 9],
+      [0, 7],
+    ],
+  )
   assert.equal(workout.name, 'Upper A')
   assert.deepEqual(
     workout.exercises[0].sets.map((s) => [s.weight, s.reps]),
@@ -72,4 +85,15 @@ test('workout-only export preserves completed sets and strips private fields at 
     type: 'work',
   })
   assert.deepEqual(log, before)
+})
+
+test('camera watt estimates retain context in full backups and stay out of shared sets', () => {
+  const log = parse(example)
+  const set = log.workouts[0].exercises[0].sets[0]
+  set.watts = 324
+  set.note = 'Estimated mean bar power, sample on one ascent.'
+  const shared = parse(stringify(publicWorkouts(log)))
+  assert.equal(shared.workouts[0].exercises[0].sets[0].watts, undefined)
+  assert.equal(set.watts, 324)
+  assert.ok(!JSON.stringify(shared).includes('one ascent'))
 })

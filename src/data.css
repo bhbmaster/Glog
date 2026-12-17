@@ -169,6 +169,17 @@
   background: var(--raised);
   line-height: 1.45;
 }
+.gd-coverage {
+  font-size: 13px;
+  color: var(--muted);
+}
+.gd-coverage summary {
+  color: var(--blue);
+  font-weight: 560;
+}
+.gd-coverage p {
+  margin-top: 6px;
+}
 .gd-body {
   overflow-wrap: anywhere;
 }

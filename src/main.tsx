@@ -23,6 +23,7 @@ import Daily from './Daily'
 import Plan from './Plan'
 import Data from './Data'
 import Settings from './Settings'
+import Profile from './Profile'
 import SessionDetail from './SessionDetail'
 
 const nav = [
@@ -64,6 +65,7 @@ function App() {
   const [page, setPage] = useState(getPage),
     [date, setDate] = useState(day()),
     [show, setShow] = useState(false),
+    [profile, setProfile] = useState(''),
     [view, setView] = useState(''),
     [alert, problem] = useState(''),
     [msg, flash] = useState(''),
@@ -200,6 +202,7 @@ function App() {
     }
     setView('')
     setShow(false)
+    setProfile('')
     setDemo(!demo)
     problem('')
     current.current = demo ? real.current : sample()
@@ -281,6 +284,7 @@ function App() {
     )
   const active = log.workouts.find((s) => s.active)
   const props = { log, update, toast }
+  const openProfile = () => setProfile(day())
   return (
     <>
       <header className="gl-top">
@@ -367,11 +371,14 @@ function App() {
             demo={demo ? undefined : swap}
           />
         )}
-        {page === 'Daily' && <Daily key={date} {...props} initialDate={date} openSession={setView} />}
+        {page === 'Daily' && (
+          <Daily key={date} {...props} initialDate={date} openSession={setView} openProfile={setProfile} />
+        )}
         {page === 'Plan' && <Plan {...props} start={start} />}
         {page === 'Progress' && (
           <Progress
             {...props}
+            openProfile={openProfile}
             openSession={setView}
             openDay={(d) => go('Daily', d)}
             demo={demo ? undefined : swap}
@@ -382,6 +389,7 @@ function App() {
       {show && (
         <Settings
           {...props}
+          openProfile={openProfile}
           close={() => setShow(false)}
           lock={() => {
             if (status === 'ready') location.reload()
@@ -394,6 +402,7 @@ function App() {
         />
       )}
       {view && <SessionDetail {...props} id={view} start={start} onClose={() => setView('')} />}
+      {profile && <Profile {...props} initialDate={profile} onClose={() => setProfile('')} />}
       <div role="status" aria-live="polite" className={msg ? 'gl-toast' : ''}>
         {msg}
       </div>

@@ -138,6 +138,11 @@
   display: flex;
   align-items: center;
 }
+.sd-swap {
+  min-height: 40px;
+  margin-block: -8px -4px;
+  padding-inline: 6px;
+}
 .sd-movement > .between {
   margin: -6px -6px -5px 0;
 }
@@ -184,15 +189,19 @@
 .sd-extra-fields[hidden] {
   display: none;
 }
-.sd-add {
+.sd-correction {
   display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
+  font-size: 13px;
+  color: var(--amber);
+  cursor: pointer;
+  min-height: 44px;
 }
-.sd-add .field {
-  flex: 1;
-  min-width: min(100%, 165px);
+.sd-correction input {
+  flex: none;
+  width: 19px;
+  height: 19px;
 }
 .sd-commit {
   position: sticky;

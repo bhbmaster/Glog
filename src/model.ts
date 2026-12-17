@@ -84,6 +84,7 @@ export type Settings = {
   minutes?: number
   equipment?: string
   hidePrivate?: boolean
+  skipSquats?: boolean
 }
 export type Log = {
   glog: 1
@@ -98,6 +99,14 @@ export type Props = { log: Log; update: Update; toast: (msg: string) => void }
 export type Start = (r: Routine | Session) => void
 export function uid() {
   return crypto.randomUUID()
+}
+// The source calendar day is authoritative. Within it, compare absolute times
+// so offsets on imported sessions do not change which session is most recent.
+export function newestSession(a: Pick<Session, 'date' | 'start'>, b: Pick<Session, 'date' | 'start'>) {
+  return (
+    b.date.localeCompare(a.date) ||
+    (a.start && b.start ? Date.parse(b.start) - Date.parse(a.start) : Number(!!b.start) - Number(!!a.start))
+  )
 }
 export function day(d = new Date()) {
   return [

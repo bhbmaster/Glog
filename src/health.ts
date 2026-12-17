@@ -8,6 +8,7 @@ export type HealthOptions = {
   to: string
   workouts: boolean
   weight: boolean
+  height?: boolean
   sleep: boolean
 }
 export type HealthPreview = {
@@ -145,6 +146,27 @@ function healthReader(options: HealthOptions) {
         date: start.date,
         amount: unit === 'g' ? amount / 1000 : amount,
         unit: unit === 'g' ? 'kg' : unit,
+        time: start.time,
+      })
+    } else if (tag.name === 'Record' && options.height && a.type === 'HKQuantityTypeIdentifierHeight') {
+      const start = stamp(a.startDate)
+      const amount = Number(a.value)
+      if (
+        !start ||
+        !Number.isFinite(amount) ||
+        amount <= 0 ||
+        amount > Number.MAX_SAFE_INTEGER ||
+        !['cm', 'in', 'm', 'mm', 'ft'].includes(a.unit)
+      )
+        return skip('A height has invalid units, value or date.')
+      add({
+        id: 'apple-height-' + start.ms,
+        kind: 'body',
+        source,
+        name: 'Height',
+        date: start.date,
+        amount,
+        unit: a.unit,
         time: start.time,
       })
     } else if (

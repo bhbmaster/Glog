@@ -176,6 +176,41 @@
   border-top: 1px solid var(--line);
   margin-top: 3px;
 }
+.pg-relative {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+}
+.pg-relative strong {
+  font-size: 15px;
+  letter-spacing: -0.025em;
+}
+.pg-body .pg-halves p {
+  grid-column: 1 / -1;
+}
+.pg-body .pg-grouptotal b {
+  font-size: clamp(18px, 3vw, 23px);
+}
+@media (min-width: 740px) {
+  .pg-body {
+    grid-template-columns: minmax(145px, 0.36fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .pg-body .between {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .pg-body .pg-halves {
+    grid-template-columns: 1fr 1fr minmax(120px, 1.2fr);
+    align-items: center;
+  }
+  .pg-body .pg-halves p {
+    grid-column: auto;
+    text-wrap: balance;
+  }
+}
 .pg-compare {
   display: flex;
   gap: 8px 12px;

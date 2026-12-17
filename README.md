@@ -8,6 +8,24 @@ Glog is a phone and desktop training journal. There is no account or log server.
 
 Check the movement, weight and reps before lifting. The starter routine is an editable example. Tap **Start workout** to time the whole session or **Log set** to start timing at the first recorded set. Adjust either number with the minus and plus controls or type a value. Each tap saves a completion time and starts the rest countdown. Use **Undo** or open a saved set to correct it. **Finish** closes the session.
 
+For a single lift, tap **+** next to **Start workout**. Pick an exercise and tap **Log set**. During a workout, **+ Add** goes straight to the next movement. Recent choices remember your last working weight and reps. The next set keeps the previous working rep count, even if it differed from the target.
+
+## Exercise library
+
+Browse 163 movements by body area, or type a few words such as `db curls`, `wide pull ups`, `decline bicycle` or `machine lateral raise`. Tap a result to use it, or the sliders to change the unit or load type. **Custom** accepts your own names. Use **Plan → Skip squats** when generating a block to substitute alternatives like leg press. Saving the block remembers the choice.
+
+Grip, angle and equipment are part of the exercise name. A wide-grip pull-up and a narrow-grip pull-up have independent histories. Search aliases help you find movements without renaming old records. Use the same name and load type consistently across imports. See the [load conventions](docs/yaml.md#loads-and-variations).
+
+The catalog draws on [StrengthLog’s exercise directory](https://www.strengthlog.com/exercise-directory/) and ACE’s guides to [pull-ups](https://www.acefitness.org/resources/everyone/exercise-library/191/pull-ups/), [front raises](https://www.acefitness.org/resources/everyone/exercise-library/54/front-raise/), [lateral raises](https://www.acefitness.org/resources/everyone/exercise-library/26/lateral-raise/) and [seated overhead presses](https://www.acefitness.org/resources/everyone/exercise-library/45/seated-overhead-press/). Search `vertical raise` to see multiple shoulder movements and select the one you performed.
+
+## Body profile
+
+Open **Settings → Body profile**. Enter either weight or height, or both. Use lb or kg and feet/inches or cm. Glog stores dated readings alongside other daily entries. **Daily → Weight** is a shortcut for weigh-ins. Edit a measurement on its date in **Daily**. Apple Health file import can bring in weight and height independently.
+
+**Progress → Timeline** shows the latest readings and weight change. **Progress → Training** compares your top external load with your latest recorded weight as of that workout. For a pair of dumbbells it uses both weights. A later weigh-in does not change a past ratio. Private mode hides body stats and ratios. Workout-only exports omit body entries.
+
+## Other features
+
 - **Train** includes plate loading, per-hand and assisted exercises, warm-ups, paired movements, rest, pause, editing and optional photo or video review. Actual work time needs a recorded duration. Watts need a device reading or a calibrated ascent estimate. Recorded media stays temporary.
 - **Progress** compares matched sets, personal records, blocks, daily trends and history. Working volume excludes warm-ups. The live workout total includes them. The sample log in Settings runs separately from your own.
 - **Daily** records meals, supplements, phases, lab results, weight, sleep and notes. Photos can be reviewed with an ingredient and portion calculator. Automatic recognition depends on browser support for on-device image input. The optional external AI workflow is manual. Check any estimate before saving.

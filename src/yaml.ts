@@ -1,4 +1,5 @@
 import { isAlias, isMap, isScalar, isSeq, Lexer, parseDocument } from 'yaml'
+import { publicWorkouts } from './sample'
 import {
   blank,
   type Entry,
@@ -119,8 +120,11 @@ function list<T>(item: Reader<T>): Reader<T[]> {
     return v.map((x, i) => item(x, p + '[' + i + ']', d))
   }
 }
+function missing(value: unknown) {
+  return value == null || (typeof value === 'string' && !value.trim())
+}
 function opt<T>(read: Reader<T>): Reader<T | undefined> {
-  return (v, p, d) => (v === undefined ? undefined : read(v, p, d))
+  return (v, p, d) => (missing(v) ? undefined : read(v, p, d))
 }
 function fallback<T>(read: Reader<T>, value: T): Reader<T> {
   return (v, p, d) => (v === undefined ? value : read(v, p, d))
@@ -281,6 +285,7 @@ const settings = fields<Settings>({
   minutes: opt(number(1, 1440)),
   equipment: info,
   hidePrivate: opt(bool),
+  skipSquats: opt(bool),
 })
 const deleted: Reader<Log['deleted']> = (v, p) => {
   const out: Log['deleted'] = {}
@@ -302,10 +307,58 @@ const source = fields<Log>({
   deleted,
 })
 
+// Fill only unambiguous gaps in external documents before the regular
+// validator runs. Keep strict validation for the log we write to disk.
+function completeImport(input: Dict) {
+  // An import that relies on filling gaps may be merged, but must never
+  // qualify as a complete backup for replacing the device's log.
+  let complete = true
+  function fill(row: Dict, key: string, value: unknown) {
+    if (!missing(row[key])) return
+    complete = false
+    row[key] = value
+  }
+  const displayUnit = (input.settings as Dict | undefined)?.unit ?? defaults.unit
+  function rows(value: unknown, visit: (row: Dict) => void) {
+    if (!Array.isArray(value)) return
+    for (const row of value) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue
+      visit(row)
+    }
+  }
+  function omitEmptyId(row: Dict) {
+    if (missing(row.id)) {
+      complete = false
+      delete row.id
+    }
+  }
+  function exercises(row: Dict) {
+    omitEmptyId(row)
+    rows(row.exercises, (move) => {
+      fill(move, 'sets', [])
+      const body = move.load === 'bodyweight'
+      if (body) fill(move, 'unit', displayUnit)
+      rows(move.sets, (set) => {
+        omitEmptyId(set)
+        if (body) fill(set, 'weight', 0)
+      })
+    })
+  }
+  rows(input.entries, omitEmptyId)
+  rows(input.routines, exercises)
+  rows(input.workouts, (row) => {
+    fill(row, 'name', 'Workout')
+    fill(row, 'exercises', [])
+    exercises(row)
+  })
+  return complete
+}
+
 // Fingerprint unlabelled source rows. Sorting keys makes the ID independent
 // of YAML formatting. Use the original clock strings before local conversion.
 function canonical(value: unknown): string {
   return JSON.stringify(value, (_, v) => {
+    if (missing(v)) return undefined // Blank optional YAML fields match omissions.
     if (!v || typeof v !== 'object' || Array.isArray(v)) return v
     return Object.fromEntries(
       Object.keys(v)
@@ -376,6 +429,9 @@ function validate(input: Dict): Log {
   return log
 }
 
+// Remember the scope of a parsed transfer without putting import metadata
+// into the log, its YAML backups or newly constructed full documents.
+const workoutTransfers = new WeakSet<Log>()
 export function parse(text: string, onFullBackup?: (full: boolean) => void): Log {
   let input: Dict
   try {
@@ -397,10 +453,13 @@ export function parse(text: string, onFullBackup?: (full: boolean) => void): Log
       bad('YAML', 'File is too complex. Use the structure shown in the example.')
     throw error
   }
+  const complete = completeImport(input)
   const log = validate(input)
+  if (Object.hasOwn(input, 'workouts') && Object.keys(input).length === 2) workoutTransfers.add(log)
   const controls = input.settings as Dict | undefined
   onFullBackup?.(
-    [...groups, 'deleted'].every((k) => Object.hasOwn(input, k)) &&
+    complete &&
+      [...groups, 'deleted'].every((k) => Object.hasOwn(input, k)) &&
       !!controls &&
       Object.keys(defaults).every((k) => Object.hasOwn(controls, k)),
   )
@@ -439,6 +498,15 @@ function label(row: Row) {
   return ('date' in row ? row.date + ' · ' : '') + row.name.slice(0, 80)
 }
 
+// A workout-only export intentionally leaves some fields out. Re-importing
+// the exact projection should never create a conflict or erase private notes.
+function sameProjection(current: Log, incoming: Log, local: Row, contents: string) {
+  if (!workoutTransfers.has(incoming) || !('date' in local && 'exercises' in local) || local.active)
+    return false
+  const projected = publicWorkouts({ ...current, workouts: [local] }).workouts[0]
+  return canonical(projected) === contents
+}
+
 // Record-level merge. Clocks on two devices can disagree, so never replace
 // a different record solely because one timestamp looks newer.
 export function merge(current: Log, incoming: Log, prefer: 'local' | 'incoming' = 'local') {
@@ -459,7 +527,11 @@ export function merge(current: Log, incoming: Log, prefer: 'local' | 'incoming' 
     for (const row of incoming[group]) {
       const old = rows.get(row.id)
       if (old) {
-        if (old.group === group && canonical(old.row) === canonical(row)) {
+        const contents = canonical(row)
+        if (
+          old.group === group &&
+          (canonical(old.row) === contents || sameProjection(current, incoming, old.row, contents))
+        ) {
           duplicates++
           continue
         }

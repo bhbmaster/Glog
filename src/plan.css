@@ -34,6 +34,24 @@
   font-size: 13px;
   font-weight: 500;
 }
+.pl-skip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 44px;
+  margin: -8px 0;
+}
+.pl-skip input {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.pl-skip small {
+  display: block;
+}
 .pl-caption,
 .pl-desc .muted,
 .pl-lifts small {
@@ -242,6 +260,14 @@
 .pl-modifiers {
   grid-template-columns: 2fr 1fr 1fr;
 }
+.pl-rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.pl-reps {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .pl-movement {
   background: var(--raised);
   border-radius: 14px;
@@ -326,7 +352,7 @@
   .pl-editor .pl-modifiers {
     grid-template-columns: 1fr 1fr;
   }
-  .pl-modifiers label:first-child {
+  .pl-modifiers:not(.pl-reps) label:first-child {
     grid-column: 1/-1;
   }
   .pl-editor .pl-targets {

@@ -65,6 +65,10 @@ function Template({ toast }: { toast: Props['toast'] }) {
         Give the prompt and your old log to an AI you trust. Paste its YAML here to review. Remove private
         details before sharing.
       </p>
+      <p className="muted">
+        Partial logs work too. Omit missing times, power or notes. A dated workout can have no sets. Only
+        known bodyweight sets can leave out weight and unit.
+      </p>
       <div className="gd-code">
         <div className="between">
           <span className="num">{prompt ? 'AI instructions' : 'example.yaml'}</span>
@@ -203,7 +207,7 @@ function ExportForm({ log, before = false, onSaved }: { log: Log; before?: boole
               <small>
                 {complete
                   ? count(complete, 'workout') +
-                    ' with names, identifiers, dates, movements, sets and times. Omits notes and daily records.'
+                    ' with names, identifiers, dates, movements, sets and times. Omits notes, camera power estimates and all daily records including height and weight.'
                   : 'Finish a workout to enable this option.'}
               </small>
             </span>
@@ -338,6 +342,45 @@ function RecordDetails({ item }: { item: unknown }) {
   return <pre tabIndex={0}>{text}</pre>
 }
 
+function Coverage({ incoming }: { incoming: Log }) {
+  const { workouts } = incoming
+  const { summaries, duration, sets, time, power } = useMemo(() => {
+    let summaries = 0,
+      duration = 0,
+      sets = 0,
+      time = 0,
+      power = 0
+    for (const w of workouts) {
+      if (!w.exercises.some((m) => m.sets.length)) summaries++
+      if (w.seconds != null || (w.start && w.end)) duration++
+      for (const m of w.exercises)
+        for (const s of m.sets) {
+          sets++
+          if (s.time) time++
+          if (s.watts != null) power++
+        }
+    }
+    return { summaries, duration, sets, time, power }
+  }, [workouts])
+  if (!workouts.length || (!summaries && duration === workouts.length && time === sets && power === sets))
+    return null
+  return (
+    <details className="gd-coverage">
+      <summary>{count(sets, 'set')} · Some details are missing</summary>
+      <p>
+        {duration} of {workouts.length} workouts include duration.
+        {summaries > 0 && ' ' + count(summaries, 'workout') + ' without sets will appear in history.'}
+      </p>
+      {!!sets && (
+        <p>
+          {time} of {sets} sets have a time and {power} have power readings.
+        </p>
+      )}
+      <p>You can still import this log. Stats use the available measurements.</p>
+    </details>
+  )
+}
+
 function Preview({ review, log, update, toast, done }: { review: Review; done: () => void } & Props) {
   const { incoming, full, name } = review
   const [prefer, setPrefer] = useState<Preference>('local')
@@ -378,6 +421,7 @@ function Preview({ review, log, update, toast, done }: { review: Review; done: (
           {count(incoming.routines.length, 'routine')}
         </p>
       </div>
+      <Coverage incoming={incoming} />
       {full && (
         <label className="field">
           Import mode
@@ -436,6 +480,12 @@ function Preview({ review, log, update, toast, done }: { review: Review; done: (
                   <option value="incoming">Use the file’s version</option>
                 </select>
               </label>
+              {prefer === 'incoming' && (
+                <p className="gd-note">
+                  Each conflicting record will be replaced in full. Local details omitted from the file,
+                  including notes, will be lost.
+                </p>
+              )}
             </div>
           )}
         </>

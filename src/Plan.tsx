@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   Check,
   ChevronRight,
@@ -18,20 +19,14 @@ import {
   X,
 } from 'lucide-react'
 import type { Log, Load, Movement, Props, Routine, Session, Start, Unit } from './model'
-import { convert, iso, uid } from './model'
+import { convert, iso, uid, newestSession } from './model'
 import { buildPlan, equipmentTypes, estimate, goals, progress, shortVersion } from './planner'
 import type { PlanPrefs } from './planner'
-import { loadFor, names } from './exercises'
+import { loadNames, renamedMovement } from './picker'
+import ExercisePicker from './ExercisePicker'
 import Modal from './Modal'
 import './plan.css'
 
-const loads: Record<Load, string> = {
-  total: 'Total weight',
-  each: 'Per dumbbell',
-  added: 'Added load',
-  assisted: 'Assistance',
-  bodyweight: 'Bodyweight',
-}
 const quantity = (r: Routine) => r.exercises.reduce((sum, e) => sum + (e.target || 3), 0)
 const size = (r: Routine, log: Log) => quantity(r) + ' sets · ~' + estimate(log, r) + ' min'
 function weightText(m: Movement) {
@@ -39,9 +34,6 @@ function weightText(m: Movement) {
   if (m.weight === undefined) return 'Pick weight'
   const suffix = { total: '', each: ' each', added: ' added', assisted: ' assist' }[m.load ?? 'total']
   return m.weight + ' ' + m.unit + suffix
-}
-function newMovement(unit: Unit): Movement {
-  return { name: '', unit, load: 'total', target: 3, reps: 8, sets: [], step: unit === 'lb' ? 5 : 2.5 }
 }
 function fromWorkout(w: Session): Routine {
   return {
@@ -76,6 +68,7 @@ function defaultPrefs(log: Log): PlanPrefs {
     equipment: equipment && equipmentTypes.includes(equipment) ? equipment : 'Full gym',
     block: newBlock(log),
     exclude: [],
+    skipSquats: !!log.settings.skipSquats,
   }
 }
 
@@ -136,8 +129,14 @@ function Generator({ log, update, toast, done }: { done: (id: string) => void } 
     if (
       !update((next) => {
         next.routines.unshift(...routines.map((x) => ({ ...x, updated: iso() })))
-        const { goal, equipment, days, minutes } = prefs
-        Object.assign(next.settings, { goal, equipment, days, minutes })
+        const { goal, equipment, days, minutes, skipSquats } = prefs
+        Object.assign(next.settings, {
+          goal,
+          equipment,
+          days,
+          minutes,
+          skipSquats: skipSquats || undefined,
+        })
       })
     )
       return
@@ -175,6 +174,17 @@ function Generator({ log, update, toast, done }: { done: (id: string) => void } 
               <option key={x}>{x}</option>
             ))}
           </select>
+        </label>
+        <label className="pl-skip">
+          <input
+            type="checkbox"
+            checked={prefs.skipSquats}
+            onChange={(e) => setPrefs({ ...prefs, skipSquats: e.target.checked })}
+          />
+          <span>
+            Skip squats
+            {prefs.skipSquats && <small className="pl-caption">Remembered when you save this block.</small>}
+          </span>
         </label>
         <div>
           <div className="between">
@@ -313,6 +323,7 @@ function Editor({
   const [r, setR] = useState(initial)
   const [confirm, setConfirm] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [pickIndex, setPickIndex] = useState<number | null>(null)
   const editing = log.routines.some((x) => x.id === r.id)
   function patch(i: number, change: Partial<Movement>) {
     setR({ ...r, exercises: r.exercises.map((x, j) => (i === j ? { ...x, ...change } : x)) })
@@ -343,7 +354,7 @@ function Editor({
     )
       setFailed(true)
   }
-  return (
+  const editor = (
     <Modal title={editing ? 'Edit routine' : 'New routine'} onClose={close} wide>
       <form className="pl-editor stack" onSubmit={submit}>
         <div className="pl-pair">
@@ -372,13 +383,6 @@ function Editor({
           {[...new Set(log.routines.map((x) => x.block).filter(Boolean))].map((b) => (
             <option key={b} value={b} />
           ))}
-        </datalist>
-        <datalist id="pl-movements">
-          {[...new Set([...log.workouts.flatMap((w) => w.exercises.map((m) => m.name)), ...names])].map(
-            (n) => (
-              <option key={n} value={n} />
-            ),
-          )}
         </datalist>
         <p className="pl-caption">
           Use the same group letter for exercises in a superset. Leave weight blank to choose it during
@@ -417,19 +421,27 @@ function Editor({
                 </button>
               </div>
             </div>
-            <input
-              aria-label={'Exercise ' + (i + 1) + ' name'}
-              list="pl-movements"
-              value={m.name}
-              required
-              maxLength={150}
-              placeholder="Find or type an exercise"
-              onChange={(e) => {
-                const name = e.target.value
-                patch(i, names.includes(name) ? { name, load: loadFor(name), weight: undefined } : { name })
-              }}
-            />
-            <div className="pl-targets">
+            <div className="pl-rename">
+              <input
+                aria-label={'Exercise ' + (i + 1) + ' name'}
+                value={m.name}
+                required
+                maxLength={150}
+                placeholder="Exercise name"
+                onChange={(e) => {
+                  patch(i, renamedMovement(m, e.target.value))
+                }}
+              />
+              <button
+                className="gl-link"
+                type="button"
+                aria-label={'Swap exercise ' + (i + 1)}
+                onClick={() => setPickIndex(i)}
+              >
+                <ArrowLeftRight size={15} /> Swap
+              </button>
+            </div>
+            <div className={'pl-targets' + (m.load === 'bodyweight' ? ' pl-reps' : '')}>
               <label className="field">
                 Sets
                 <input
@@ -458,71 +470,79 @@ function Editor({
                   onChange={(e) => patch(i, { reps: e.target.value ? e.target.valueAsNumber : undefined })}
                 />
               </label>
-              <label className="field">
-                Weight
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  max="100000"
-                  step="any"
-                  disabled={m.load === 'bodyweight'}
-                  value={m.load === 'bodyweight' ? 0 : (m.weight ?? '')}
-                  placeholder="—"
-                  onChange={(e) =>
-                    patch(i, { weight: e.target.value ? e.target.valueAsNumber : undefined })
-                  }
-                />
-              </label>
-              <label className="field">
-                Unit
-                <select
-                  value={m.unit}
-                  onChange={(e) => {
-                    const unit = e.target.value as Unit
-                    patch(i, {
-                      unit,
-                      step: unit === 'lb' ? 5 : 2.5,
-                      weight:
-                        m.weight === undefined
-                          ? undefined
-                          : Math.round(convert(m.weight, m.unit, unit) * 100) / 100,
-                    })
-                  }}
-                >
-                  <option>lb</option>
-                  <option>kg</option>
-                </select>
-              </label>
+              {m.load !== 'bodyweight' && (
+                <>
+                  <label className="field">
+                    {m.load && m.load !== 'total' ? loadNames[m.load] : 'Weight'}
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      max="100000"
+                      step="any"
+                      value={m.weight ?? ''}
+                      placeholder="—"
+                      onChange={(e) =>
+                        patch(i, { weight: e.target.value ? e.target.valueAsNumber : undefined })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    Unit
+                    <select
+                      value={m.unit}
+                      onChange={(e) => {
+                        const unit = e.target.value as Unit
+                        patch(i, {
+                          unit,
+                          step: unit === 'lb' ? 5 : 2.5,
+                          weight:
+                            m.weight === undefined
+                              ? undefined
+                              : Math.round(convert(m.weight, m.unit, unit) * 100) / 100,
+                        })
+                      }}
+                    >
+                      <option>lb</option>
+                      <option>kg</option>
+                    </select>
+                  </label>
+                </>
+              )}
             </div>
-            <div className="pl-modifiers">
+            <div className={'pl-modifiers' + (m.load === 'bodyweight' ? ' pl-reps' : '')}>
               <label className="field">
                 Load
                 <select
                   value={m.load ?? 'total'}
-                  onChange={(e) => patch(i, { load: e.target.value as Load, weight: undefined })}
+                  onChange={(e) =>
+                    patch(i, { load: e.target.value as Load, weight: undefined, step: undefined })
+                  }
                 >
-                  {Object.entries(loads).map(([k, v]) => (
+                  {Object.entries(loadNames).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
                     </option>
                   ))}
                 </select>
               </label>
-              <label className="field">
-                Step
-                <input
-                  type="number"
-                  min="0.001"
-                  max="100000"
-                  step="any"
-                  inputMode="decimal"
-                  disabled={m.load === 'bodyweight'}
-                  value={m.step ?? ''}
-                  placeholder="Auto"
-                  onChange={(e) => patch(i, { step: e.target.value ? e.target.valueAsNumber : undefined })}
-                />
-              </label>
+              {m.load !== 'bodyweight' && (
+                <label className="field">
+                  Step
+                  <input
+                    type="number"
+                    min="0.001"
+                    max="100000"
+                    step="any"
+                    inputMode="decimal"
+                    value={m.step ?? ''}
+                    placeholder="Auto"
+                    onChange={(e) =>
+                      patch(i, { step: e.target.value ? e.target.valueAsNumber : undefined })
+                    }
+                  />
+                </label>
+              )}
               <label className="field">
                 Group
                 <input
@@ -535,11 +555,7 @@ function Editor({
             </div>
           </section>
         ))}
-        <button
-          type="button"
-          className="btn"
-          onClick={() => setR({ ...r, exercises: [...r.exercises, newMovement(log.settings.unit)] })}
-        >
+        <button type="button" className="btn" onClick={() => setPickIndex(r.exercises.length)}>
           <Plus size={17} /> Add exercise
         </button>
         <label className="field">
@@ -590,6 +606,27 @@ function Editor({
       </form>
     </Modal>
   )
+  return (
+    <>
+      {editor}
+      {pickIndex !== null && (
+        <ExercisePicker
+          title={pickIndex === r.exercises.length ? 'Add exercise' : 'Swap exercise'}
+          log={log}
+          onClose={() => setPickIndex(null)}
+          onPick={(movement) => {
+            const exercises = [...r.exercises]
+            const previous = exercises[pickIndex]
+            exercises[pickIndex] = previous
+              ? { ...movement, target: previous.target ?? movement.target, group: previous.group }
+              : movement
+            setR({ ...r, exercises })
+            setPickIndex(null)
+          }}
+        />
+      )}
+    </>
+  )
 }
 
 function RoutineView({ log, r, start, edit }: { log: Log; r: Routine; start: Start; edit: () => void }) {
@@ -602,7 +639,8 @@ function RoutineView({ log, r, start, edit }: { log: Log; r: Routine; start: Sta
   const removed = base.exercises.length - view.exercises.length
   const past = log.workouts
     .filter((w) => !w.active && w.name === r.name && w.block === r.block)
-    .sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))[0]
+    .reverse()
+    .sort(newestSession)[0]
   return (
     <section className="panel pl-preview">
       <div className="between">
@@ -726,7 +764,8 @@ export default function Plan(props: Props & { start: Start }) {
   const group = routines.filter((r) => (r.block || '') === block)
   const history = log.workouts
     .filter((w) => !w.active && w.exercises.some((m) => m.sets.length))
-    .sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))
+    .reverse()
+    .sort(newestSession)
   const done = history.filter((w) => (w.block || '') === block && group.some((r) => r.name === w.name))
   const next = group[(group.findIndex((x) => x.name === done[0]?.name) + 1) % Math.max(1, group.length)]
   const chosen = group.find((r) => r.id === selected) || next
@@ -789,7 +828,7 @@ export default function Plan(props: Props & { start: Start }) {
           <button
             type="button"
             className="btn"
-            onClick={() => edit({ id: uid(), name: '', exercises: [newMovement(log.settings.unit)] })}
+            onClick={() => edit({ id: uid(), name: '', exercises: [] })}
           >
             <Plus size={17} /> New routine
           </button>

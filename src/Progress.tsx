@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, useEffect } from 'react'
 import type { Props, Entry, Session, Unit, Movement } from './model'
-import { convert, day } from './model'
+import { day, newestSession } from './model'
+import { formatHeight, heightCm, latestBody, relativeLoad, weightIn } from './body'
 import {
   compare,
   dayNumber,
@@ -22,7 +23,12 @@ import {
 } from 'lucide-react'
 import './progress.css'
 
-type P = Props & { openDay: (date: string) => void; openSession: (id: string) => void; demo?: () => void }
+type P = Props & {
+  openDay: (date: string) => void
+  openSession: (id: string) => void
+  openProfile: () => void
+  demo?: () => void
+}
 type ViewProps = Pick<P, 'openDay' | 'openSession' | 'demo'> & {
   sessions: Session[]
   entries: Entry[]
@@ -38,6 +44,8 @@ const dateText = (date: string, long = false) =>
     year: long ? 'numeric' : undefined,
   })
 const niceDate = (s: Session) => dateText(s.date, true) + (s.active ? ' · Live' : '')
+const byTime = (a?: string, b?: string) =>
+  a && b ? Date.parse(a) - Date.parse(b) : Number(!!a) - Number(!!b)
 const delta = (v: number) => (Math.abs(v) < 0.05 ? 'No change' : (v > 0 ? '+' : '−') + number(Math.abs(v)))
 const label = (unit: string, n: number) =>
   Math.abs(n) === 1 && ['sets', 'reps', 'items'].includes(unit) ? unit.slice(0, -1) : unit
@@ -491,6 +499,7 @@ function Training({
   const found = history.findIndex((row) => row.session.id === pin)
   const idx = found < 0 ? history.length - 1 : found
   const row = history[idx]
+  const relative = relativeLoad(entries, row.session, m, row.load, unit)
   const selectRow = (i: number) => {
     setPin(history[i].session.id)
     setBase('')
@@ -585,6 +594,15 @@ function Training({
             </span>
             <ArrowUpRight size={16} />
           </button>
+          {relative && (
+            <div className="pg-relative">
+              <strong>{number(relative.ratio, 2)}× body weight</strong>
+              <span className="pg-info">
+                {number(relative.load)} {unit} top load{kind === 'each' ? ' (both hands)' : ''} ÷{' '}
+                {number(relative.weight)} {unit} weighed on {dateText(relative.date, true)}
+              </span>
+            </div>
+          )}
           <div className="pg-divider" />
           {baseline && pair ? (
             <>
@@ -1032,9 +1050,12 @@ function History({
               <span>
                 {sum.sets ? (
                   <>
-                    {number(sum.volume)} {unit}
+                    {sum.volume > 0
+                      ? number(sum.volume) + ' ' + unit
+                      : number(sum.reps) + ' ' + label('reps', sum.reps)}
                     <small>
-                      {sum.sets} sets · {sum.reps} reps
+                      {sum.sets} {label('sets', sum.sets)}
+                      {sum.volume > 0 ? ' · ' + sum.reps + ' ' + label('reps', sum.reps) : ''}
                       {s.seconds ? ' · ' + Math.round(s.seconds / 60) + 'm' : ''}
                     </small>
                   </>
@@ -1061,6 +1082,53 @@ function track(title: string, suffix: string, color: string, gap: number): Track
 function add(t: Track, date: string, value?: number) {
   if (value != null) t.values.set(date, (t.values.get(date) ?? 0) + value)
 }
+function BodySummary({
+  entries,
+  unit,
+  openProfile,
+}: Pick<ViewProps, 'entries' | 'unit'> & Pick<P, 'openProfile'>) {
+  const { weight, height } = latestBody(entries)
+  const current = weight && weightIn(weight, unit)
+  const cm = height && heightCm(height)
+  const prior = weight && latestBody(entries, shift(weight.date, -1)).weight
+  const change = prior && current != null ? current - weightIn(prior, unit)! : undefined
+  return (
+    <section className="panel pg-card pg-body">
+      <div className="between">
+        <h2>Body stats</h2>
+        <button className="pg-link" onClick={openProfile}>
+          {weight || height ? 'Body profile' : 'Add measurements'} <ArrowUpRight size={15} />
+        </button>
+      </div>
+      {weight || height ? (
+        <div className="pg-halves">
+          <div className="pg-grouptotal">
+            <span className="pg-info">Latest weight</span>
+            <b>{current != null ? number(current, 2) + ' ' + unit : '—'}</b>
+            {weight && <span className="pg-info">{dateText(weight.date, true)}</span>}
+          </div>
+          <div className="pg-grouptotal">
+            <span className="pg-info">Height</span>
+            <b>{cm != null ? formatHeight(cm, unit) : '—'}</b>
+            {height && <span className="pg-info">{dateText(height.date, true)}</span>}
+          </div>
+          {prior && change != null && (
+            <p className="pg-info">
+              Weight change · {delta(change)}
+              {Math.abs(change) >= 0.05 ? ' ' + unit : ''} since {dateText(prior.date, true)}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="pg-info">
+          Track height and weight here. A weigh-in also lets you compare your top load with your body
+          weight.
+        </p>
+      )}
+    </section>
+  )
+}
+
 function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) {
   const [lab, setLab] = useState('')
   const [scope, setScope] = useState(0)
@@ -1084,6 +1152,7 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
       vol = track('Training volume', unit, 'blue', 14),
       duration = track('Training time', 'min', 'blue', 14)
     const weight = track('Body weight', unit, 'green', 14),
+      height = track('Height', unit === 'kg' ? 'cm' : 'in', 'green', 90),
       sleep = track('Sleep', 'h', 'green', 1)
     const protein = track('Protein', 'g', 'amber', 1),
       cal = track('Food energy', 'kcal', 'amber', 1)
@@ -1119,12 +1188,10 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
       if (e.kind === 'supplement') add(supp, e.date, 1)
       if (e.amount == null) continue
       const u = e.unit?.toLowerCase()
-      if (
-        e.kind === 'body' &&
-        /^(weight|body ?weight|scale weight|bw)$/i.test(e.name.trim()) &&
-        (u === 'lb' || u === 'kg' || u === 'lbs')
-      )
-        weight.values.set(e.date, convert(e.amount, u === 'kg' ? 'kg' : 'lb', unit))
+      const mass = weightIn(e, unit)
+      const cm = heightCm(e)
+      if (mass != null) weight.values.set(e.date, mass)
+      else if (cm != null) height.values.set(e.date, unit === 'kg' ? cm : cm / 2.54)
       else if (e.kind === 'sleep' && u && ['h', 'hr', 'hours', 'min', 'minutes'].includes(u))
         add(sleep, e.date, e.amount / (u.startsWith('m') ? 60 : 1))
       else if (e.kind === 'body' || e.kind === 'sleep') {
@@ -1136,7 +1203,7 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
     return {
       labs,
       cycles,
-      tracks: [vol, weight, protein, cal, duration, sleep, sets, supp, ...extra.values()].filter(
+      tracks: [vol, weight, protein, cal, duration, sleep, sets, supp, height, ...extra.values()].filter(
         (t) => t.values.size,
       ),
     }
@@ -1351,7 +1418,7 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
   )
 }
 
-export default function Progress({ log, openDay, openSession, demo }: P) {
+export default function Progress({ log, openDay, openSession, openProfile, demo }: P) {
   const [tab, switchTo] = useState('Training')
   const [month, setMonth] = useState('')
   const sessions = useMemo(
@@ -1359,16 +1426,19 @@ export default function Progress({ log, openDay, openSession, demo }: P) {
       log.workouts
         .filter((s) => !s.active || s.exercises.some((m) => m.sets.length))
         .slice()
-        .sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? '').localeCompare(b.start ?? '')),
+        .sort((a, b) => newestSession(b, a)),
     [log.workouts],
   )
-  const entries = useMemo(
-    () =>
-      log.entries
-        .filter((e) => !log.settings.hidePrivate || e.kind === 'meal' || e.kind === 'activity')
-        .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '')),
-    [log.entries, log.settings.hidePrivate],
-  )
+  const entries = useMemo(() => {
+    const today = day()
+    const now = Date.now()
+    return log.entries
+      .filter((e) => {
+        if (log.settings.hidePrivate) return e.kind === 'meal' || e.kind === 'activity'
+        return e.kind !== 'body' || (e.date <= today && (!e.time || Date.parse(e.time) <= now))
+      })
+      .sort((a, b) => a.date.localeCompare(b.date) || byTime(a.time, b.time))
+  }, [log.entries, log.settings.hidePrivate])
   const props = { sessions, entries, unit: log.settings.unit, openDay, openSession, demo }
   return (
     <div className="pg-app stack">
@@ -1401,7 +1471,12 @@ export default function Progress({ log, openDay, openSession, demo }: P) {
       ) : tab === 'History' ? (
         <History {...props} month={month} setMonth={setMonth} />
       ) : (
-        <Timeline {...props} />
+        <>
+          {!log.settings.hidePrivate && (
+            <BodySummary entries={entries} unit={props.unit} openProfile={openProfile} />
+          )}
+          <Timeline {...props} />
+        </>
       )}
     </div>
   )

@@ -1,0 +1,122 @@
+.ep-library {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  height: min(578px, calc(89dvh - 116px));
+  min-height: 225px;
+}
+.ep-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.ep-search > svg {
+  position: absolute;
+  left: 13px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.ep-search input {
+  padding: 10px 38px;
+  text-overflow: ellipsis;
+}
+.ep-search button {
+  position: absolute;
+  right: 2px;
+}
+.ep-filters {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.ep-filters button {
+  border-radius: 10px;
+  min-height: 36px;
+  background: var(--raised);
+  padding: 6px 10px;
+  color: #bdcbe1;
+  font-size: 13px;
+  font-weight: 530;
+}
+.ep-filters button[aria-pressed='true'] {
+  color: var(--blue);
+  background: #203a58;
+  box-shadow: inset 0 0 0 1px #375d86;
+}
+.ep-summary {
+  min-height: 44px;
+}
+.ep-summary button {
+  min-height: 42px;
+}
+.ep-results {
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #3c4f65 transparent;
+}
+.ep-results .btn {
+  overflow-wrap: anywhere;
+}
+.ep-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.ep-add {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  text-align: left;
+  padding: 10px 6px;
+  overflow-wrap: anywhere;
+}
+.ep-add > svg {
+  box-sizing: content-box;
+  border-radius: 50%;
+  padding: 5px;
+  color: var(--blue);
+  background: #1e3047;
+}
+.ep-add:hover strong {
+  color: var(--blue);
+}
+.ep-add small {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ep-add small svg {
+  color: var(--green);
+}
+.ep-row button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 465px) {
+  .ep-filters button {
+    flex: 1 1 20%;
+  }
+  .ep-add {
+    padding-left: 1px;
+    gap: 9px;
+  }
+  .ep-library {
+    height: min(610px, calc(89dvh - 97px));
+  }
+}
+@media (max-height: 475px) {
+  .ep-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .ep-search {
+    margin-bottom: 6px;
+  }
+}

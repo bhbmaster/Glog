@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parse as parseYAML } from 'yaml'
+import { parse as parseYAML, stringify as exportYAML } from 'yaml'
 import { blank, type Log } from '../src/model'
+import { publicWorkouts } from '../src/sample'
 import { MAX_BYTES, merge, parse, stringify } from '../src/yaml'
 
 // Mirrors the minimal format an AI converting another gym's export can supply.
@@ -20,7 +21,7 @@ workouts:
 test('minimal imports have stable IDs, including two identical sets', () => {
   const first = parse(workout)
   const session = first.workouts[0]
-  assert.ok(session.id)
+  assert.equal(session.id, 'workouts-1xprukw-3kwnqv-1')
   const sets = session.exercises[0].sets
   assert.equal(sets.length, 2)
   assert.ok(sets[0].id && sets[1].id)
@@ -32,6 +33,128 @@ test('minimal imports have stable IDs, including two identical sets', () => {
   assert.equal(result.added, 0)
   assert.equal(result.conflicts, 0)
   assert.deepEqual(result.log, first)
+})
+
+test('blank optional fields import like omissions and keep existing generated IDs', () => {
+  const sparse = workout
+    .replace('name: Upper A', 'name: Upper A\n    id: ""\n    note:\n    end: null\n    seconds: ~')
+    .replace('unit: lb', 'unit: lb\n        load: null\n        weight: null')
+    .replace('reps: 8', 'reps: 8, time: null, id: null, watts: null, effort: null')
+  assert.deepEqual(parse(sparse), parse(workout))
+  const quoted = parse(sparse.replace('watts: null', 'watts: ""').replace('load: null', 'load: " "'))
+  assert.equal(quoted.workouts[0].exercises[0].sets[0].watts, undefined)
+  assert.equal(quoted.workouts[0].exercises[0].load, undefined)
+  assert.deepEqual(quoted, parse(workout))
+  const body = 'glog: 1\nentries: [{date: 2026-03-15, kind: body, name: Height, amount: 180, unit: cm}]'
+  assert.deepEqual(parse(body.replace('name:', 'id: "   ", time: null, note: ~, name:')), parse(body))
+  const skipped = parse(body + '\nsettings: {skipSquats: true, hidePrivate: null}')
+  assert.equal(skipped.settings.skipSquats, true)
+  assert.deepEqual(parse(stringify(skipped)), skipped)
+})
+
+test('bodyweight imports accept reps alone only with an explicit bodyweight load', () => {
+  const simple = `glog: 1
+workouts:
+  - date: 2026-03-15
+    exercises:
+      - name: Wide-grip pull-up
+        load: bodyweight
+        sets: [{reps: 8}, {reps: 7, weight: null}]
+`
+  const lb = parse(simple)
+  const m = lb.workouts[0].exercises[0]
+  assert.equal(lb.workouts[0].name, 'Workout')
+  assert.equal(m.unit, 'lb')
+  assert.deepEqual(
+    m.sets.map((s) => [s.weight, s.reps]),
+    [
+      [0, 8],
+      [0, 7],
+    ],
+  )
+  const kg = parse(simple + 'settings: {unit: kg}\n')
+  assert.equal(kg.workouts[0].exercises[0].unit, 'kg')
+  assert.deepEqual(parse(stringify(kg)), kg)
+  assert.deepEqual(
+    parse(simple.replace('load:', 'unit: lb\n        load:').replace('reps: 8', 'reps: 8, weight: 0')),
+    lb,
+  )
+  assert.throws(() => parse(simple.replace('load: bodyweight', 'unit: kg')), /weight/)
+  assert.throws(() => parse(simple.replace('bodyweight', 'assisted')), /unit/)
+  assert.throws(() => parse(simple.replace('load: bodyweight', 'unit: lb\n        load: added')), /weight/)
+  assert.throws(() => parse(simple.replace('reps: 8', 'reps: null')), /reps/)
+  assert.throws(() => parse(simple.replace('reps: 8', 'weight: -1, reps: 8')), /weight/)
+})
+
+test('partial history and routine imports preserve incomplete records without inventing sets', () => {
+  const log = parse(`glog: 1
+workouts:
+  - date: 2026-03-14
+    seconds: 1200
+  - date: 2026-03-15
+    name: Pull
+    exercises: [{name: Curl, unit: lb}, {name: Chin-up, load: bodyweight, sets: null}]
+routines:
+  - name: Upper
+    exercises: [{name: Dip, load: bodyweight, target: 3, reps: 10}]
+`)
+  assert.equal(log.workouts[0].seconds, 1200)
+  assert.deepEqual(log.workouts[0].exercises, [])
+  assert.deepEqual(
+    log.workouts[1].exercises.map((m) => m.sets),
+    [[], []],
+  )
+  assert.deepEqual(log.routines[0].exercises[0], {
+    name: 'Dip',
+    load: 'bodyweight',
+    unit: 'lb',
+    target: 3,
+    reps: 10,
+    sets: [],
+  })
+  assert.notEqual(log.workouts[1].exercises[0].sets, log.workouts[1].exercises[1].sets)
+  assert.deepEqual(parse(stringify(log)), log)
+})
+
+test('sparse imports still reject malformed required fields, unknown keys and null backup sections', () => {
+  for (const key of ['workouts', 'routines', 'entries', 'settings', 'deleted']) {
+    assert.throws(() => parse('glog: 1\n' + key + ': null\n'), new RegExp(key))
+  }
+  for (const [from, to, reason] of [
+    ['date: 2024-02-29', 'date: null', /date/],
+    ['name: Bench press', 'name: ~', /name/],
+    ['unit: lb', 'unit: null', /unit/],
+    ['weight: 185', 'weight: null', /weight/],
+    ['reps: 8', 'reps: 8, typo: null', /typo/],
+    ['name: Bench press', 'id: null\n        name: Bench press', /id/],
+    ['name: Upper A', 'name: 0', /name/],
+    ['reps: 8', 'reps: 8, watts: bad', /watts/],
+  ] as const)
+    assert.throws(() => parse(workout.replace(from, to)), reason)
+  assert.throws(() => parse(workout + 'settings: {rest: null}\n'), /rest/)
+  assert.throws(() => parse(workout + 'deleted: {"": "2024-02-29T12:00:00Z"}\n'), /deleted/)
+})
+
+test('reimporting an exact workouts-only export preserves private data, full backups can clear it', () => {
+  const local = parse(workout)
+  const w = local.workouts[0]
+  w.block = 'Private block'
+  w.note = 'Private note'
+  w.exercises[0].target = 4
+  w.exercises[0].sets[0].note = 'Set note'
+  const projected = parse(exportYAML(publicWorkouts(local)))
+  for (const prefer of ['local', 'incoming'] as const) {
+    const result = merge(local, projected, prefer)
+    assert.equal(result.duplicates, 1)
+    assert.equal(result.conflicts, 0)
+    assert.deepEqual(result.log, local)
+  }
+  const full = parse(stringify(projected))
+  const edited = merge(local, full, 'incoming')
+  assert.equal(edited.conflicts, 1)
+  assert.deepEqual(edited.log, full)
+  projected.workouts[0].exercises[0].sets[0].weight = 190
+  assert.equal(merge(local, projected).conflicts, 1)
 })
 
 test('local clock times for a workout, set and meal are anchored to the record date', () => {
@@ -253,4 +376,27 @@ test('malformed values and very deep YAML do not enter storage', () => {
     ),
   )
   assert.equal(overnight.workouts[0].end, '2024-03-01T00:20:00+01:00')
+})
+
+test('a sparse file with full backup sections cannot enable Replace after inferred defaults', () => {
+  const modes: boolean[] = []
+  const log = parse(workout)
+  for (const field of ['name', 'id', 'exercises', 'sets', 'set-id']) {
+    const copy = structuredClone(log)
+    const w = copy.workouts[0]
+    if (field === 'set-id') Reflect.deleteProperty(w.exercises[0].sets[0], 'id')
+    else Reflect.deleteProperty(field === 'sets' ? w.exercises[0] : w, field)
+    parse(exportYAML(copy), (full) => modes.push(full))
+  }
+  assert.deepEqual(modes, [false, false, false, false, false])
+})
+
+test('workout sharing removes hidden imported body mass without affecting the full log', () => {
+  const log = parse(
+    'glog: 1\nworkouts: [{date: 2025-03-01, exercises: [{name: Dip, load: bodyweight, unit: lb, sets: [{weight: 194.5, reps: 8}]}]}]',
+  )
+  const shared = parse(exportYAML(publicWorkouts(log)))
+  assert.equal(shared.workouts[0].exercises[0].sets[0].weight, 0)
+  assert.equal(merge(log, shared, 'incoming').duplicates, 1)
+  assert.equal(parse(stringify(log)).workouts[0].exercises[0].sets[0].weight, 194.5)
 })

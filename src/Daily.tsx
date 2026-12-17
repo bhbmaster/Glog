@@ -29,7 +29,11 @@ import './daily.css'
 
 type Kind = Entry['kind']
 type Creator = (kind: Kind) => void
-type JournalProps = Props & { initialDate?: string; openSession: (id: string) => void }
+type JournalProps = Props & {
+  initialDate?: string
+  openSession: (id: string) => void
+  openProfile: (date: string) => void
+}
 const kinds: Record<Kind, { label: string; icon: LucideIcon; name: string; hint: string }> = {
   meal: { label: 'Meal', icon: Utensils, name: 'Meal or food', hint: 'Chicken rice bowl' },
   supplement: { label: 'Supplement', icon: Pill, name: 'Item name', hint: 'Add any item' },
@@ -122,7 +126,11 @@ function workoutDetails(s: Session, unit: Unit) {
   return [
     s.active ? 'In progress' : 'Workout',
     sets.length ? sets.length + ' set' + (sets.length === 1 ? '' : 's') : '',
-    v ? pretty(v) + ' ' + unit + ' lifted' : '',
+    v
+      ? pretty(v) + ' ' + unit + ' lifted'
+      : sets.length
+        ? s.exercises.reduce((n, m) => n + m.sets.reduce((total, set) => total + set.reps, 0), 0) + ' reps'
+        : '',
     minutes ? minutes + ' min' : '',
   ]
     .filter(Boolean)
@@ -324,7 +332,7 @@ function Supplements({
 }
 
 type Change = { entry: Entry; previous?: Entry; deleted?: boolean }
-export default function Daily({ log, update, toast, initialDate, openSession }: JournalProps) {
+export default function Daily({ log, update, toast, initialDate, openSession, openProfile }: JournalProps) {
   const [date, setDate] = useState(initialDate || day())
   const [picking, setPicking] = useState(false)
   const [editing, setEditing] = useState<Entry>()
@@ -604,7 +612,14 @@ export default function Daily({ log, update, toast, initialDate, openSession }: 
             <Supplements items={items} date={date} create={create} edit={setEditing} quick={quick} />
           )}
           <section className="panel">
-            <h2>Quick log</h2>
+            <div className="between">
+              <h2>Quick log</h2>
+              {!hidden && (
+                <button className="gl-link" onClick={() => openProfile(date)}>
+                  Body profile <ChevronRight size={15} />
+                </button>
+              )}
+            </div>
             <div className="dj-keypad">
               {addKinds
                 .filter((k) => k !== 'meal' && k !== 'supplement')

@@ -450,6 +450,20 @@ svg.lucide {
 .gl-link:hover {
   text-decoration: underline;
 }
+.gl-profile {
+  text-align: left;
+  gap: 13px;
+  color: var(--blue);
+}
+.gl-profile span {
+  flex: 1;
+  color: var(--ink);
+}
+.gl-profile small {
+  display: block;
+  color: var(--muted);
+  font-weight: 440;
+}
 .gl-empty {
   text-align: center;
   padding: 32px 15px;

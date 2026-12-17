@@ -27,3 +27,26 @@ test('supersets advance then rest after a round, with pause-aware time', () => {
   assert.equal(elapsed(w), 210)
 })
 test('demo has no active workout', () => assert.ok(sample().workouts.every((w) => !w.active)))
+
+test('same-day recency uses absolute timestamps and the same logic across planner and logger', async () => {
+  const { history, lift } = await import('../src/training')
+  const { recentMovements, prepareMovement } = await import('../src/picker')
+  const { progress } = await import('../src/planner')
+  const log = blank()
+  const m = lift('Leg press', 'kg')
+  for (const [start, weight] of [
+    ['2025-05-16T09:00:00-07:00', 90],
+    ['2025-05-16T13:00:00+03:00', 65],
+  ] as const) {
+    log.workouts.push({
+      id: start,
+      name: 'Leg day',
+      start,
+      date: '2025-05-16',
+      exercises: [{ ...m, sets: [{ id: start, weight, reps: 9 }] }],
+    })
+  }
+  assert.equal(history(log, m)[0].e.sets[0].weight, 90)
+  assert.equal(prepareMovement(m, m.unit, recentMovements(log)).weight, 90)
+  assert.equal(progress(log, m).next.weight, 90)
+})

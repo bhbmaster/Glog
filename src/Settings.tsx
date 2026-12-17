@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { FlaskConical, LockKeyhole, ShieldCheck } from 'lucide-react'
+import { ChevronRight, FlaskConical, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react'
 import Modal from './Modal'
 import type { Props, Unit } from './model'
 
 type Options = Props & {
+  openProfile: () => void
   close: () => void
   lock: () => void
   protect: (password: string) => Promise<void>
@@ -17,6 +18,7 @@ export default function Settings({
   log,
   update,
   toast,
+  openProfile,
   close,
   lock,
   protect,
@@ -163,6 +165,13 @@ export default function Settings({
   return (
     <Modal title={isDemo ? 'Demo settings' : 'Settings'} onClose={close}>
       <form className="stack" onSubmit={save}>
+        <button type="button" className="btn gl-profile" onClick={openProfile}>
+          <UserRound size={21} />
+          <span>
+            Body profile<small>Height and weight</small>
+          </span>
+          <ChevronRight size={17} />
+        </button>
         <div className="gl-grid2">
           <label className="field">
             Default unit

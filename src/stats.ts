@@ -10,7 +10,7 @@ export function labKey(e: Entry) {
     e.method?.trim(),
   ])
 }
-export function movementKey(m: Movement) {
+export function movementKey(m: Pick<Movement, 'name' | 'load'>) {
   return JSON.stringify([m.name.trim().toLowerCase(), m.load ?? 'total'])
 }
 export function workingSets(session: Session, unit: Unit, movement?: Movement) {
