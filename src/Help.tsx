@@ -64,12 +64,32 @@ export default function Help({ close }: { close: () => void }) {
         </div>
         {[
           [
+            'Get a workout for today',
+            'Tap Suggest on Train. Set your time, equipment and focus. Preferences lets you skip squats, exclude exercises or choose a goal. Tap a lift for its target, or Swap to change it. Tap Use workout to load the list. The first set starts the clock. Fresh muscles uses recent training history, so adjust for how you feel.',
+          ],
+          [
+            'Look up a lift and rate a set',
+            'Tap the book beside a lift to see its guide, history and next target. After a set, optionally tap how many more reps you think you could have done. Zero means no more. These ratings guide future suggestions. Tap +30s to extend a rest or Skip to end it.',
+          ],
+          [
             'Find or change a routine',
             'Tap the workout title on Train to pick a routine or repeat a session. Build a new routine in Plan. The list on Train is today’s queue. Use Add to include another lift.',
           ],
           [
+            'Bring in Fitbod or another app',
+            'In Data, choose a Fitbod workout CSV or paste its contents. For Fitbod Flex, copy the report text including the year. If you only have images or a link, choose Year report → Copy AI prompt and give it to an AI with the screenshots. Choose Workouts for dated logs. Check the output, then paste or type YAML and tap Preview import.',
+          ],
+          [
+            'Decide what overlaps',
+            'Glog skips identical records. Keep existing skips a possible match. Merge details fills gaps and preserves your values. Replace existing uses the incoming record, including any omissions. Keep both is for separate sessions. For a revised annual report, replace that report to update the totals.',
+          ],
+          [
+            'See your year in review',
+            'Open Progress → Year and tap the year banner. Swipe or tap Next. Choose a year and source to compare your Glog calendar year with an imported report. Reports stay separate so their totals never double your workouts. The charts below cover a rolling year.',
+          ],
+          [
             'Read the charts',
-            'In Progress → Year, tap a month, activity or exercise to see the records behind the totals. Every visit counts. Multiple workouts on one date count as one training day. Set counts alone add no reps, weight or records. Pace needs both time and distance. Training compares measured lifts. Timeline lines up your workouts with daily data.',
+            'In Progress → Year, tap a month, activity or exercise to see the records behind the totals. Every visit counts. Multiple workouts on one date count as one training day. Set counts alone add no reps, weight or records. Pace needs both time and distance. Training compares measured lifts, estimated one-rep max and reps left when recorded. Timeline lines up your workouts with daily data.',
           ],
           [
             'Correct an entry or log a past day',
@@ -77,7 +97,7 @@ export default function Help({ close }: { close: () => void }) {
           ],
           [
             'Save or move your log',
-            'Your regular log saves in this browser. Before switching devices or clearing site data, go to Data → Export YAML and choose Full backup. Transfer the file privately and import it on the other device. Data includes a prompt for converting another gym’s export.',
+            'Your regular log saves in this browser. Before switching devices or clearing site data, go to Data → Export YAML and choose Full backup. Download or copy the YAML. Transfer the file privately and import it on the other device. Data includes a prompt for converting another gym’s export.',
           ],
         ].map(([title, body]) => (
           <details key={title}>

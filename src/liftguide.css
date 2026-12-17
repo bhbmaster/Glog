@@ -1,0 +1,98 @@
+.lg-guide {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lg-guide .lg-meta,
+.lg-guide small,
+.lg-next p,
+.lg-best p,
+.lg-empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+.lg-guide .lg-meta {
+  font-weight: 540;
+}
+.lg-cue,
+.lg-next p {
+  margin-top: 6px;
+}
+.lg-actions > *,
+.lg-best h3 {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.lg-actions:not(:empty) {
+  margin-bottom: -9px;
+}
+.lg-actions > * {
+  min-height: 42px;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 560;
+  text-decoration: none;
+}
+.lg-actions > *:hover {
+  text-decoration: underline;
+}
+.lg-next {
+  padding: 12px 14px;
+  background: var(--raised);
+  border-radius: 12px;
+}
+.lg-next button {
+  margin-top: 10px;
+  width: 100%;
+  background: var(--panel);
+}
+.lg-next strong,
+.lg-point b {
+  color: var(--blue);
+}
+.lg-guide .between {
+  gap: 5px 12px;
+}
+.lg-best h3 svg,
+.lg-best strong {
+  color: var(--amber);
+}
+.lg-best .pg-plot {
+  margin-block: 9px 5px;
+}
+.lg-guide summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+  padding: 9px 0;
+}
+.lg-guide summary::-webkit-details-marker {
+  display: none;
+}
+.lg-guide summary small {
+  display: block;
+}
+.lg-guide summary svg {
+  color: var(--muted);
+}
+.lg-guide details[open] summary svg {
+  transform: rotate(180deg);
+}
+.lg-guide details + details {
+  border-top: 1px solid var(--line);
+}
+.lg-sets {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  margin-bottom: 10px;
+}
+.lg-sets .between {
+  margin-top: 5px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}

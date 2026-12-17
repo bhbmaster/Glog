@@ -247,3 +247,34 @@ test('estimated duration adapts to slower completed sessions, ignoring an in-pro
   session.active = false
   assert.ok(estimate(log, routine) > initial)
 })
+
+test('reps in reserve guide the next target, but hard effort overrides any increase', () => {
+  const log = blank()
+  log.workouts = [workout('2026-01-05', 185, [8, 8, 8]), workout('2026-01-03', 185, [8, 8, 8])]
+  for (const w of log.workouts) for (const s of w.exercises[0].sets) s.rir = 2
+  log.settings = { ...log.settings, experience: 'Intermediate', focus: 'Arms', exclude: ['Lunge'] }
+  const restored = parse(stringify(log))
+  assert.equal(progress(restored, bench).next.weight, 190)
+  const last = restored.workouts[0].exercises[0].sets[2]
+  last.rir = 0
+  assert.equal(progress(restored, bench).next.weight, 185)
+  last.rir = 2
+  last.effort = 9
+  assert.equal(progress(restored, bench).next.weight, 185)
+  last.rir = -1
+  assert.throws(() => stringify(restored), /rir/)
+})
+test('personal bests require a previous matching working set, not warmups or first attempts', async () => {
+  const { recordHint } = await import('../src/lastSet')
+  const log = blank()
+  const m = workout('2026-01-02', 185, [8, 8]).exercises[0]
+  assert.equal(recordHint(log, m, m.sets[0]), undefined)
+  log.workouts.push(workout('2026-01-01', 180, [8]))
+  assert.match(recordHint(log, m, m.sets[0])!, /8-rep best/)
+  assert.equal(recordHint(log, m, m.sets[1]), undefined)
+  m.sets[0].type = 'warmup'
+  assert.equal(recordHint(log, m, m.sets[0]), undefined)
+  assert.match(recordHint(log, m, m.sets[1])!, /best/)
+  m.sets[1].reps = 5
+  assert.equal(recordHint(log, m, m.sets[1]), undefined)
+})

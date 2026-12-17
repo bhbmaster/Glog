@@ -1,12 +1,12 @@
 # Move your log with YAML
 
-Glog uses readable YAML by default. A full export includes your workouts, daily entries, routines, settings and deletion history. Keep it in a private folder. For transfers you can choose a passphrase-protected YAML backup.
+Glog uses readable YAML by default. A full export includes your workouts, imported year reports, daily entries, routines, settings and deletion history. Keep it in a private folder. For transfers you can choose a passphrase-protected YAML backup.
 
 ## Bring in another gym log
 
-1. Open **Data** and copy the conversion prompt or use the [example file](../public/example.yaml) as a template. The prompt describes the format for an AI converter. Check its output against the original log, especially dates, units, repeated sets and per-hand loads.
-2. Choose a file or paste the YAML. Review the preview before saving. If a field fails validation, correct the file and preview again.
-3. Use **Merge** to keep existing records and local settings. Glog identifies duplicates by ID. For conflicting versions of a record, choose whether local or imported records take priority. Review any deletions before applying changes.
+1. Open **Data** and choose **Workouts** and copy the conversion prompt or use the [example file](../public/example.yaml) as a template. The prompt describes the format for an AI converter. Check its output against the original log, especially dates, units, repeated sets and per-hand loads.
+2. Choose a file, paste or type YAML. Review the preview before saving. If a field fails validation, correct the file and preview again.
+3. Use **Merge** to keep existing records and local settings. Glog skips identical records by ID and checks for plausible workout overlaps even when IDs differ. For conflicting versions of a record, choose whether local or imported records take priority. Review any deletions before applying changes.
 
 Here is one complete workout file.
 
@@ -30,7 +30,7 @@ Use one UTF-8 YAML document up to 12 MiB. Indent with spaces. The format remains
 
 - **Workouts** require a real calendar date. A missing name defaults to “Workout”. You can import a dated summary without exercises. Optional fields include `start`, `end`, `seconds`, `source`, `block`, `note` and [activity details](#cardio-and-sports).
 - **Exercises** can be a list of names, detailed records or both. List `sets` in completion order. Include `unit` (`lb` or `kg`) for weighted sets, starting weights and load increments. See [visits and exercise lists](#visits-and-exercise-lists) for minimal examples.
-- **Sets** need a positive whole number of reps. A weighted set also needs a nonnegative numeric weight. For explicit `load: bodyweight`, reps alone are enough. Repeat a row for every completed set. Optional fields include `type` (`warmup` or `work`), `time`, `seconds`, measured `watts`, `effort` from 0 to 10 and `note`.
+- **Sets** need a positive whole number of reps. A weighted set also needs a nonnegative numeric weight. For explicit `load: bodyweight`, reps alone are enough. Repeat a row for every completed set. Optional fields include `type` (`warmup` or `work`), `time`, `seconds`, measured `watts`, `effort` from 0 to 10, `rir` (whole reps in reserve, 0 to 100) and `note`.
 - **Times** accept quoted local hours and minutes or a full ISO timestamp with a timezone offset. Use full timestamps for sessions crossing midnight.
 - **IDs** can be omitted on initial import. Glog generates repeatable IDs for unchanged records. Preserve IDs in subsequent edits so changes are recognized.
 
@@ -138,12 +138,61 @@ workouts:
 
 Optional `mode` values are `practice`, `game`, `race` and `training`. Use `distanceUnit` of `mi`, `km`, `m` or `yd` and `elevationUnit` of `ft` or `m` when known. Other optional readings include `calories`, `avgHeartRate` in beats per minute, `effort` from 0 to 10, `level` and `watts`. Use whole numbers for `steps`, `floors` and `intervals`. Omit any unknown values. Existing daily entries with `kind: activity` still work. Record each session once to avoid counting its duration twice.
 
+## Annual reports
+
+For a Fitbod Flex recap, copy the visible English text, including the year and the metric labels, into **Data**. Current layouts may repeat the same cards. Check the extracted fields in **Preview import**. Missing cards, unsupported labels, graph-only values and translated text may need manual conversion. Glog does not fetch share URLs. For screenshots or other apps, use **Year report → Copy AI prompt** with a service you trust. Check the result before pasting.
+
+This fictional report shows all the supported fields. Include the source, year and at least one metric. Omit missing measurements and months. Use numbers without thousands separators. The unit must be lb or kg if any weights are present. Enter minutes as fractional hours and use percentages on a 0 to 100 scale for muscle volume. A gain can exceed 100%. Keep rounded and year-to-date figures labeled in the note.
+
+```yaml
+glog: 1
+reports:
+  - source: "Fitbod"
+    year: 2025
+    workouts: 72
+    hours: 65.5
+    streakWeeks: 6
+    calories: 18100
+    unit: lb
+    volume: 231400
+    months:
+      - {month: 1, workouts: 7}
+      - {month: 2, workouts: 9, volume: 32600}
+    gains:
+      - {name: "Bench press", from: 120, to: 150, percent: 25}
+    muscles:
+      - {name: "Chest", score: 62, start: 53, volume: 46280, percent: 20}
+    bestRep: {name: "Deadlift", weight: 205}
+    topExercise: {name: "Bench press", sets: 62}
+    topEquipment: {name: "Barbell", uses: 128}
+    note: "Year to date. Some figures are rounded."
+```
+
+One snapshot per source and calendar year is stored under `reports`. Glog assigns the ID. Omit it when creating a report. An updated report for the same source and year offers **Keep saved report**, **Merge missing details** and **Replace this report**. Merge preserves existing values, fills gaps by month or name and requires compatible units. Use Replace when totals changed. An imported snapshot never creates workouts or contributes to attendance, personal records, activity data or lifting volume in the journal.
+
+Find saved reports in **Progress → Year**. Choose a source and tap the year banner. Swipe or tap **Next**. Select a month to see its value. The trash icon in a saved report removes only that report after confirmation. Local Glog stories compare loads for matching rep counts. Fitbod reports show the one-rep max changes printed by Fitbod. These measures can differ.
+
+## Fitbod workouts
+
+Choose a Fitbod workout CSV in **Data**, or paste the CSV as text. The importer expects a comma-delimited UTF-8 file with Date, Exercise, Reps and one weight column labeled Weight(kg) or Weight(lb). Optional columns include Duration(s), Distance(m), Incline, Resistance, isWarmup, Note and multiplier. Known header variants such as exercise_name and weight_kg also work. A recap alone cannot reconstruct this history.
+
+Rows with the same timestamp form a workout. Timestamps with a zone use the device's local date. Date-only rows are grouped by day. A mixed session may produce multiple workout records on one training day, with activities stored separately. Review measurement warnings and set details, especially for assisted lifts, timed holds and dumbbells. The importer preserves unrecognized exercise names and flags partial data.
+
+## Overlap review
+
+1. Review the counts of new, unchanged, updated, kept and removed records. Expand any entry to check its fields. Identical records are skipped.
+2. Workout IDs match first. Glog also checks compatible same-date records for overlapping times, shared exercises or names and visits without exercise details. It leaves distinct sessions alone. Two workouts on a single day can be legitimate.
+3. **Keep existing** skips the incoming match. **Merge details** fills gaps while keeping saved values. Matching sets are compared in order and counted only once. A count-only set can become a measured set. Review the merged preview. **Replace existing** substitutes the incoming record, losing fields it omits. **Keep both** is for separate sessions with different IDs. Ambiguous matches and ongoing workouts have fewer choices.
+4. Check other conflicts such as deletion markers separately. Confirm any replacement or removal. Several different exports may use different exercise names or clocks, so check the preview for missed matches.
+
 ## Backups and privacy
 
-**Merge** keeps local settings, including the planner’s optional `skipSquats` preference. Height and weight travel with your entries. Choosing the incoming version of a conflict replaces the whole record, including any missing notes.
+**Merge** keeps local settings, including the planner’s optional `skipSquats`, `experience`, `focus` and `exclude` preferences. The last field is a list of exercise names. Height and weight travel with your entries. Choosing the incoming version of a conflict replaces the whole record, including any missing notes.
 
 **Replace** is for full backups. Partial imports with inferred IDs, names or lists can only be merged. Save a snapshot of your current log first, then confirm replacement. This overwrites local data and settings.
 
-**Workout-only** exports include completed sessions, names, dates, IDs, timing, set counts, confirmed batch markers, measurements and activity details such as heart rate. They exclude active sessions, all notes, camera power estimates, daily records, training block labels, routines, settings and deletion history. Pure bodyweight sets share zero external weight. Reimporting an unchanged projection preserves your private notes. Check the remaining names, IDs and readings for private details.
+**Export YAML** lets you download or copy a full backup, your completed workouts, or just your imported reports. A report-only export includes its notes. Keep the clipboard private.
+
+**Workout-only** exports include completed sessions, names, dates, IDs, timing, set counts, confirmed batch markers, measurements and activity details such as heart rate. They exclude year reports, active sessions, all notes, camera power estimates, daily records, training block labels, routines, settings and deletion history. Pure bodyweight sets share zero external weight. Reimporting an unchanged projection preserves your private notes. Check the remaining names, IDs and readings for private details.
 
 **Encrypted** backups contain a YAML envelope labeled `glog_backup` with version 1. The original YAML is protected with AES-256-GCM and a key derived with PBKDF2-HMAC-SHA256 using 600,000 iterations. Choose a unique passphrase of at least 12 characters. Save the exact passphrase separately. Glog cannot recover it. Leave the encrypted document unchanged and open it through **Data**. The passphrase protects that file only.

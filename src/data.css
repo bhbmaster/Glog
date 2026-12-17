@@ -320,3 +320,57 @@
     width: 100%;
   }
 }
+.gd-grid .gd-sample {
+  grid-template-rows: auto auto auto auto auto 1fr;
+}
+.gd-page .gd-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  background: var(--bg);
+  border-radius: 12px;
+  gap: 4px;
+}
+.gd-tabs button {
+  color: var(--muted);
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 9px;
+  padding: 6px;
+}
+.gd-tabs button[aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 1px 4px #0001;
+}
+.gd-grid .gd-privacy,
+.gd-report p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.gd-report {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.gd-report .field,
+.gd-report select,
+.gd-grid .gd-input {
+  min-width: 0;
+}
+.gd-report .gd-list small {
+  line-height: 1.6;
+}
+.gd-sample .row {
+  flex-wrap: wrap;
+}
+.gd-grid .gd-input textarea {
+  width: 100%;
+}
+.gd-grid .gd-import {
+  grid-template-rows: auto auto auto 1fr auto;
+}
+.gd-grid .gd-code pre {
+  max-height: 210px;
+}

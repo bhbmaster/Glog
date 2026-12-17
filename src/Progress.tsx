@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Props, Entry, Session, Unit, Movement } from './model'
-import { day, match, newestSession } from './model'
+import { day, match, newestSession, iso } from './model'
 import { formatHeight, heightCm, latestBody, relativeLoad, weightIn } from './body'
 import {
   compare,
@@ -14,6 +14,7 @@ import {
   labKey,
   movementKey,
   recordSets,
+  liftSignals,
   sessionSummary,
   shift,
   summarize,
@@ -30,6 +31,7 @@ import {
 import './progress.css'
 import Plot, { number, dateText } from './Plot'
 import Year from './Year'
+import Recap from './Recap'
 import { activities } from './activities'
 
 type P = Props & {
@@ -298,6 +300,7 @@ function Training({
         session,
         rows,
         ...summary,
+        ...liftSignals(rows, m),
         simple,
         sets: summary.sets + simple,
         load: rows.length
@@ -317,10 +320,12 @@ function Training({
     if (!body) names.set('load', [assist ? 'Least assistance' : 'Top load', unit])
   }
   names.set('sets', ['Sets', 'sets'])
+  if (measured.some((r) => r.estimate != null)) names.set('estimate', ['Est. 1RM', unit])
+  if (measured.some((r) => r.rated)) names.set('rir', ['Reps left', 'reps'])
   if (measured.some((r) => r.watts !== undefined)) names.set('watts', ['Power', 'W'])
   const initialMetric = counted.at(-1)?.simple ? 'sets' : names.has('volume') ? 'volume' : 'reps'
   const active = (names.has(metric) ? metric : initialMetric) as
-    'volume' | 'load' | 'sets' | 'reps' | 'watts'
+    'volume' | 'load' | 'sets' | 'reps' | 'watts' | 'estimate' | 'rir'
   const all = active === 'sets' ? counted : measured
   const history = range(all, scope)
   const [title, suffix] = names.get(active)!
@@ -328,7 +333,10 @@ function Training({
   const found = history.findIndex((row) => row.session.id === pin)
   const idx = found < 0 ? history.length - 1 : found
   const row = history[idx]
-  const relative = active === 'sets' ? undefined : relativeLoad(entries, row.session, m, row.load, unit)
+  const relative =
+    active === 'sets' || active === 'estimate' || active === 'rir'
+      ? undefined
+      : relativeLoad(entries, row.session, m, row.load, unit)
   const selectRow = (i: number) => {
     setPin(history[i].session.id)
     setBase('')
@@ -409,16 +417,29 @@ function Training({
           <div className="pg-info">
             {row[active] == null
               ? 'No reading for this session'
-              : active === 'watts'
-                ? 'Highest logged set power'
-                : active === 'volume'
-                  ? 'External load × reps' + (kind === 'each' ? ' · both hands' : '')
-                  : title + ' per session'}
+              : active === 'estimate'
+                ? 'Estimated one-rep max' +
+                  (kind === 'each' ? ' per hand' : '') +
+                  ' · Best of sets with 1–10 reps'
+                : active === 'rir'
+                  ? 'Average reps left · ' + row.rated + ' of ' + row.rows.length + ' sets rated'
+                  : active === 'watts'
+                    ? 'Highest logged set power'
+                    : active === 'volume'
+                      ? 'External load × reps' + (kind === 'each' ? ' · both hands' : '')
+                      : title + ' per session'}
             {' · '}
             {history.length} {history.length === 1 ? 'session' : 'sessions'}
             {active === 'sets' && row.simple > 0 && <> · {number(row.simple)} count only</>}
             {active !== 'sets' && counted.some((r) => r.simple) && ' · Detailed sets only'}
           </div>
+          {active === 'estimate' && (
+            <details className="pg-info">
+              <summary>How the estimate works</summary>
+              One rep uses the recorded load. For 2–10 reps Glog uses the Epley estimate, weight × (1 + reps
+              ÷ 30). Easy sets can understate it. This trend never sets a target or awards a record.
+            </details>
+          )}
           <Plot title={title + ' by workout'} points={points} at={idx} pick={selectRow} />
           <button className="pg-sourcerow" onClick={() => openSession(row.session.id)}>
             <span>
@@ -463,7 +484,7 @@ function Training({
                 {d != null && (
                   <strong
                     className={
-                      !isSame && active === 'reps'
+                      (!isSame && active === 'reps') || active === 'rir'
                         ? ''
                         : d === 0
                           ? ''
@@ -1298,9 +1319,21 @@ function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) 
   )
 }
 
-export default function Progress({ log, openDay, openSession, openProfile, demo, isDemo }: P) {
+export default function Progress({
+  log,
+  update,
+  toast,
+  openDay,
+  openSession,
+  openProfile,
+  demo,
+  isDemo,
+}: P) {
   const [tab, switchTo] = useState(() =>
-    isDemo || log.workouts.some((w) => !w.active) || log.entries.some((e) => e.kind === 'activity')
+    isDemo ||
+    log.reports.length ||
+    log.workouts.some((w) => !w.active) ||
+    log.entries.some((e) => e.kind === 'activity')
       ? 'Year'
       : 'Training',
   )
@@ -1360,19 +1393,37 @@ export default function Progress({ log, openDay, openSession, openProfile, demo,
         </div>
       </div>
       {tab === 'Year' ? (
-        <Year
-          {...fullProps}
-          openTraining={(key) => {
-            setChoice(key)
-            switchTo('Training')
-            window.scrollTo(0, 0)
-          }}
-          openHistory={() => {
-            setMonth('')
-            switchTo('History')
-            window.scrollTo(0, 0)
-          }}
-        />
+        <>
+          <Recap
+            reports={log.reports}
+            sessions={combined}
+            unit={log.settings.unit}
+            onDelete={(id) => {
+              if (
+                update((draft) => {
+                  draft.reports = draft.reports.filter((r) => r.id !== id)
+                  draft.deleted[id] = iso()
+                })
+              )
+                toast('Year report removed')
+            }}
+          />
+          {(!log.reports.length || combined.some((s) => !s.active)) && (
+            <Year
+              {...fullProps}
+              openTraining={(key) => {
+                setChoice(key)
+                switchTo('Training')
+                window.scrollTo(0, 0)
+              }}
+              openHistory={() => {
+                setMonth('')
+                switchTo('History')
+                window.scrollTo(0, 0)
+              }}
+            />
+          )}
+        </>
       ) : tab === 'Training' ? (
         <Training
           {...props}

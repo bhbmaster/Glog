@@ -6,7 +6,8 @@ import {
   ChevronRight,
   CirclePlay,
   Dumbbell,
-  Ellipsis,
+  BookOpen,
+  WandSparkles,
   History,
   Import,
   Minus,
@@ -51,6 +52,9 @@ import ActivityLog from './ActivityLog'
 import { unmeasuredSets } from './stats'
 import BatchLog, { type Confirmation } from './BatchLog'
 import { applyBatch } from './batch'
+import Today from './Today'
+import LiftGuide from './LiftGuide'
+import { recordHint } from './lastSet'
 import './train.css'
 type TrainProps = Props & {
   start: Start
@@ -76,8 +80,11 @@ const dateName = (s: string) =>
     month: 'short',
     day: 'numeric',
   })
-type Details = { seconds?: number; watts?: number; note?: string; effort?: number }
+type Details = { rir?: number; seconds?: number; watts?: number; note?: string; effort?: number }
 type Dialog =
+  | 'today'
+  | 'guide'
+  | 'swap'
   | 'exercise'
   | 'day'
   | 'add'
@@ -294,9 +301,13 @@ export default function Train({
   // prescription. A named visit can still be repeated on explicit request.
   const repeatable = recent.filter((w) => w.exercises.length)
   const measured = recent.find((w) => w.exercises.some((m) => m.sets.some((t) => t.type !== 'warmup')))
+  const [preview, setPreview] = useState<Routine>()
+  useEffect(() => {
+    if (active) setPreview(undefined)
+  }, [active?.id])
   const fallback = useMemo(
-    () => session(measured || log.routines[0] || starter(unit), log),
-    [measured, unit, log],
+    () => session(preview || measured || log.routines[0] || starter(unit), log),
+    [preview, measured, unit, log],
   )
   const [area, setArea] = useState<ActivityChoice['category']>()
   const [activity, setActivity] = useState<ActivityChoice>()
@@ -372,9 +383,9 @@ export default function Train({
     else choose(i)
     if (window.innerWidth < 820) window.scrollTo(0, 0)
   }
-  const rest = w.restAt
-    ? Math.max(0, log.settings.rest - Math.floor((clock - Date.parse(w.restAt)) / 1000))
-    : 0
+  const [adjust, adjustRest] = useState<{ at: string; seconds: number }>()
+  const restTarget = adjust && adjust.at === w.restAt ? adjust.seconds : log.settings.rest
+  const rest = w.restAt ? Math.max(0, restTarget - Math.floor((clock - Date.parse(w.restAt)) / 1000)) : 0
   const shortcutValid =
     shortcut &&
     (!active || active.id === shortcut.id) &&
@@ -428,6 +439,7 @@ export default function Train({
       amount +
       (amount === 1 ? ' set' : ' sets') +
       (!data || data.counted ? ' counted' : ' logged')
+    if (whole) setPreview(undefined)
     setShortcut({ previous: active, id: w.id, version, label })
     guard.current = Date.now()
     revert(undefined)
@@ -479,6 +491,18 @@ export default function Train({
     reset()
   }
   const last = w.restAt ? all.findLast((s) => s.time === w.restAt) : undefined
+  const lastMove = last ? w.exercises.find((e) => e.sets.includes(last)) : undefined
+  const record = useMemo(
+    () => (last && lastMove ? recordHint(log, lastMove, last) : undefined),
+    [log, last, lastMove],
+  )
+  function rateLast(rir: number) {
+    if (!last) return
+    change((draft) => {
+      const s = draft.exercises.flatMap((e) => e.sets).find((row) => row.id === last.id)
+      if (s) s.rir = s.rir === rir ? undefined : rir
+    })
+  }
   function undoLast() {
     if (!active || !last) return
     const use = undo?.id === last.id ? undo : undefined
@@ -497,7 +521,7 @@ export default function Train({
     weigh(last.weight)
     count(last.reps)
     warm(last.type === 'warmup')
-    extra({ watts: last.watts, seconds: last.seconds, effort: last.effort, note: last.note })
+    extra({ watts: last.watts, seconds: last.seconds, effort: last.effort, rir: last.rir, note: last.note })
     guard.current = 0
     revert(undefined)
   }
@@ -511,6 +535,17 @@ export default function Train({
     tick(Date.now())
   }
   function saveMovement(e: Movement) {
+    if (dialog === 'swap') e = { ...e, target: m.target, group: m.group }
+    if (!active && (dialog === 'edit' || dialog === 'swap' || dialog === 'add')) {
+      const exercises = w.exercises.slice()
+      const target = dialog === 'add' ? exercises.length : idx
+      exercises[target] = e
+      setPreview({ id: uid(), name: w.name, block: w.block, exercises })
+      choose(target)
+      close()
+      if (dialog === 'add') window.scrollTo(0, 0)
+      return
+    }
     if (dialog === 'quick') {
       close()
       start({ id: uid(), name: 'Quick workout', exercises: [e] })
@@ -529,7 +564,7 @@ export default function Train({
     close()
     if (dialog === 'add') window.scrollTo(0, 0)
   }
-  const suggested = !active && !measured && !log.routines.length
+  const suggested = !active && !preview && !measured && !log.routines.length
   const next = w.exercises.findIndex((v, i) => i !== idx && done(v) < (v.target || 3))
   const completed = m && done(m) >= (m.target || 3)
   const openSet = (s?: LiftSet) => {
@@ -593,9 +628,11 @@ export default function Train({
               ? w.pausedAt
                 ? 'Paused'
                 : 'In progress'
-              : suggested
-                ? 'Starter routine'
-                : 'Ready to train'}
+              : preview
+                ? 'Today’s workout'
+                : suggested
+                  ? 'Starter routine'
+                  : 'Ready to train'}
           </div>
           <button className="t-title-name" onClick={() => (active ? editActive() : modal('choose'))}>
             <h1>{w.name}</h1>
@@ -621,8 +658,11 @@ export default function Train({
               <button className="btn t-change" onClick={() => modal('choose')}>
                 <ClipboardList size={17} /> Change workout
               </button>
-              <button className="btn primary" onClick={beginCurrent}>
-                <Play size={16} fill="currentColor" /> Start workout
+              <button className="btn t-suggest" aria-label="Suggest workout" onClick={() => modal('today')}>
+                <WandSparkles size={16} /> Suggest<span> workout</span>
+              </button>
+              <button className="btn primary t-start" aria-label="Start workout" onClick={beginCurrent}>
+                <Play size={16} fill="currentColor" /> Start<span> workout</span>
               </button>
             </>
           )}
@@ -694,12 +734,12 @@ export default function Train({
                     <Video size={20} />
                   </button>
                   <button
-                    title="Set details"
-                    aria-label="Set details"
+                    title="Exercise guide and history"
+                    aria-label="Exercise guide and history"
                     className="icon-btn"
-                    onClick={() => openSet()}
+                    onClick={() => modal('guide')}
                   >
-                    <Ellipsis size={21} />
+                    <BookOpen size={20} />
                   </button>
                 </div>
               </div>
@@ -811,6 +851,24 @@ export default function Train({
                       : 'Rest complete'
                     : 'Rest ' + fmt(log.settings.rest)}
                 </button>
+                {rest > 0 && w.restAt && (
+                  <div className="t-rest-quick">
+                    <button
+                      type="button"
+                      aria-label="Add 30 seconds to rest"
+                      onClick={() => adjustRest({ at: w.restAt!, seconds: restTarget + 30 })}
+                    >
+                      +30s
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Skip rest"
+                      onClick={() => adjustRest({ at: w.restAt!, seconds: 0 })}
+                    >
+                      Skip
+                    </button>
+                  </div>
+                )}
                 {active && last && !shortcutValid ? (
                   <button className="gl-link" aria-label="Undo last set" onClick={undoLast}>
                     <span className="t-saved">
@@ -833,8 +891,37 @@ export default function Train({
               </div>
               {rest > 0 && (
                 <div className="t-restline">
-                  <i style={{ width: Math.min(100, (100 * rest) / log.settings.rest) + '%' }} />
+                  <i style={{ width: Math.min(100, (100 * rest) / restTarget) + '%' }} />
                 </div>
+              )}
+              {active && last && last.type !== 'warmup' && lastMove && !shortcutValid && (
+                <>
+                  {record && (
+                    <p className="t-pr">
+                      <Trophy size={15} />
+                      {record}
+                    </p>
+                  )}
+                  <div
+                    className="t-rir"
+                    role="group"
+                    aria-label={'Reps in reserve on last set of ' + lastMove.name}
+                  >
+                    <span title="How many more reps could you have done?">
+                      {m !== lastMove ? lastMove.name + ' · ' : ''}Reps left?
+                    </span>
+                    {[0, 1, 2, 3, 4].map((v) => (
+                      <button
+                        type="button"
+                        key={v}
+                        aria-pressed={v === 4 ? (last.rir ?? -1) >= 4 : last.rir === v}
+                        onClick={() => rateLast(v)}
+                      >
+                        {v === 4 ? '4+' : v}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
               {completed && next >= 0 && (
                 <button className="t-next" onClick={() => select(next)}>
@@ -1026,6 +1113,52 @@ export default function Train({
           )}
         </aside>
       </div>
+      {dialog === 'today' && !active && (
+        <Today
+          log={log}
+          close={close}
+          useRoutine={(r, prefs, remember) => {
+            if (
+              remember &&
+              !update((l) => {
+                const { goal, minutes, equipment, skipSquats, experience, focus, exclude } = prefs
+                Object.assign(l.settings, {
+                  goal,
+                  minutes,
+                  equipment,
+                  skipSquats,
+                  experience,
+                  focus,
+                  exclude,
+                })
+              })
+            )
+              return
+            setPreview(r)
+            choose(0)
+            close()
+            window.scrollTo(0, 0)
+            toast('Workout ready · First set starts the clock')
+          }}
+        />
+      )}
+      {dialog === 'guide' && m && (
+        <LiftGuide
+          log={log}
+          m={m}
+          close={close}
+          applyTarget={(nextWeight, nextReps) => {
+            onWeight(nextWeight)
+            count(nextReps)
+            warm(false)
+            close()
+          }}
+          swap={!m.sets.length && !m.unmeasured ? () => modal('swap') : undefined}
+        />
+      )}
+      {dialog === 'swap' && m && (
+        <ExercisePicker log={log} title="Swap exercise" onClose={close} onPick={saveMovement} />
+      )}
       {dialog === 'choose' && (
         <Modal title="Choose a workout" onClose={close}>
           <div className="stack">
@@ -1034,6 +1167,9 @@ export default function Train({
               onClick={() => begin({ id: uid(), name: 'Quick workout', exercises: [] })}
             >
               Start empty workout
+            </button>
+            <button className="btn" onClick={() => modal('today')}>
+              <WandSparkles size={16} /> Suggest workout
             </button>
             <button className="btn" onClick={openPlan}>
               Open planner
@@ -1126,7 +1262,7 @@ export default function Train({
               weigh(s.weight)
               count(s.reps)
               warm(s.type === 'warmup')
-              extra({ seconds: s.seconds, watts: s.watts, note: s.note, effort: s.effort })
+              extra({ seconds: s.seconds, watts: s.watts, note: s.note, effort: s.effort, rir: s.rir })
             }
             close()
           }}
@@ -1256,7 +1392,7 @@ function SetForm({
         }}
       >
         <div className="gl-grid2">
-          {(['weight', 'reps', 'seconds', 'watts', 'effort'] as const).map((k, i) =>
+          {(['weight', 'reps', 'seconds', 'watts', 'effort', 'rir'] as const).map((k, i) =>
             k === 'weight' && move.load === 'bodyweight' ? null : (
               <label className="field" key={k}>
                 {
@@ -1266,14 +1402,15 @@ function SetForm({
                     'Work (seconds)',
                     'Power (watts)',
                     'Effort (0–10)',
+                    'Reps left (RIR)',
                   ][i]
                 }
                 <input
                   required={i < 2}
                   type="number"
                   min={i === 1 ? 1 : 0}
-                  step={i === 1 ? 1 : 'any'}
-                  max={[100000, 10000, 86400, 1000000, 10][i]}
+                  step={i === 1 || i === 5 ? 1 : 'any'}
+                  max={[100000, 10000, 86400, 1000000, 10, 100][i]}
                   value={s[k] ?? ''}
                   onChange={(e) =>
                     set({

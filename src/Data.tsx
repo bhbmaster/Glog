@@ -15,11 +15,18 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { stringify as yaml } from 'yaml'
-import type { Log, Props } from './model'
+import type { Log, Props, Routine, Session } from './model'
 import { day } from './model'
-import { parse, stringify, merge } from './yaml'
-import { conversionPrompt, example, publicWorkouts } from './sample'
-import { isSealed, MAX_SEALED_BYTES, seal, unseal } from './protect'
+import { stringify } from './yaml'
+import { reportExample, reportPrompt } from './reportPrompt'
+import { reportMatches, reportHighlights, resolveReports, type ReportAction } from './reports'
+import { findOverlaps, mergeWithOverlaps, type OverlapAction } from './overlap'
+import { activitySummary, unmeasuredSets } from './stats'
+import { readTransfer, transferFile, partialYaml, cleanText, type Review } from './transfer'
+import ReportReview from './ReportReview'
+import OverlapReview from './OverlapReview'
+import { conversionPrompt, example } from './sample'
+import { isSealed, seal, unseal } from './protect'
 import Modal from './Modal'
 import HealthImport from './HealthImport'
 import './data.css'
@@ -27,7 +34,6 @@ import './data.css'
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : 'Unable to process this file.'
 const count = (n: number, word: string) => n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's')
-type Review = { incoming: Log; name: string; full: boolean }
 type Preference = 'local' | 'incoming'
 
 function download(data: string, name: string) {
@@ -44,13 +50,23 @@ function download(data: string, name: string) {
   }
 }
 
-function Template({ toast }: { toast: Props['toast'] }) {
+function Template({
+  toast,
+  report,
+  choose,
+}: {
+  toast: Props['toast']
+  report: boolean
+  choose: (report: boolean) => void
+}) {
+  const template = report ? reportExample : example
+  const instructions = report ? reportPrompt : conversionPrompt
   const [prompt, setPrompt] = useState(false)
   const [manual, setManual] = useState('')
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text)
-      toast(text === example ? 'YAML copied' : 'Conversion prompt copied')
+      toast(text === template ? 'YAML copied' : 'Conversion prompt copied')
     } catch {
       setManual(text)
     }
@@ -61,28 +77,60 @@ function Template({ toast }: { toast: Props['toast'] }) {
         <Code2 size={20} />
         <h2>From another app</h2>
       </div>
+      <div className="gd-tabs" aria-label="Conversion format" role="group">
+        <button
+          aria-pressed={report}
+          onClick={() => {
+            choose(true)
+            setPrompt(false)
+          }}
+        >
+          Year report
+        </button>
+        <button
+          aria-pressed={!report}
+          onClick={() => {
+            choose(false)
+            setPrompt(false)
+          }}
+        >
+          Workouts
+        </button>
+      </div>
       <p className="muted">
-        Give the prompt and your old log to an AI you trust. Paste its YAML here to review. Remove private
-        details before sharing.
+        {report
+          ? 'For Fitbod Flex, paste the copied page text with the year. For screenshots or other recaps, give the images and prompt to an AI you trust. Paste its YAML here.'
+          : 'Choose a Fitbod workout CSV directly. For other apps, give the export and prompt to an AI you trust, then paste its YAML here.'}
       </p>
-      <p className="muted">
-        Partial logs work too. Omit missing times, power or notes. Use a date alone for a visit or include
-        exercise names without sets. Measured sets need weight and unit unless marked bodyweight.
+      <div className="row">
+        <button className="btn" onClick={() => copy(instructions)}>
+          <Clipboard size={16} />
+          Copy AI prompt
+        </button>
+        <button className="btn ghost" onClick={() => copy(template)}>
+          <Copy size={16} />
+          Copy YAML
+        </button>
+      </div>
+      <p className="gd-privacy">
+        Remove private details before sharing. Glog processes imports on this device.
       </p>
       <div className="gd-code">
         <div className="between">
-          <span className="num">{prompt ? 'AI instructions' : 'example.yaml'}</span>
+          <span className="num">
+            {prompt ? 'AI instructions' : report ? 'report.yaml' : 'workout.yaml'}
+          </span>
           <button className="btn ghost" onClick={() => setPrompt(!prompt)}>
             {prompt ? 'Show YAML' : 'View prompt'}
           </button>
         </div>
         {prompt ? (
           <pre tabIndex={0} className="gd-prompt">
-            {conversionPrompt}
+            {instructions}
           </pre>
         ) : (
           <pre tabIndex={0}>
-            {example
+            {template
               .trimEnd()
               .split(/("[^"]*"|\b\d+\b|\w+(?=:))/)
               .map((s, i) =>
@@ -96,16 +144,6 @@ function Template({ toast }: { toast: Props['toast'] }) {
               )}
           </pre>
         )}
-      </div>
-      <div className="row">
-        <button className="btn" onClick={() => copy(conversionPrompt)}>
-          <Clipboard size={16} />
-          Copy AI prompt
-        </button>
-        <button className="btn ghost" onClick={() => copy(example)}>
-          <Copy size={16} />
-          Copy YAML
-        </button>
       </div>
       {manual && (
         <Modal title="Copy text" onClose={() => setManual('')}>
@@ -137,7 +175,9 @@ function ExportForm({
   before?: boolean
   onSaved: () => void
 }) {
-  const [workoutsOnly, setWorkoutsOnly] = useState(false)
+  const [scope, setScope] = useState<'full' | 'workouts' | 'reports'>('full')
+  const [manual, setManual] = useState('')
+  const [copied, setCopied] = useState(false)
   const [protect, setProtect] = useState(false)
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
@@ -145,9 +185,10 @@ function ExportForm({
   const [error, setError] = useState('')
   const complete = log.workouts.filter((w) => !w.active).length
   const inFlight = useRef(false)
-  async function save() {
+  async function save(copy = false) {
     if (inFlight.current) return
     setError('')
+    setCopied(false)
     if (protect && password !== repeat) {
       setError('Passphrases must match.')
       return
@@ -155,16 +196,18 @@ function ExportForm({
     inFlight.current = true
     setBusy(true)
     try {
-      const text = workoutsOnly
-        ? yaml(publicWorkouts(log), {
-            lineWidth: 0,
-            aliasDuplicateObjects: false,
-            defaultKeyType: 'PLAIN',
-            defaultStringType: 'QUOTE_DOUBLE',
-          })
-        : stringify(log)
+      const text = scope === 'full' ? stringify(log) : partialYaml(log, scope)
       const data = protect ? await seal(text, password) : text
-      const name = before ? 'before-restore' : workoutsOnly ? 'workouts' : 'backup'
+      if (copy) {
+        try {
+          await navigator.clipboard.writeText(data)
+          setCopied(true)
+        } catch {
+          setManual(data)
+        }
+        return
+      }
+      const name = before ? 'before-restore' : scope === 'full' ? 'backup' : scope
       download(
         data,
         (isDemo ? 'glog-demo-' : 'glog-') + name + '-' + day() + (protect ? '.locked' : '') + '.yaml',
@@ -180,6 +223,10 @@ function ExportForm({
   return (
     <form
       className="gd-body stack"
+      onChange={() => {
+        setManual('')
+        setCopied(false)
+      }}
       onSubmit={(e) => {
         e.preventDefault()
         void save()
@@ -196,14 +243,14 @@ function ExportForm({
             <input
               type="radio"
               name="gdScope"
-              checked={!workoutsOnly}
-              onChange={() => setWorkoutsOnly(false)}
+              checked={scope === 'full'}
+              onChange={() => setScope('full')}
             />
             <span>
               <b>Full backup</b>
               <small>
-                All workouts, daily records, routines, notes, settings and deletion history. Includes
-                private records.
+                All workouts, year reports, daily records, routines, notes, settings and deletion history.
+                Includes private records.
               </small>
             </span>
           </label>
@@ -211,20 +258,36 @@ function ExportForm({
             <input
               type="radio"
               name="gdScope"
-              checked={workoutsOnly}
+              checked={scope === 'workouts'}
               disabled={!complete}
-              onChange={() => setWorkoutsOnly(true)}
+              onChange={() => setScope('workouts')}
             />
             <span>
               <b>Completed workouts only</b>
               <small>
                 {complete
                   ? count(complete, 'workout') +
-                    ' with names, identifiers, dates, movements, sets, times and activity measurements such as heart rate. Omits notes, camera power estimates and all daily records including height and weight.'
+                    ' with names, identifiers, dates, movements, sets, times and activity measurements such as heart rate. Omits year reports, notes, camera power estimates and all daily records including height and weight.'
                   : 'Finish a workout to enable this option.'}
               </small>
             </span>
           </label>
+          {log.reports.length > 0 && (
+            <label>
+              <input
+                type="radio"
+                name="gdScope"
+                checked={scope === 'reports'}
+                onChange={() => setScope('reports')}
+              />
+              <span>
+                <b>Imported year reports only</b>
+                <small>
+                  {count(log.reports.length, 'report')}, including source totals and report notes.
+                </small>
+              </span>
+            </label>
+          )}
         </div>
       )}
       <label className="row gd-lock">
@@ -270,7 +333,7 @@ function ExportForm({
         </>
       ) : (
         <p className="gd-note">
-          Plain YAML is readable by anyone with the file. Keep it in a private folder.
+          Plain YAML may include sensitive data. Keep files and your clipboard private.
         </p>
       )}
       {error && (
@@ -288,13 +351,46 @@ function ExportForm({
               ? 'Download encrypted YAML'
               : 'Download YAML'}
       </button>
+      {!before && (
+        <button className="btn" type="button" disabled={busy} onClick={() => void save(true)}>
+          <Copy size={16} />
+          {copied ? 'Copied' : protect ? 'Copy encrypted YAML' : 'Copy YAML'}
+        </button>
+      )}
+      {manual && (
+        <label className="field">
+          Select and copy this YAML
+          <textarea
+            className="gd-editor"
+            readOnly
+            autoFocus
+            value={manual}
+            onFocus={(e) => e.target.select()}
+          />
+        </label>
+      )}
     </form>
   )
 }
 
+function trainingSummary(w: Session | Routine) {
+  if (!('date' in w)) return 'Routine'
+  if (w.activity) return activitySummary(w)
+  const sets = w.exercises.reduce((n, m) => n + m.sets.length, 0) + unmeasuredSets(w)
+  const label = sets
+    ? count(w.exercises.length, 'exercise') + ' · ' + count(sets, 'set')
+    : w.exercises.length
+      ? w.exercises.map((m) => m.name).join(' · ')
+      : 'Visit only'
+  return label + (w.active ? ' · in progress' : '')
+}
+
 function Records({ incoming }: { incoming: Log }) {
   const [page, setPage] = useState(0)
-  const all = useMemo(() => [...incoming.workouts, ...incoming.entries, ...incoming.routines], [incoming])
+  const all = useMemo(
+    () => [...incoming.reports, ...incoming.workouts, ...incoming.entries, ...incoming.routines],
+    [incoming],
+  )
   if (!all.length) return null
   return (
     <div className="gd-list">
@@ -302,23 +398,14 @@ function Records({ incoming }: { incoming: Log }) {
         <details key={item.id}>
           <summary>
             <span>
-              <b>{item.name}</b>
+              <b>{'year' in item ? item.source + ' · ' + item.year + ' recap' : item.name}</b>
               <small>
                 {'date' in item ? item.date + ' · ' : ''}
-                {'kind' in item
-                  ? item.kind
-                  : 'date' in item
-                    ? (item.exercises.some((m) => m.sets.length)
-                        ? count(item.exercises.length, 'exercise') +
-                          ' · ' +
-                          count(
-                            item.exercises.reduce((n, m) => n + m.sets.length, 0),
-                            'set',
-                          )
-                        : item.exercises.length
-                          ? item.exercises.map((m) => m.name).join(' · ')
-                          : 'Visit only') + ('active' in item && item.active ? ' · in progress' : '')
-                    : 'Routine'}
+                {'year' in item
+                  ? reportHighlights(item)
+                  : 'kind' in item
+                    ? item.kind
+                    : trainingSummary(item)}
               </small>
             </span>
             <ChevronDown size={17} />
@@ -413,11 +500,27 @@ function Preview({
   const [backedUp, setBackedUp] = useState<Log>()
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState('')
-  const result = useMemo(() => merge(log, incoming, prefer), [log, incoming, prefer])
+  const [choices, choose] = useState(new Map<string, OverlapAction>())
+  const [reports, chooseReport] = useState(new Map<string, ReportAction>())
+  const overlaps = useMemo(() => findOverlaps(log, incoming), [log, incoming])
+  const matches = useMemo(() => reportMatches(log, incoming), [log, incoming])
+  const result = useMemo(() => {
+    const plan = resolveReports(log, incoming, matches, reports)
+    const result = mergeWithOverlaps(plan.current, plan.incoming, overlaps, choices, prefer)
+    return {
+      ...result,
+      changed: result.changed + plan.changed,
+      kept: result.kept + plan.kept,
+      replaced: result.replaced + plan.replaced,
+    }
+  }, [log, incoming, prefer, choices, reports, matches, overlaps])
   const changed = result.added + result.removed + result.changed + result.tombstones > 0
   const replacing = restore && full
   const needsConfirmation =
-    replacing || result.removed > 0 || (result.conflicts > 0 && prefer === 'incoming')
+    replacing ||
+    result.replaced > 0 ||
+    result.removed > 0 ||
+    (result.conflicts > 0 && prefer === 'incoming')
   function apply() {
     try {
       const data = replacing ? incoming : result.log
@@ -442,10 +545,28 @@ function Preview({
       <div>
         <h3>{name}</h3>
         <p className="muted">
-          {count(incoming.workouts.length, 'workout')} · {count(incoming.entries.length, 'daily record')} ·{' '}
-          {count(incoming.routines.length, 'routine')}
+          {[
+            [incoming.workouts.length, 'workout'],
+            [incoming.reports.length, 'year report'],
+            [incoming.entries.length, 'daily record'],
+            [incoming.routines.length, 'routine'],
+          ]
+            .filter(([n]) => n)
+            .map(([n, kind]) => count(+n, String(kind)))
+            .join(' · ') || 'No records'}
         </p>
       </div>
+      {!!incoming.reports.length && (
+        <p className="gd-summary">
+          Saved separately in <b>Progress → Year</b>. Recap totals never add workouts, sets or records to
+          your log.
+        </p>
+      )}
+      {review.warnings?.map((w) => (
+        <p key={w} className="gd-note">
+          {w}
+        </p>
+      ))}
       <Coverage incoming={incoming} />
       {full && (
         <label className="field">
@@ -471,13 +592,31 @@ function Preview({
           <div className="gd-summary">
             <strong>
               {result.added} new · {result.duplicates} unchanged · {result.changed} updated ·{' '}
-              {result.removed} removed
+              {result.removed} removed{result.kept > 0 && ' · ' + result.kept + ' kept'}
             </strong>
             <small>
               {result.tombstones > 0 ? count(result.tombstones, 'new deletion marker') + '. ' : ''}Your
               current settings stay in place.
             </small>
           </div>
+          <ReportReview
+            matches={matches}
+            choices={reports}
+            change={(r) => {
+              chooseReport(r)
+              setConfirm(false)
+            }}
+          />
+          {!!overlaps.length && (
+            <OverlapReview
+              overlaps={overlaps}
+              choices={choices}
+              onChange={(c) => {
+                choose(c)
+                setConfirm(false)
+              }}
+            />
+          )}
           {result.conflicts > 0 && (
             <div className="stack">
               <details className="gd-conflict">
@@ -550,7 +689,8 @@ function Preview({
   )
 }
 
-export default function Data(props: Props & { isDemo?: boolean }) {
+export default function Data(props: Props & { isDemo?: boolean; openYear: () => void }) {
+  const [report, choose] = useState(true)
   const { log, toast } = props
   const input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
@@ -560,23 +700,17 @@ export default function Data(props: Props & { isDemo?: boolean }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  function preview(raw: string, name = 'Pasted YAML') {
+  function preview(raw: string, name?: string) {
     setError('')
     try {
-      const content = raw
-        .trim()
-        .replace(/^\x60{3}(?:ya?ml)?\s*\n([\s\S]+?)\n\x60{3}$/i, '$1')
-        .trim()
+      const content = cleanText(raw)
+      if (/^https?:\/\//i.test(content)) choose(true)
       if (isSealed(content)) {
         setPassword('')
-        setSealed({ content, name })
+        setSealed({ content, name: name || 'Pasted YAML' })
         return
       }
-      let full = false
-      const incoming = parse(content, (value) => {
-        full = value
-      })
-      setReview({ incoming, name, full })
+      setReview(readTransfer(content, name))
     } catch (e) {
       setError(errorText(e))
     }
@@ -586,9 +720,7 @@ export default function Data(props: Props & { isDemo?: boolean }) {
     setError('')
     setBusy(true)
     try {
-      if (file.size > MAX_SEALED_BYTES)
-        throw new Error('Choose a YAML file up to 12 MiB before encryption.')
-      preview(await file.text(), file.name)
+      preview(await transferFile(file), file.name)
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -630,16 +762,16 @@ export default function Data(props: Props & { isDemo?: boolean }) {
         <section className="panel stack gd-import">
           <div className="row">
             <FileUp size={20} />
-            <h2>Import YAML</h2>
+            <h2>Import data</h2>
           </div>
           <p className="muted">
-            Bring in a backup or a converted workout log. Review the changes before saving.
+            Import YAML, a Fitbod workout CSV or copied Fitbod Flex text. Review overlaps before saving.
           </p>
           <input
             ref={input}
             type="file"
             hidden
-            accept=".yaml,.yml,.txt,application/yaml,text/yaml"
+            accept=".yaml,.yml,.txt,.csv,application/yaml,text/yaml,text/plain,text/csv"
             onChange={(e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
@@ -661,11 +793,11 @@ export default function Data(props: Props & { isDemo?: boolean }) {
             <FileCheck2 size={24} strokeWidth={1.6} />
             <span>
               <b>{busy ? 'Reading…' : 'Choose a file'}</b>
-              <small>Or drop a .yaml or .yml file here</small>
+              <small>Or drop YAML, CSV or text here</small>
             </span>
           </button>
           <label className="field gd-input">
-            Or paste YAML
+            Paste or type YAML, CSV or recap text
             <textarea
               className="gd-editor"
               value={text}
@@ -689,7 +821,7 @@ export default function Data(props: Props & { isDemo?: boolean }) {
               type="button"
               className="btn ghost"
               onClick={() => {
-                setText(text.trim() ? '' : example)
+                setText(text.trim() ? '' : report ? reportExample : example)
                 setError('')
               }}
             >
@@ -706,7 +838,7 @@ export default function Data(props: Props & { isDemo?: boolean }) {
             </button>
           </div>
         </section>
-        <Template toast={toast} />
+        <Template toast={toast} report={report} choose={choose} />
       </div>
       <HealthImport
         workouts={log.workouts}
@@ -771,6 +903,7 @@ export default function Data(props: Props & { isDemo?: boolean }) {
             {...props}
             review={review}
             done={() => {
+              if (review.incoming.reports.length) props.openYear()
               setReview(undefined)
               setText('')
               setError('')

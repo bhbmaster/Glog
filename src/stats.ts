@@ -26,6 +26,27 @@ export function workingSets(session: Session, unit: Unit, movement?: Movement) {
   })
 }
 type Row = ReturnType<typeof workingSets>[number]
+// Session trend only. A single rep uses the load itself. Multi-rep estimates
+// assume a challenging set, so never feed them into prescriptions or records.
+export function liftSignals(rows: Row[], move: Movement) {
+  const external = !move.load || move.load === 'total' || move.load === 'each'
+  let estimate: number | undefined,
+    rated = 0,
+    sum = 0
+  for (const { weight, set } of rows) {
+    if (set.type === 'warmup') continue
+    if (external && weight > 0 && set.reps <= 10) {
+      const value = set.reps === 1 ? weight : weight * (1 + set.reps / 30)
+      estimate = Math.max(estimate ?? 0, value)
+    }
+    if (set.rir != null) {
+      rated++
+      sum += set.rir
+    }
+  }
+  return { estimate, rir: rated ? sum / rated : undefined, rated }
+}
+
 export function summarize(rows: Row[]) {
   let reps = 0,
     volume = 0,

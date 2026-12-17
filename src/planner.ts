@@ -159,7 +159,7 @@ export function progress(log: Log, m: Movement): { next: Movement; reason: strin
   if (mixed && !body) {
     return { next, reason: 'Your last workout used several loads. Start with the easier one.' }
   }
-  const wasHard = last.some((s) => (s.effort ?? 0) >= 9)
+  const wasHard = last.some((s) => (s.effort ?? 0) >= 9 || (s.rir != null && s.rir < 2))
   if (wasHard || last.length < target) {
     const cue = body ? 'Keep the same rep target.' : 'Hold the load and check how the sets feel.'
     return { next, reason: 'Last time ' + summary + '. ' + cue }
@@ -176,20 +176,26 @@ export function progress(log: Log, m: Movement): { next: Movement; reason: strin
             (s) =>
               Math.abs(s.weight - weight) < 0.001 &&
               s.reps >= goal &&
-              s.effort !== undefined &&
-              s.effort <= 8,
+              (s.effort != null || s.rir != null) &&
+              (s.effort ?? 0) <= 8 &&
+              (s.rir ?? 2) >= 2,
           ),
     )
   if (!body && !assisted && clearedTwice && weight > 0 && step <= weight * 0.1 && weight + step <= 100000) {
     next.weight = Math.round((weight + step) * 1000) / 1000
     next.reps = Math.max(1, goal - 2)
-    return { next, reason: 'Target reached twice at effort ≤ 8. Try one weight step with fewer reps.' }
+    return {
+      next,
+      reason: 'Target reached twice with effort to spare. Try one weight step with fewer reps.',
+    }
   }
   if (reps < goal) {
     next.reps = reps + 1
     return { next, reason: 'Last time ' + summary + '. Aim for one more rep on the shortest set.' }
   }
-  const cue = body ? 'Repeat these reps.' : 'Repeat this load and record effort to guide the next session.'
+  const cue = body
+    ? 'Repeat these reps.'
+    : 'Repeat this load and record effort or reps left to guide the next session.'
   return { next, reason: 'Last time ' + summary + '. ' + cue }
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Entry, LiftSet, Movement, Session } from '../src/model'
-import { compare, labKey, recordSets, sessionSummary } from '../src/stats'
+import { compare, labKey, recordSets, sessionSummary, liftSignals, workingSets } from '../src/stats'
 
 const press: Movement = { name: 'Bench press', unit: 'lb', sets: [] }
 const lift = (id: string, weight: number, reps: number, extra: Partial<LiftSet> = {}): LiftSet => ({
@@ -134,4 +134,25 @@ test('lab series retain method, lab, marker and units across dates and readings'
     assert.notEqual(key, labKey({ ...entry, ...change }))
   }
   assert.notEqual(labKey({ ...entry, lab: undefined, source: 'Different lab' }), key)
+})
+
+test('one-rep estimates and ratings use only eligible working sets and keep records distinct', () => {
+  const m = {
+    ...press,
+    sets: [
+      lift('1', 999, 2, { type: 'warmup', rir: 9 }),
+      lift('2', 120, 5, { rir: 2 }),
+      lift('3', 90, 12, { rir: 0 }),
+      lift('4', 135, 1),
+    ],
+  }
+  const rows = workingSets(session('w', m), 'lb', m)
+  assert.deepEqual(liftSignals(rows, m), { estimate: 140, rir: 1, rated: 2 })
+  assert.equal(liftSignals([rows[2]], m).estimate, 135)
+  assert.equal(liftSignals([rows[1]], m).estimate, undefined)
+  assert.equal(liftSignals([rows[2]], m).rir, undefined)
+  for (const load of ['assisted', 'added', 'bodyweight'] as const)
+    assert.equal(liftSignals(rows, { ...m, load }).estimate, undefined)
+  assert.equal(liftSignals(rows, { ...m, load: 'each' }).estimate, 140)
+  assert.equal(recordSets([session('w', m)], m, 'lb')[0].weight, 135)
 })

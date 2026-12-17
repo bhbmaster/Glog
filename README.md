@@ -27,6 +27,20 @@ Both demos run in memory, separately from your personal log. Reload to reset or 
 
 **Progress → Year** covers 365 days through your latest completed workout. Tap a month, legend count or exercise to see its workouts. Compare two consecutive 28-day periods and tap either period for its records. Multiple workouts on one day count as one training day. Only recorded measurements contribute to lifting volume and rep records. The cardio panel computes pace and speed from workouts with both distance and time. **Training** compares lifts. **Timeline** lines up activity and daily trends.
 
+## A workout for today
+
+Choose **Train → Suggest**. Pick a time, equipment and focus. The preview includes your recent working sets by area and lets you swap or exclude lifts. Set a goal and experience level under Preferences. Use **Remember settings** to keep those choices. Tap **Use workout** to load the list. You can change any target before recording a set.
+
+**Fresh muscles** prioritizes areas trained less recently using the last seven calendar days. This is a training history summary. It cannot measure physical recovery. New exercises start without an assumed load. Tap the book icon to see your exercise history and next target. After logging, you can rate how many reps you had left. A weight increase requires two completed targets at the same load with manageable effort recorded on each target set. Rest time adjustments apply to the current break.
+
+## Year in review
+
+Open **Progress → Year**. Tap the year banner to flip through your training rhythm, lifting volume, favorite movements and comparable strength changes. The selector switches between calendar years and imported recaps. The dashboard below uses the latest 365 days of workout history.
+
+[Open Data](https://bhbmaster.github.io/Glog/#data) to drop a file, paste or type. Use your Fitbod workout CSV for dated sets, or copy the text of an English Fitbod Flex report with its year. For screenshots use **Year report → Copy AI prompt**. Check the extracted YAML before importing. The [report format and overlap options](docs/yaml.md#annual-reports) explain what is saved.
+
+Glog keeps recap totals separate from dated workouts. Review possible workout overlaps individually or in bulk. **Keep existing** is the default. **Merge details** fills gaps, **Replace existing** overwrites one workout and **Keep both** preserves separate sessions.
+
 ## Exercise library
 
 Browse 163 strength exercises by body area and 53 cardio and sports activities, or type a few words such as `db curls`, `wide pull ups`, `decline bicycle` or `machine lateral raise`. Tap a result to use it, or the sliders to change the unit or load type. **Custom** accepts your own names. Use **Plan → Skip squats** when generating a block to substitute alternatives like leg press. Saving the block remembers the choice.
@@ -47,13 +61,13 @@ Open **Settings → Body profile**. Enter either weight or height, or both. Use 
 - **Progress** compares matched sets, personal records, blocks, daily trends and history. Working volume excludes warm-ups. The live workout total includes them. The sample log in Settings runs separately from your own.
 - **Daily** records meals, supplements, phases, lab results, weight, sleep and notes. Photos can be reviewed with an ingredient and portion calculator. Automatic recognition depends on browser support for on-device image input. The optional external AI workflow is manual. Check any estimate before saving.
 - **Plan** generates editable four-week blocks from goals, time, equipment and recent training. Unknown starting loads are yours to choose. Use identical group names to alternate exercises.
-- **Data** imports Apple Health ZIP/XML files, lab CSV/TSV files and Glog YAML. Importing and exporting files is manual. There is no background HealthKit or cloud sync, lab portal login, PDF reader or automatic drug advice.
+- **Data** imports Glog YAML, Fitbod workout CSV, copied English Fitbod Flex text, Apple Health ZIP/XML files and lab CSV/TSV files. Importing and exporting files is manual. There is no background HealthKit or cloud sync, lab portal login, PDF reader or automatic drug advice.
 
 ## Move between devices
 
 1. On the first device, use **Data → Export YAML**. Choose a full backup for transfer. Save it to Files or another private location.
 2. On the other device, choose the file under **Data**. Review additions, conflicts and deletions. Merge preserves local settings. Replacement requires a full backup and explicit confirmation.
-3. For another gym app, use **Data → Copy AI prompt**, provide the old log to a converter you trust, then paste its YAML and check the preview. Keep IDs when editing an export. Unchanged records import just once.
+3. For another gym app, use **Data → Workouts → Copy AI prompt**, provide the old log to a converter you trust, then paste its YAML and check the preview. Keep IDs when editing an export. Unchanged records import just once.
 
 ## Privacy
 

@@ -240,6 +240,7 @@ test('local clock times for a workout, set and meal are anchored to the record d
 test('full backups are readable YAML interoperable with a generic parser and preserve all sections', () => {
   const log: Log = {
     glog: 1,
+    reports: [],
     workouts: [
       {
         id: 'w1',

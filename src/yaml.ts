@@ -3,6 +3,7 @@ import { loadFor } from './exercises'
 import { publicWorkouts } from './sample'
 import {
   blank,
+  type AnnualReport,
   type ActivityDetails,
   type Entry,
   type LiftSet,
@@ -16,9 +17,10 @@ import {
 export const MAX_BYTES = 12 * 1024 * 1024
 const MAX_ROWS = 50_000
 const MAX_TOKENS = 3_600_000
-const groups = ['workouts', 'entries', 'routines'] as const
+const sections = ['workouts', 'entries', 'routines'] as const
+const groups = [...sections, 'reports'] as const
 type Group = (typeof groups)[number]
-type Row = Session | Entry | Routine
+type Row = Session | Entry | Routine | AnnualReport
 type Dict = Record<string, unknown>
 type Reader<T> = (input: unknown, path: string, date?: string) => T
 
@@ -218,6 +220,7 @@ const set = fields<LiftSet>({
   seconds: positive,
   watts: opt(number(0, 1e6)),
   effort: opt(number(0, 10)),
+  rir: opt(number(0, 100, true)),
   note,
 })
 const movement = fields<Movement>({
@@ -296,6 +299,63 @@ const entry = fields<Entry>({
   qualifier: info,
 })
 const routine = fields<Routine>({ id, name, exercises, block: info, note, updated: timestamp })
+const reportFields = fields<AnnualReport>({
+  id,
+  source: (v, p) => text(100, true)(v, p).trim().replace(/\s+/g, ' '),
+  year: number(1900, 9999, true),
+  workouts: count,
+  hours: positive,
+  calories: positive,
+  streakWeeks: opt(number(0, 54, true)),
+  volume: positive,
+  unit: opt(unit),
+  months: opt(list(fields({ month: number(1, 12, true), workouts: count, volume: positive }))),
+  gains: opt(list(fields({ name, from: positive, to: positive, percent: opt(number(-100)) }))),
+  muscles: opt(
+    list(
+      fields({ name, score: positive, start: positive, volume: positive, percent: opt(number(0, 100)) }),
+    ),
+  ),
+  bestRep: opt(fields({ name, weight })),
+  topExercise: opt(fields({ name, sets: count })),
+  topEquipment: opt(fields({ name, uses: count })),
+  note,
+})
+const report: Reader<AnnualReport> = (v, p) => {
+  const r = reportFields(v, p)
+  // Stable even for a later, more complete edition of the same recap.
+  const key = 'report-' + r.year + '-' + fingerprint(r.source.toLowerCase())
+  if (r.id && r.id !== key) bad(p + '.id', 'Omit this ID. Reports are matched by source and year.')
+  r.id = key
+  for (const section of ['months', 'muscles', 'gains'] as const) {
+    const rows = r[section]
+    if (!rows?.length) {
+      delete r[section]
+      continue
+    }
+    const ids = new Set<string>()
+    for (const [i, item] of rows.entries()) {
+      const id = 'month' in item ? String(item.month) : item.name.toLowerCase().trim()
+      const path = p + '.' + section + '[' + i + ']'
+      if (ids.has(id)) bad(path, 'Duplicate month or name in the same report.')
+      if (Object.keys(item).length === 1) bad(path, 'Include a reading or omit the row.')
+      ids.add(id)
+    }
+  }
+  r.months?.sort((a, b) => a.month - b.month)
+  if (
+    !r.unit &&
+    (r.volume != null ||
+      r.bestRep ||
+      r.months?.some((m) => m.volume != null) ||
+      r.muscles?.some((m) => m.volume != null) ||
+      r.gains?.some((g) => g.from != null || g.to != null))
+  )
+    bad(p + '.unit', 'Specify lb or kg for reported weights.')
+  if (!Object.keys(r).some((k) => !['id', 'source', 'year', 'unit', 'note'].includes(k)))
+    bad(p, 'Include at least one reported metric.')
+  return r
+}
 const defaults = blank().settings
 const settings = fields<Settings>({
   unit: fallback(unit, defaults.unit),
@@ -308,6 +368,9 @@ const settings = fields<Settings>({
   equipment: info,
   hidePrivate: opt(bool),
   skipSquats: opt(bool),
+  experience: info,
+  focus: info,
+  exclude: opt(list(name)),
 })
 const deleted: Reader<Log['deleted']> = (v, p) => {
   const out: Log['deleted'] = {}
@@ -323,6 +386,7 @@ const deleted: Reader<Log['deleted']> = (v, p) => {
 const source = fields<Log>({
   glog: (v, p) => (v === 1 ? 1 : bad(p, 'Use format version “glog: 1”.')),
   workouts: (v, p) => (v === undefined ? [] : list(workout)(v, p)),
+  reports: (v, p) => (v === undefined ? [] : list(report)(v, p)),
   entries: (v, p) => (v === undefined ? [] : list(entry)(v, p)),
   routines: (v, p) => (v === undefined ? [] : list(routine)(v, p)),
   settings: (v, p) => settings(v === undefined ? {} : v, p),
@@ -386,6 +450,7 @@ function completeImport(input: Dict) {
     })
   }
   rows(input.entries, omitEmptyId)
+  rows(input.reports, omitEmptyId)
   rows(input.routines, exercises)
   rows(input.workouts, (row) => {
     fill(row, 'name', 'Workout')
@@ -422,7 +487,7 @@ function fingerprint(s: string) {
 function validate(input: Dict): Log {
   const log = source(input, '')
   if (![...groups, 'deleted'].some((field) => Object.hasOwn(input, field))) {
-    bad('YAML', 'Include workouts, entries or routines.')
+    bad('YAML', 'Include workouts, reports, entries or routines.')
   }
   const ids = new Set(Object.keys(log.deleted))
   const occurrences = new Map<string, number>()
@@ -436,7 +501,13 @@ function validate(input: Dict): Log {
         occurrences.set(key, n)
         row.id = key + '-' + n
       }
-      if (ids.has(row.id)) bad(path + '.id', 'Duplicate ID or ID already in deleted.')
+      if (ids.has(row.id))
+        bad(
+          path + '.id',
+          group === 'reports'
+            ? 'Use one report per source and year. Check for a deletion marker.'
+            : 'Duplicate ID or ID already in deleted.',
+        )
       ids.add(row.id)
       if ('activity' in row && row.activity && (row.active || row.exercises.length)) {
         bad(
@@ -479,6 +550,11 @@ function validate(input: Dict): Log {
 // Remember the scope of a parsed transfer without putting import metadata
 // into the log, its YAML backups or newly constructed full documents.
 const workoutTransfers = new WeakSet<Log>()
+export function transferWith(incoming: Log, changes: Partial<Log>): Log {
+  const next = { ...incoming, ...changes }
+  if (workoutTransfers.has(incoming)) workoutTransfers.add(next)
+  return next
+}
 export function parse(text: string, onFullBackup?: (full: boolean) => void): Log {
   let input: Dict
   try {
@@ -506,7 +582,7 @@ export function parse(text: string, onFullBackup?: (full: boolean) => void): Log
   const controls = input.settings as Dict | undefined
   onFullBackup?.(
     complete &&
-      [...groups, 'deleted'].every((k) => Object.hasOwn(input, k)) &&
+      [...sections, 'deleted'].every((k) => Object.hasOwn(input, k)) &&
       !!controls &&
       Object.keys(defaults).every((k) => Object.hasOwn(controls, k)),
   )
@@ -542,7 +618,12 @@ export function stringify(log: Log): string {
 }
 
 function label(row: Row) {
+  if ('year' in row) return row.source + ' · ' + row.year + ' recap'
   return ('date' in row ? row.date + ' · ' : '') + row.name.slice(0, 80)
+}
+
+function sameName(a: Row, b: Row) {
+  return 'name' in a && 'name' in b ? a.name === b.name : label(a) === label(b)
 }
 
 // A workout-only export intentionally leaves some fields out. Re-importing
@@ -552,6 +633,11 @@ function sameProjection(current: Log, incoming: Log, local: Row, contents: strin
     return false
   const projected = publicWorkouts({ ...current, workouts: [local] }).workouts[0]
   return canonical(projected) === contents
+}
+
+export function sameWorkout(current: Log, incoming: Log, local: Session, row: Session) {
+  const contents = canonical(row)
+  return canonical(local) === contents || sameProjection(current, incoming, local, contents)
 }
 
 // Record-level merge. Clocks on two devices can disagree, so never replace
@@ -583,7 +669,7 @@ export function merge(current: Log, incoming: Log, prefer: 'local' | 'incoming' 
           continue
         }
         conflictDetails.push(
-          'Edited · ' + label(old.row) + (old.row.name === row.name ? '' : ' → ' + label(row)),
+          'Edited · ' + label(old.row) + (sameName(old.row, row) ? '' : ' → ' + label(row)),
         )
         if (prefer === 'local') continue
         changed++

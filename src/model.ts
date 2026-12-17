@@ -11,6 +11,7 @@ export type LiftSet = {
   seconds?: number
   watts?: number
   effort?: number
+  rir?: number
   note?: string
 }
 export type Movement = {
@@ -106,9 +107,32 @@ export type Settings = {
   equipment?: string
   hidePrivate?: boolean
   skipSquats?: boolean
+  experience?: string
+  exclude?: string[]
+  focus?: string
+}
+// A snapshot from an annual report is separate from the dated workout ledger.
+export type AnnualReport = {
+  id: string
+  source: string
+  year: number
+  workouts?: number
+  hours?: number
+  calories?: number
+  streakWeeks?: number
+  volume?: number
+  unit?: Unit
+  months?: { month: number; workouts?: number; volume?: number }[]
+  gains?: { name: string; from?: number; to?: number; percent?: number }[]
+  muscles?: { name: string; score?: number; start?: number; volume?: number; percent?: number }[]
+  bestRep?: { name: string; weight: number }
+  topExercise?: { name: string; sets?: number }
+  topEquipment?: { name: string; uses?: number }
+  note?: string
 }
 export type Log = {
   glog: 1
+  reports: AnnualReport[]
   workouts: Session[]
   entries: Entry[]
   routines: Routine[]
@@ -142,6 +166,7 @@ export function iso() {
 export function blank(): Log {
   return {
     glog: 1,
+    reports: [],
     workouts: [],
     entries: [],
     routines: [],

@@ -207,6 +207,7 @@ function LiftRecord({ m }: { m: Movement }) {
           s.type === 'warmup' ? 'Warm-up' : '',
           s.planned ? 'Completed as planned' : '',
           s.effort == null ? '' : 'RPE ' + s.effort,
+          s.rir == null ? '' : s.rir + ' reps left',
           s.seconds == null ? '' : nfmt(s.seconds) + ' s',
           s.watts == null
             ? ''
@@ -324,6 +325,22 @@ function SetEditor({
         <ChevronDown size={14} />
       </button>
       <div hidden={!open} className="sd-columns sd-extra-fields">
+        <label className="field">
+          Reps left
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            inputMode="numeric"
+            value={s.rir ?? ''}
+            onChange={(e) =>
+              patch((row) => {
+                row.rir = optional(e.target.value)
+              })
+            }
+          />
+        </label>
         <label className="field">
           RPE (0–10)
           <input

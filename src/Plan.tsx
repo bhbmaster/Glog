@@ -68,7 +68,7 @@ function defaultPrefs(log: Log): PlanPrefs {
     minutes: Math.max(20, Math.min(90, 5 * Math.round((minutes || 45) / 5))),
     equipment: equipment && equipmentTypes.includes(equipment) ? equipment : 'Full gym',
     block: newBlock(log),
-    exclude: [],
+    exclude: log.settings.exclude ?? [],
     skipSquats: !!log.settings.skipSquats,
   }
 }

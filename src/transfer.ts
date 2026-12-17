@@ -1,0 +1,54 @@
+import { stringify as yaml } from 'yaml'
+import { parse } from './yaml'
+import { MAX_SEALED_BYTES } from './protect'
+import type { Log } from './model'
+import { publicWorkouts } from './sample'
+import { isFitbodCsv, parseFitbod } from './fitbod'
+import { isFlex, parseFlex } from './flex'
+
+export async function transferFile(file: File) {
+  if (file.size > MAX_SEALED_BYTES) throw new Error('Choose a file up to 12 MiB before encryption.')
+  return file.text()
+}
+
+export type Review = { incoming: Log; name: string; full: boolean; warnings?: string[] }
+export const cleanText = (raw: string) =>
+  raw
+    .trim()
+    .replace(/^\x60{3}(?:ya?ml|csv)?\s*\n([\s\S]+?)\n\x60{3}$/i, '$1')
+    .trim()
+
+export function readTransfer(raw: string, filename?: string): Review {
+  const content = cleanText(raw)
+  if (/^https?:\/\//i.test(content))
+    throw Error(
+      'A link alone contains no workout data. Copy the report text here, or use the Year report prompt with screenshots and paste the YAML. Glog never sends your link to a server.',
+    )
+  if (isFitbodCsv(content) || /\.csv$/i.test(filename ?? '')) {
+    const { log, warnings } = parseFitbod(content)
+    return { incoming: log, name: filename || 'Fitbod workout CSV', full: false, warnings }
+  }
+  if (
+    !/^\s*["']?glog["']?\s*:/im.test(content) &&
+    !content.startsWith('{') &&
+    !content.startsWith('[') &&
+    isFlex(content)
+  ) {
+    const { log, warnings } = parseFlex(content)
+    return { incoming: log, name: filename || 'Fitbod year report', full: false, warnings }
+  }
+  let full = false
+  const incoming = parse(content, (v) => {
+    full = v
+  })
+  return { incoming, name: filename || 'Pasted YAML', full }
+}
+
+export function partialYaml(log: Log, scope: 'workouts' | 'reports') {
+  return yaml(scope === 'workouts' ? publicWorkouts(log) : { glog: 1, reports: log.reports }, {
+    lineWidth: 0,
+    aliasDuplicateObjects: false,
+    defaultKeyType: 'PLAIN',
+    defaultStringType: 'QUOTE_DOUBLE',
+  })
+}

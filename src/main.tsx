@@ -417,7 +417,7 @@ function App() {
             demo={demo ? undefined : swap}
           />
         )}
-        {page === 'Data' && <Data {...props} isDemo={demo} />}
+        {page === 'Data' && <Data {...props} isDemo={demo} openYear={() => go('Progress')} />}
       </div>
       {help && <Help close={() => setHelp(false)} />}
       {show && (
