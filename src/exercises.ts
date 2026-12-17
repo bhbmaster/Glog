@@ -126,7 +126,7 @@ export const catalog: Exercise[] = [
   chest('Pec deck', 'total', 'machine chest fly', 'butterfly'),
   chest('Push-up', 'bodyweight', 'press-up'),
   chest('Incline push-up', 'bodyweight', 'bench'),
-  chest('Decline push-up', 'bodyweight', 'feet elevated'),
+  chest('Decline push-up', 'bodyweight', 'feet elevated', 'feet raised', 'elevated feet push-up'),
 
   press('Overhead press', 'total', 'barbell shoulder press', 'military press', 'standing'),
   press('Dumbbell shoulder press', 'each', 'standing'),
@@ -154,7 +154,7 @@ export const catalog: Exercise[] = [
   shoulder('Prone Y raise', 'bodyweight', 'upper back'),
   shoulder('Pike push-up', 'bodyweight'),
 
-  quads('45° leg press', 'total', 'sled', 'plate loaded', 'machine', 'incline', 'glutes'),
+  quads('45° leg press', 'total', 'angled', 'sled', 'plate loaded', 'machine', 'incline', 'glutes'),
   quads('Seated leg press', 'total', 'horizontal', 'machine', 'glutes'),
   quads('Vertical leg press', 'total', 'machine', 'glutes'),
   quads('Single-leg press', 'total', 'machine', 'unilateral'),
@@ -191,7 +191,7 @@ export const catalog: Exercise[] = [
   abs('Sit-up', 'bodyweight'),
   abs('Bicycle crunch', 'bodyweight', 'bike', 'obliques', 'alternating'),
   abs('Decline crunch', 'bodyweight', 'decline bench curl-up'),
-  abs('Decline sit-up', 'bodyweight', 'bench'),
+  abs('Decline sit-up', 'bodyweight', 'bench', 'leaning back'),
   abs('Decline bicycle crunch', 'bodyweight', 'bench', 'bike', 'obliques', 'alternating'),
   abs('Reverse crunch', 'bodyweight'),
   abs('Oblique crunch', 'bodyweight', 'side crunch'),

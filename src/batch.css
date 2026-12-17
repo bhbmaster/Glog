@@ -1,0 +1,27 @@
+.batch-form .batch-single {
+  grid-template-columns: minmax(0, 1fr) 95px;
+}
+.batch-form .field input {
+  font-size: 16px;
+}
+.batch-form .batch-toggle {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 11px;
+  padding: 10px;
+  gap: 10px;
+  font-size: 14px;
+}
+.batch-toggle small {
+  color: var(--muted);
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.batch-toggle:has(:checked) {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.batch-form .batch-row .field input:disabled {
+  opacity: 0.5;
+}

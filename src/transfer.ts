@@ -44,8 +44,8 @@ export function readTransfer(raw: string, filename?: string): Review {
   return { incoming, name: filename || 'Pasted YAML', full }
 }
 
-export function partialYaml(log: Log, scope: 'workouts' | 'reports') {
-  return yaml(scope === 'workouts' ? publicWorkouts(log) : { glog: 1, reports: log.reports }, {
+export function partialYaml(log: Log, scope: 'workouts' | 'reports' | 'routines') {
+  return yaml(scope === 'workouts' ? publicWorkouts(log) : { glog: 1, [scope]: log[scope] }, {
     lineWidth: 0,
     aliasDuplicateObjects: false,
     defaultKeyType: 'PLAIN',

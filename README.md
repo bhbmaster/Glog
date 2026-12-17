@@ -4,9 +4,11 @@
 
 Glog is a phone and desktop training journal. There is no account or log server. The app saves a YAML document in this browser's IndexedDB. After the first online visit, a service worker caches the app for offline use. On iPhone open the site in Safari and choose **Share → Add to Home Screen**. Use the same browser or installed copy each time.
 
+Made by **Kostia (bhbmaster)** · [GitHub](https://github.com/bhbmaster/Glog)
+
 ## Get started
 
-On **Train**, the four exercises belong to a starter routine. Tap **Browse all 216** to search the entire library or tap **Cardio** or **Sports**. Tap the workout title to change routines. The **? Help** button opens a short guide and the demos.
+On **Train**, the four exercises belong to a starter routine. Tap **Browse all 216** to search the entire library or tap **Cardio** or **Sports**. Tap the workout title to change routines. After the last set, the main button takes you to the next unfinished exercise or lets you finish. You can still choose **Log extra set**. The **? Help** button opens a short guide and the demos.
 
 | What you did | How to save it |
 | --- | --- |
@@ -18,6 +20,16 @@ On **Train**, the four exercises belong to a starter routine. Tap **Browse all 2
 
 **Start workout** starts the timer. Logging your first individual set also starts it. **Finish** ends the session. **Undo** reverses the last shortcut. You can also edit saved records in **Progress → History**. Each confirmed batch adds only the remaining working sets. Batch sets use the confirmed measurements and have no individual timestamps.
 
+## Your usual routine
+
+On **Train → In routine**, use **Edit** to remove a row, undo a removal, change targets or reorder exercises. Each occurrence is independent. **Add → Cardio** inserts a timed exercise in the list. Tap **Log time** to record the displayed duration or change it first. The separate **Cardio** shortcut records an independent activity with optional measurements.
+
+Tap **Save routine** to keep a draft before leaving Train. Select **Pin to Train** to make it the default, even after a partial workout. While you train, list edits affect the active session. Use **Edit workout** to review any rows that already contain work. In **Plan**, you can edit or duplicate a routine, apply common set and rep targets to all lifts and change your pin.
+
+Use **Log day** to check off a whole routine. Enter your weights or choose **Count sets if weight is blank**. Unknown weights contribute set counts only. Bodyweight reps and timed cardio still count as entered. Supply total minutes if known. Without a total, recorded cardio gives a minimum duration.
+
+**Data → Routine** includes a [routine YAML example](docs/yaml.md#routines-and-timed-exercises) and an AI prompt to convert a description or screenshot. You can download or copy **Saved routines only** in **Export YAML**. Check notes before sharing.
+
 ## Explore a year
 
 - [Lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) shows a rolling year of 181 gym visits and 64 activities. Try filtering the cardio panel to Running or Basketball.
@@ -25,11 +37,13 @@ On **Train**, the four exercises belong to a starter routine. Tap **Browse all 2
 
 Both demos run in memory, separately from your personal log. Reload to reset or tap **Exit demo**. You can explore both without importing anything.
 
+**Progress → Year → Goal** tracks training days per Monday–Sunday week. A simple visit counts. Two sessions on the same date count once. The streak uses your current goal for all weeks and keeps the previous streak while the week is still open.
+
 **Progress → Year** covers 365 days through your latest completed workout. Tap a month, legend count or exercise to see its workouts. Compare two consecutive 28-day periods and tap either period for its records. Multiple workouts on one day count as one training day. Only recorded measurements contribute to lifting volume and rep records. The cardio panel computes pace and speed from workouts with both distance and time. **Training** compares lifts. **Timeline** lines up activity and daily trends.
 
 ## A workout for today
 
-Choose **Train → Suggest**. Pick a time, equipment and focus. The preview includes your recent working sets by area and lets you swap or exclude lifts. Set a goal and experience level under Preferences. Use **Remember settings** to keep those choices. Tap **Use workout** to load the list. You can change any target before recording a set.
+Choose **Train → Suggest**. Pick a time, equipment and focus. The preview includes your recent working sets by area and lets you swap or exclude lifts. Choose preferred lifts in **Preferences** to prioritize available variations for the selected focus. Set a goal and experience level under Preferences. Use **Remember settings** to keep those choices. Tap **Use workout** to load the list. You can change any target before recording a set.
 
 **Fresh muscles** prioritizes areas trained less recently using the last seven calendar days. This is a training history summary. It cannot measure physical recovery. New exercises start without an assumed load. Tap the book icon to see your exercise history and next target. After logging, you can rate how many reps you had left. A weight increase requires two completed targets at the same load with manageable effort recorded on each target set. Rest time adjustments apply to the current break.
 

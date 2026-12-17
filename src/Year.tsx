@@ -10,6 +10,7 @@ import {
   levelLabels,
   movementKey,
   sessionSummary,
+  timedSummary,
   workingSets,
   yearStats,
   type Level,
@@ -257,6 +258,7 @@ function Rows({ list, unit, openSession }: Pick<Props, 'unit' | 'openSession'> &
         const level = detailLevel(s)
         const stat = sessionSummary(s, unit)
         const n = stat.sets + unmeasuredSets(s)
+        const cardio = timedSummary(s)
         const title =
           level === 'exercises' || (s.name === 'Gym visit' && n > 0 && !stat.sets)
             ? reportedExercises(s)
@@ -276,7 +278,10 @@ function Rows({ list, unit, openSession }: Pick<Props, 'unit' | 'openSession'> &
             <i style={{ background: colors[level] }} />
             <span>
               <b>{title}</b>
-              <small>{dateText(s.date, true)}</small>
+              <small>
+                {dateText(s.date, true)}
+                {cardio && ' · ' + cardio}
+              </small>
             </span>
             <span>{detail}</span>
             <ChevronRight size={15} />
@@ -362,9 +367,7 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
         {sets > 0 && (
           <Milestone data={data} unit={unit} openSession={openSession} openTraining={openTraining} />
         )}
-        {data.levels.activity > 0 && (
-          <ActivityStats sessions={data.list} unit={unit} openSession={openSession} />
-        )}
+        <ActivityStats sessions={data.list} unit={unit} openSession={openSession} />
         <PeriodCompare sessions={data.list} unit={unit} openSession={openSession} />
         <section className="panel pg-card">
           <div className="between">
@@ -382,13 +385,13 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
               <span className="pg-info">Workouts</span>
             </div>
             <p className="pg-info">
-              Each exercise counts once per workout. Green shows visits without sets for that exercise.
+              Each exercise counts once per workout. Green shows visits where only its name was logged.
             </p>
             {movements.slice(0, expanded ? undefined : 6).map((row) => (
               <button
                 key={row.name}
                 onClick={() => show({ title: row.name, ids: row.ids, namesOnly: row.namesOnly })}
-                aria-label={row.name + ', ' + count(row.count) + ', ' + row.namesOnly + ' without sets'}
+                aria-label={row.name + ', ' + count(row.count) + ', ' + row.namesOnly + ' name only'}
               >
                 <span>
                   <b>{row.name}</b>
@@ -420,7 +423,7 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
       </div>
       <p className="pg-info">
         The year ends on the last completed workout. Every visit counts. Reps and volume use only detailed
-        working sets. Time uses recorded durations.
+        working sets. Time includes recorded cardio even if you started the workout timer late.
       </p>
       {drill && (
         <Modal title={drill.title} onClose={() => show(undefined)}>
@@ -429,9 +432,9 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
             {drill.namesOnly != null
               ? ' · ' +
                 (filtered.length - drill.namesOnly) +
-                ' with sets · ' +
+                ' with sets or time · ' +
                 drill.namesOnly +
-                ' without sets'
+                ' name only'
               : ''}
           </p>
           <Rows

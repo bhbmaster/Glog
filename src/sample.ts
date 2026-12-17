@@ -28,7 +28,8 @@ Conversion rules
 - Preserve session boundaries, exercise order, set order and repeated sets. Expand 3 x 8 into three sets only if the source confirms three completed sets with known loads or explicit bodyweight. Exclude future, missed or unconfirmed sets. Never turn a check-in or exercise name into completed sets.
 - Quote all strings. For weighted sets, preserve lb or kg in the exercise's unit. Use numbers for weight (zero or more) and reps (positive whole number). Do not convert units. For movements using both dumbbells with weight given per hand, add load: "each". Use load: "bodyweight" and weight: 0 only if known to be unweighted. Use "assisted" or "added" for assistance or external load on bodyweight movements. Otherwise use "total".
 - Optional workout fields are start and end (quoted ISO timestamp with offset or local HH:mm), seconds (total duration in seconds), source (app name only), note, block and id. Optional set fields are type ("warmup" or "work"), time (completion timestamp or HH:mm), seconds, watts (measured), effort (0 to 10), rir (whole reps in reserve, zero to 100) and note. Include only what was recorded. Keep a stable source id with an app prefix when available, otherwise omit id. Never invent readings.
-- For cardio or sports, add a separate completed workout with the activity name, date, optional seconds, exercises: [] and activity: {category: "cardio"} or activity: {category: "sport"}. Put lifting in a separate workout on the same date. Do not duplicate the session in daily entries or double-count its duration. For example {date: "2026-03-20", name: "Basketball", activity: {category: "sport", mode: "game"}}.
+- For time-only cardio within a mixed gym workout, include an exercise such as {name: "Walking", completedSeconds: 240} in the same exercises list. Omit load, reps, weight and sets for that exercise. The workout's total duration includes those minutes. Do not also log it as a standalone activity.
+- For standalone cardio or sports, add a separate completed workout with the activity name, date, optional seconds, exercises: [] and activity: {category: "cardio"} or activity: {category: "sport"}. Put lifting in a separate workout on the same date. Do not duplicate the session in daily entries or double-count its duration. For example {date: "2026-03-20", name: "Basketball", activity: {category: "sport", mode: "game"}}.
 - Optional activity fields are mode ("practice", "game", "race" or "training"), distance with distanceUnit ("mi", "km", "m" or "yd"), elevation with elevationUnit ("ft" or "m"), calories, avgHeartRate (bpm), effort (0 to 10), steps, floors, level, intervals and watts. Keep only recorded values and units. Never assume a unit.
 - Keep grip, equipment and angle in consistent exercise names, e.g. "Wide-grip pull-up", "Narrow-grip pull-up", "Decline bicycle crunch" and "Machine lateral raise". Use the exact same name for the same variation. For a known unweighted movement with load: "bodyweight", you may omit unit and set weight.
 - Leave out unrecorded optional fields. For completed sets missing reps or a required weight or unit, use unmeasured on the exercise for the count of these additional sets. For example {name: "Dumbbell curl", unmeasured: 3, note: "10 reps each, weight unknown"}. Do not count sets already in the sets list. Omit unmeasured when the count is unknown or zero. Never fill missing weights with zero. Ask about missing dates.
@@ -100,26 +101,30 @@ export function publicWorkouts(log: Log) {
             intervals: activity.intervals,
             watts: activity.watts,
           },
-          exercises: recordedMovements(w).map(({ name, load, unit, sets, unmeasured }) => ({
-            name,
-            unit,
-            load,
-            unmeasured,
-            sets: sets.map(
-              ({ id, weight, reps, planned, type, time, seconds, watts, effort, rir, note }) => ({
-                id,
-                weight: load === 'bodyweight' ? 0 : weight,
-                reps,
-                planned,
-                type,
-                time,
-                seconds,
-                watts: note?.includes('Estimated mean bar power,') ? undefined : watts,
-                effort,
-                rir,
-              }),
-            ),
-          })),
+          exercises: recordedMovements(w).map(
+            ({ name, load, unit, sets, unmeasured, targetSeconds, completedSeconds }) => ({
+              name,
+              unit,
+              load,
+              unmeasured,
+              targetSeconds,
+              completedSeconds,
+              sets: sets.map(
+                ({ id, weight, reps, planned, type, time, seconds, watts, effort, rir, note }) => ({
+                  id,
+                  weight: load === 'bodyweight' ? 0 : weight,
+                  reps,
+                  planned,
+                  type,
+                  time,
+                  seconds,
+                  watts: note?.includes('Estimated mean bar power,') ? undefined : watts,
+                  effort,
+                  rir,
+                }),
+              ),
+            }),
+          ),
         }
       }),
   }

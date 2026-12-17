@@ -28,13 +28,15 @@ import {
   type Start,
   type Unit,
 } from './model'
-import { elapsed, fmt, nfmt, template } from './training'
+import { fmt, nfmt, template } from './training'
 import {
   recordedMovements,
   activityLabel,
   detailLevel,
+  elapsedSeconds,
   loggedSeconds,
   sessionSummary,
+  timedCardioSeconds,
   unmeasuredSets,
 } from './stats'
 import './sessiondetail.css'
@@ -73,6 +75,7 @@ function setLabel(m: Movement, s: LiftSet) {
     : nfmt(s.weight) + ' ' + m.unit + ' × ' + s.reps
 }
 function labelWithoutWorkSets(s: Session) {
+  if (timedCardioSeconds(s)) return 'Cardio'
   const level = detailLevel(s)
   if (level === 'sets') return 'Warm-ups only'
   if (s.active) return 'No sets yet'
@@ -133,6 +136,8 @@ function Summary({ s, unit }: { s: Session; unit: Unit }) {
   }, [s.active, s.pausedAt])
   const stats = sessionSummary(s, unit)
   const counted = unmeasuredSets(s)
+  const seconds = loggedSeconds(s, now)
+  const durationLabel = (seconds ?? 0) > (elapsedSeconds(s, now) ?? 0) ? 'Cardio time' : 'Duration'
   if (!stats.sets) {
     const count = recordedMovements(s).length
     return (
@@ -147,10 +152,10 @@ function Summary({ s, unit }: { s: Session; unit: Unit }) {
             {count} {count === 1 ? 'exercise' : 'exercises'}
           </span>
         )}
-        {hasTime(s) && (
+        {seconds != null && (
           <div>
-            <span>Duration</span>
-            <strong>{fmt(elapsed(s, now))}</strong>
+            <span>{durationLabel}</span>
+            <strong>{fmt(seconds)}</strong>
           </div>
         )}
       </div>
@@ -159,13 +164,13 @@ function Summary({ s, unit }: { s: Session; unit: Unit }) {
   const working = s.exercises.filter((m) => m.sets.some((t) => t.type !== 'warmup'))
   const external = working.some((m) => m.load !== 'bodyweight' && m.load !== 'assisted')
   const exerciseCount = s.exercises.filter(
-    (m) => m.unmeasured || m.sets.some((t) => t.type !== 'warmup'),
+    (m) => m.unmeasured || m.completedSeconds || m.sets.some((t) => t.type !== 'warmup'),
   ).length
   return (
     <div className="sd-summary">
       <div>
-        <span>Duration</span>
-        <strong>{hasTime(s) ? fmt(elapsed(s, now)) : '—'}</strong>
+        <span>{durationLabel}</span>
+        <strong>{seconds != null ? fmt(seconds) : '—'}</strong>
       </div>
       <div>
         <span>Work sets</span>
@@ -197,7 +202,15 @@ function LiftRecord({ m }: { m: Movement }) {
       <div className="between">
         <h3>{m.name}</h3>
         <span className="muted">
-          {m.sets.length ? loadNames[m.load ?? 'total'] : m.unmeasured ? 'Count only' : 'Sets not recorded'}
+          {m.completedSeconds
+            ? 'Cardio · ' + fmt(m.completedSeconds)
+            : m.targetSeconds
+              ? 'Target · ' + fmt(m.targetSeconds)
+              : m.sets.length
+                ? loadNames[m.load ?? 'total']
+                : m.unmeasured
+                  ? 'Count only'
+                  : 'Sets not recorded'}
           {m.group ? ' · Group ' + m.group : ''}
         </span>
       </div>
@@ -233,6 +246,52 @@ function LiftRecord({ m }: { m: Movement }) {
         </p>
       )}
     </section>
+  )
+}
+
+function TimedEditor({ m, patch }: { m: Movement; patch: (f: (movement: Movement) => void) => void }) {
+  const [input, setInput] = useState<string>()
+  return (
+    <div className="sd-count-edit">
+      <label className="field">
+        Minutes completed
+        <input
+          aria-label={m.name + ' minutes completed'}
+          type="number"
+          inputMode="decimal"
+          min={1 / 60}
+          max={1440}
+          step="any"
+          placeholder="Skipped"
+          value={input ?? (m.completedSeconds != null ? +(m.completedSeconds / 60).toFixed(5) : '')}
+          onChange={(e) => {
+            const value = e.target.value
+            setInput(value)
+            patch((d) => {
+              d.targetSeconds ??= d.completedSeconds
+              d.completedSeconds = value ? Math.round(+value * 60) : undefined
+            })
+          }}
+          onBlur={() => setInput(undefined)}
+        />
+      </label>
+      {!!m.targetSeconds && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() =>
+            patch((d) => {
+              d.completedSeconds = d.targetSeconds
+            })
+          }
+        >
+          Use target · {fmt(m.targetSeconds)}
+        </button>
+      )}
+      <p className="muted">
+        {m.completedSeconds ? fmt(m.completedSeconds) + ' logged' : 'Leave blank to skip this activity.'}
+      </p>
+    </div>
   )
 }
 
@@ -457,6 +516,10 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
       unmeasuredSets(draft) -
       [...filled.current].filter((id) => remaining?.has(id)).length
     : 0
+  const fewerTimed = draft
+    ? session.exercises.filter((m) => m.completedSeconds).length -
+      draft.exercises.filter((m) => m.completedSeconds).length
+    : 0
   const otherActive = log.workouts.some((w) => w.active && w.id !== session.id)
   function change(f: (copy: Session) => void) {
     if (!draft) return
@@ -504,6 +567,12 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
           const old = originalBySet.get(t.id)
           t.weight = old?.m.load === 'bodyweight' ? old.t.weight : 0
         }
+      }
+      if (saved.active) {
+        const last = m.sets.findLast((t) => t.type !== 'warmup')
+        if (!last) return
+        const previous = originalBySet.get(last.id)?.m.sets.findLast((t) => t.type !== 'warmup')
+        if (previous?.id !== last.id || previous.weight !== last.weight) m.weight = last.weight
       }
     })
     if (saved.active && saved.restAt) {
@@ -596,20 +665,22 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
     if (pickIndex == null) return
     const previous = s.exercises[pickIndex]
     setPickIndex(null)
-    if (previous?.sets.length || previous?.unmeasured) return
+    if (previous?.sets.length || previous?.unmeasured || previous?.completedSeconds) return
     // A picker suggestion is a target for training, never a historical result.
-    const chosen: Movement = current
-      ? movement
-      : { name: movement.name, load: movement.load, unit: movement.unit, sets: [] }
+    const chosen: Movement =
+      current || movement.targetSeconds
+        ? movement
+        : { name: movement.name, load: movement.load, unit: movement.unit, sets: [] }
     change((w) => {
-      w.exercises[pickIndex] = previous
-        ? {
-            ...chosen,
-            target: previous.target ?? chosen.target,
-            group: previous.group,
-            note: previous.note,
-          }
-        : chosen
+      w.exercises[pickIndex] =
+        previous && !chosen.targetSeconds
+          ? {
+              ...chosen,
+              target: previous.target ?? chosen.target,
+              group: previous.group,
+              note: previous.note,
+            }
+          : chosen
     })
     if (!previous)
       requestAnimationFrame(() =>
@@ -837,7 +908,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                     min={0}
                     max={Number.MAX_SAFE_INTEGER}
                     step="any"
-                    placeholder={hasTime(s) ? String(elapsed(s)) : 'Unknown'}
+                    placeholder={hasTime(s) ? String(elapsedSeconds(s)) : 'Unknown'}
                     value={s.seconds ?? ''}
                     onChange={(e) =>
                       change((w) => {
@@ -867,6 +938,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
             </div>
             {s.exercises.map((m, i) => {
               const patch = (f: (m: Movement) => void) => change((w) => f(w.exercises[i]))
+              const timed = !!(m.targetSeconds || m.completedSeconds)
               return (
                 <section key={i} className="sd-box sd-movement stack">
                   <div className="between">
@@ -908,7 +980,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                     <div className="field sd-wide">
                       <div className="between">
                         <label htmlFor={'sd-name-' + i}>Exercise</label>
-                        {!m.sets.length && !m.unmeasured && (
+                        {!m.sets.length && !m.unmeasured && !m.completedSeconds && (
                           <button
                             type="button"
                             className="gl-link sd-swap"
@@ -926,123 +998,134 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
                         value={m.name}
                         onChange={(e) =>
                           patch((d) => {
-                            Object.assign(d, renamedMovement(d, e.target.value))
+                            if (timed) d.name = e.target.value
+                            else Object.assign(d, renamedMovement(d, e.target.value))
                           })
                         }
                       />
                     </div>
-                    <label className="field">
-                      Load type
-                      <select
-                        value={m.load ?? 'total'}
-                        onChange={(e) =>
-                          patch((d) => {
-                            d.load = e.target.value as Load
-                            if (!d.sets.length)
-                              d.weight = current && d.load === 'bodyweight' ? 0 : undefined
-                          })
-                        }
-                      >
-                        {Object.entries(loadNames).map(([v, label]) => (
-                          <option key={v} value={v}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field">
-                      Unit label
-                      <select
-                        value={m.unit}
-                        disabled={m.load === 'bodyweight'}
-                        onChange={(e) =>
-                          patch((d) => {
-                            d.unit = e.target.value as Unit
-                            if (!d.sets.length) {
-                              d.weight = undefined
-                              if (current) d.step = d.unit === 'lb' ? 5 : 2.5
+                    {!timed && (
+                      <>
+                        <label className="field">
+                          Load type
+                          <select
+                            value={m.load ?? 'total'}
+                            onChange={(e) =>
+                              patch((d) => {
+                                d.load = e.target.value as Load
+                                if (!d.sets.length)
+                                  d.weight = current && d.load === 'bodyweight' ? 0 : undefined
+                              })
                             }
-                          })
-                        }
-                      >
-                        <option>lb</option>
-                        <option>kg</option>
-                      </select>
-                    </label>
-                    {relabeled(m) && (
-                      <label
-                        className="sd-wide sd-correction"
-                        key={[m.sets[0].id, m.load, m.unit].join('/')}
-                      >
-                        <input type="checkbox" required />
-                        <span>
-                          {m.load === 'bodyweight'
-                            ? 'Clear recorded weights for this bodyweight exercise.'
-                            : 'Keep the entered numbers and apply these labels without converting weights.'}
-                          {m.sets.some((t) => t.note?.includes('Estimated mean bar power')) &&
-                            ' Estimated power will be cleared.'}
-                        </span>
-                      </label>
+                          >
+                            {Object.entries(loadNames).map(([v, label]) => (
+                              <option key={v} value={v}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field">
+                          Unit label
+                          <select
+                            value={m.unit}
+                            disabled={m.load === 'bodyweight'}
+                            onChange={(e) =>
+                              patch((d) => {
+                                d.unit = e.target.value as Unit
+                                if (!d.sets.length) {
+                                  d.weight = undefined
+                                  if (current) d.step = d.unit === 'lb' ? 5 : 2.5
+                                }
+                              })
+                            }
+                          >
+                            <option>lb</option>
+                            <option>kg</option>
+                          </select>
+                        </label>
+                        {relabeled(m) && (
+                          <label
+                            className="sd-wide sd-correction"
+                            key={[m.sets[0].id, m.load, m.unit].join('/')}
+                          >
+                            <input type="checkbox" required />
+                            <span>
+                              {m.load === 'bodyweight'
+                                ? 'Clear recorded weights for this bodyweight exercise.'
+                                : 'Keep the entered numbers and apply these labels without converting weights.'}
+                              {m.sets.some((t) => t.note?.includes('Estimated mean bar power')) &&
+                                ' Estimated power will be cleared.'}
+                            </span>
+                          </label>
+                        )}
+                      </>
                     )}
                   </div>
-                  <div>
-                    {m.sets.length > 0 && (
-                      <div className="sd-set-row sd-labels">
-                        <span>#</span>
-                        <span>{m.load === 'bodyweight' ? 'Load' : m.unit}</span>
-                        <span>Reps</span>
-                        <span>Type</span>
+                  {timed ? (
+                    <TimedEditor m={m} patch={patch} />
+                  ) : (
+                    <>
+                      <div>
+                        {m.sets.length > 0 && (
+                          <div className="sd-set-row sd-labels">
+                            <span>#</span>
+                            <span>{m.load === 'bodyweight' ? 'Load' : m.unit}</span>
+                            <span>Reps</span>
+                            <span>Type</span>
+                          </div>
+                        )}
+                        {m.sets.map((t, j) => (
+                          <SetEditor
+                            m={m}
+                            set={t}
+                            key={t.id}
+                            index={j}
+                            patch={(f) => patch((d) => f(d.sets[j]))}
+                            remove={() =>
+                              patch((d) => {
+                                if (filled.current.delete(t.id)) d.unmeasured = (d.unmeasured ?? 0) + 1
+                                d.sets.splice(j, 1)
+                              })
+                            }
+                          />
+                        ))}
+                        <button type="button" className="btn" onClick={() => patch((d) => appendSet(d))}>
+                          <Plus size={16} />
+                          {m.unmeasured ? 'Add another set' : 'Add set'}
+                        </button>
                       </div>
-                    )}
-                    {m.sets.map((t, j) => (
-                      <SetEditor
-                        m={m}
-                        set={t}
-                        key={t.id}
-                        index={j}
-                        patch={(f) => patch((d) => f(d.sets[j]))}
-                        remove={() =>
-                          patch((d) => {
-                            if (filled.current.delete(t.id)) d.unmeasured = (d.unmeasured ?? 0) + 1
-                            d.sets.splice(j, 1)
-                          })
-                        }
-                      />
-                    ))}
-                    <button type="button" className="btn" onClick={() => patch((d) => appendSet(d))}>
-                      <Plus size={16} />
-                      {m.unmeasured ? 'Add another set' : 'Add set'}
-                    </button>
-                  </div>
-                  <div className="sd-count-edit">
-                    <label className="field">
-                      Sets without details
-                      <input
-                        aria-label={m.name + ' sets without details'}
-                        type="number"
-                        inputMode="numeric"
-                        min="0"
-                        max={Number.MAX_SAFE_INTEGER}
-                        placeholder="Optional"
-                        value={m.unmeasured ?? ''}
-                        onChange={(e) =>
-                          patch((d) => {
-                            d.unmeasured = e.target.valueAsNumber || undefined
-                          })
-                        }
-                      />
-                    </label>
-                    {Number.isSafeInteger(m.unmeasured) && (m.unmeasured ?? 0) > 0 && (
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => patch((d) => appendSet(d, true))}
-                      >
-                        <Pencil size={15} /> Fill in one set
-                      </button>
-                    )}
-                    <p className="muted">Count only sets without a row above.</p>
-                  </div>
+                      <div className="sd-count-edit">
+                        <label className="field">
+                          Sets without details
+                          <input
+                            aria-label={m.name + ' sets without details'}
+                            type="number"
+                            inputMode="numeric"
+                            min="0"
+                            max={Number.MAX_SAFE_INTEGER}
+                            placeholder="Optional"
+                            value={m.unmeasured ?? ''}
+                            onChange={(e) =>
+                              patch((d) => {
+                                d.unmeasured = e.target.valueAsNumber || undefined
+                              })
+                            }
+                          />
+                        </label>
+                        {Number.isSafeInteger(m.unmeasured) && (m.unmeasured ?? 0) > 0 && (
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => patch((d) => appendSet(d, true))}
+                          >
+                            <Pencil size={15} /> Fill in one set
+                          </button>
+                        )}
+                        <p className="muted">Count only sets without a row above.</p>
+                      </div>
+                    </>
+                  )}
                 </section>
               )
             })}
@@ -1065,6 +1148,11 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
               {fewerCounted > 0 && (
                 <p className="sd-warning">
                   {nfmt(fewerCounted)} fewer {fewerCounted === 1 ? 'set' : 'sets'} without details.
+                </p>
+              )}
+              {fewerTimed > 0 && (
+                <p className="sd-warning">
+                  {fewerTimed} timed {fewerTimed === 1 ? 'activity' : 'activities'} will be removed on save.
                 </p>
               )}
               <div className="between">
@@ -1090,6 +1178,7 @@ function Detail({ session, log, update, start, toast, onClose }: SessionProps) {
           title={pickIndex === s.exercises.length ? 'Add exercise' : 'Swap exercise'}
           log={log}
           onPick={pick}
+          onTimed={pick}
           onClose={() => setPickIndex(null)}
         />
       )}

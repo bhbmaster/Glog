@@ -101,13 +101,17 @@
   height: 17px;
   margin: 0;
 }
+.tdy-preference + .tdy-preference {
+  margin-top: 10px;
+}
 .tdy-exclusions {
   flex-wrap: wrap;
   gap: 5px;
   margin-top: 8px;
 }
 .tdy-exclusions button {
-  min-height: 38px;
+  max-width: 100%;
+  min-height: 44px;
   padding: 6px 10px;
   border: 1px solid var(--line);
   background: var(--raised);

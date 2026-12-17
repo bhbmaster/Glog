@@ -1,0 +1,74 @@
+.timed-card .eyebrow {
+  font-variant-numeric: tabular-nums;
+}
+.timed-card .t-submit {
+  overflow-wrap: anywhere;
+}
+.timed-card > .gl-link {
+  display: flex;
+  margin: 4px auto 0;
+  min-height: 44px;
+}
+.timed-card [role='alert'] {
+  color: var(--amber);
+  text-align: center;
+  margin-bottom: 12px;
+}
+.timed-clock {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  margin: 18px auto 14px;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.timed-clock button {
+  width: clamp(48px, 14vw, 66px);
+  height: 50px;
+  border-radius: 10px;
+  background: #202b39;
+  color: #d4e5fc;
+  font-size: 14px;
+  font-weight: 600;
+}
+.timed-clock > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 230px;
+  width: 100%;
+  justify-self: center;
+  position: relative;
+}
+.timed-clock label {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.timed-clock input,
+.timed-clock > div::after {
+  color: var(--ink);
+  font-size: clamp(24px, 7vw, 38px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 48px;
+  text-align: center;
+}
+.timed-clock input {
+  border: 0;
+  height: 48px;
+  padding: 0;
+  background: none;
+}
+.timed-clock > div::after {
+  content: ':';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}

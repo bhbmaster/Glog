@@ -47,12 +47,42 @@ export type ActivityRow = {
   seconds?: number
   distance?: number
   key: string
+  workoutName?: string
 }
 
 export function activityRows(sessions: Session[], unit: Unit): ActivityRow[] {
   const rows: ActivityRow[] = []
   for (const s of sessions) {
-    if (s.active || !s.activity) continue
+    if (s.active) continue
+    if (!s.activity) {
+      // Repeated intervals of the same type share one point and open the
+      // original workout. Only time spent on this activity goes on its chart.
+      const segments = new Map<string, { name: string; seconds: number }>()
+      for (const m of s.exercises) {
+        if (!positive(m.completedSeconds)) continue
+        const key = 'cardio/' + m.name.trim().toLowerCase()
+        const segment = segments.get(key) ?? { name: m.name.trim(), seconds: 0 }
+        segment.seconds += m.completedSeconds
+        segments.set(key, segment)
+      }
+      for (const [key, { name, seconds }] of segments) {
+        rows.push({
+          session: {
+            id: s.id,
+            date: s.date,
+            start: s.start,
+            name,
+            exercises: [],
+            activity: { category: 'cardio' },
+            seconds,
+          },
+          workoutName: s.name,
+          key,
+          seconds,
+        })
+      }
+      continue
+    }
     const seconds = loggedSeconds(s)
     rows.push({
       session: s as Completed,
@@ -67,8 +97,9 @@ export function activityRows(sessions: Session[], unit: Unit): ActivityRow[] {
 // Sum only paired observations for rates. A run with distance but no time
 // and a separate timed run can contribute to totals but never to each other's pace.
 export function activityTotals(rows: ActivityRow[]) {
-  let timed = 0,
-    measured = 0,
+  const workouts = new Set<string>()
+  const timed = new Set<string>()
+  let measured = 0,
     paired = 0
   let seconds = 0,
     distance = 0,
@@ -81,6 +112,7 @@ export function activityTotals(rows: ActivityRow[]) {
   const observations = { floors: 0, steps: 0, calories: 0 }
   for (const row of rows) {
     const { session, key } = row
+    workouts.add(session.id)
     types.add(key)
     dates.add(session.date)
     const mode = session.activity.mode
@@ -94,7 +126,7 @@ export function activityTotals(rows: ActivityRow[]) {
     }
     if (row.seconds != null) {
       seconds += row.seconds
-      timed++
+      timed.add(session.id)
     }
     if (row.distance != null) {
       distance += row.distance
@@ -109,13 +141,13 @@ export function activityTotals(rows: ActivityRow[]) {
   // Comparing running and cycling pace in one rate would be misleading.
   const comparable = paired > 0 && types.size === 1
   return {
-    count: rows.length,
+    count: workouts.size,
     days: dates.size,
-    seconds: timed ? seconds : undefined,
+    seconds: timed.size ? seconds : undefined,
     distance: measured ? distance : undefined,
     pace: comparable ? pairedTime / pairedDistance : undefined,
     speed: comparable ? (pairedDistance * 3600) / pairedTime : undefined,
-    timed,
+    timed: timed.size,
     measured,
     paired,
     modes,
@@ -133,12 +165,12 @@ export function activityDays(rows: ActivityRow[]) {
   }
   // Use a trailing week to distinguish consistent attendance from isolated
   // days, which would otherwise appear as a flat line of one workout.
-  const buckets = [...groups]
+  const buckets = [...groups].map(([date, list]) => ({ date, list, ...activityTotals(list) }))
   let start = 0
   let weekly = 0
-  return buckets.map(([date, list]) => {
-    while (dayNumber(date) - dayNumber(buckets[start][0]) >= 7) weekly -= buckets[start++][1].length
-    weekly += list.length
-    return { date, list, weekly, ...activityTotals(list) }
+  return buckets.map((bucket) => {
+    while (dayNumber(bucket.date) - dayNumber(buckets[start].date) >= 7) weekly -= buckets[start++].count
+    weekly += bucket.count
+    return { ...bucket, weekly }
   })
 }

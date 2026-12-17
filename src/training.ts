@@ -1,4 +1,4 @@
-import { loggedSeconds } from './stats'
+import { loggedSeconds, movementKey } from './stats'
 import {
   convert,
   newestSession,
@@ -51,9 +51,26 @@ export function history(log: Log, m: Movement, omit = '') {
         .map((e) => ({ w, e })),
     )
 }
+export function previousOccurrence(log: Log, m: Movement, occurrence: number) {
+  const checked = new Set<Session>()
+  for (const { w } of history(log, m)) {
+    if (checked.has(w)) continue
+    checked.add(w)
+    const row = w.exercises.filter((e) => !e.targetSeconds && match(e, m))[occurrence]
+    if (row?.sets.some((s) => s.type !== 'warmup')) return row
+  }
+}
 export function template(r: Routine | Session, log: Log): Movement[] {
+  const occurrences = new Map<string, number>()
   return r.exercises.map((m) => {
-    const last = history(log, m)[0]?.e
+    if (m.targetSeconds) {
+      const { completedSeconds, ...plan } = m
+      return { ...plan, sets: [] }
+    }
+    const key = movementKey(m)
+    const ordinal = occurrences.get(key) ?? 0
+    occurrences.set(key, ordinal + 1)
+    const last = previousOccurrence(log, m, ordinal)
     const { unmeasured: _completed, ...spec } = m
     const target = m.sets.filter((s) => s.type !== 'warmup')
     const set = target[0] || last?.sets.find((s) => s.type !== 'warmup')

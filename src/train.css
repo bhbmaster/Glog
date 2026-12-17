@@ -244,7 +244,7 @@
   gap: 4px;
   margin: 12px -6px -3px;
 }
-.t-list button {
+.t-list .tq-open {
   display: grid;
   grid-template-columns: 35px 1fr 18px;
   align-items: center;
@@ -264,11 +264,11 @@
   font: 13px var(--mono);
   color: #a8b8cc;
 }
-.t-list button.here {
+.t-list .tq-open.here {
   background: #1c3048;
   border-color: #31587f;
 }
-.t-list button.here .t-index {
+.t-list .tq-open.here .t-index {
   background: #305073;
   color: #c3ddfc;
 }
@@ -278,18 +278,18 @@
   font-size: 12px;
   margin-top: 3px;
 }
-.t-list button strong {
+.t-list .tq-open strong {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-.t-list button > svg {
+.t-list .tq-open > svg {
   color: #62738b;
 }
-.t-list button.here strong,
-.t-list button.here > svg {
+.t-list .tq-open.here strong,
+.t-list .tq-open.here > svg {
   color: var(--blue);
 }
-.t-list button:hover:not(.here),
+.t-list .tq-open:hover:not(.here),
 .t-shortcuts button:hover {
   background: var(--raised);
 }
@@ -430,7 +430,7 @@
     margin-top: 10px;
     gap: 0;
   }
-  .t-list button {
+  .t-list .tq-open {
     padding: 9px 12px;
   }
   .t-page {
@@ -957,5 +957,136 @@
   }
   .t-last:has(.t-rest-quick) {
     gap: 3px;
+  }
+}
+.tq-heading {
+  gap: 6px;
+}
+.tq-heading .gl-link,
+.tq-edit,
+.tq-undo button {
+  min-height: 44px;
+}
+.tq-heading .row {
+  gap: 12px;
+}
+.tq-heading .gl-link:first-child {
+  padding-inline: 4px;
+}
+.tq-save {
+  width: 100%;
+  color: var(--blue);
+  margin-top: 8px;
+}
+.tq-row,
+.tq-tools,
+.tq-undo {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.tq-row {
+  gap: 3px;
+}
+.tq-open {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+.tq-undo {
+  font-size: 13px;
+  gap: 6px;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.tq-undo span {
+  overflow-wrap: anywhere;
+}
+.tq-editing {
+  border-bottom: 1px solid var(--line);
+  padding-block: 4px;
+}
+.t-list .tq-editing .tq-open {
+  grid-template-columns: minmax(0, 1fr) 15px;
+  gap: 5px;
+  padding: 8px;
+  min-height: 52px;
+}
+.tq-editing .t-index {
+  display: none;
+}
+.tq-tools button {
+  width: 42px;
+  min-height: 44px;
+}
+.tq-tools button:disabled {
+  opacity: 0.22;
+}
+.tq-tools button[aria-label^='Remove'] {
+  color: var(--red);
+}
+.tq-choose {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.tq-choose > .btn {
+  flex: 1;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.tq-pin {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+}
+.tq-pin input {
+  width: 19px;
+  height: 19px;
+}
+.tq-empty {
+  margin-top: 14px;
+}
+.tq-extra {
+  min-height: 42px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  color: var(--blue);
+}
+.tq-advance span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  min-width: 0;
+}
+@media (max-width: 380px) {
+  .tq-heading .row {
+    gap: 5px;
+  }
+  .tq-heading h3 span {
+    margin-left: 2px;
+    padding: 2px 5px;
+  }
+  .tq-heading .gl-link > svg:first-child:not(:only-child) {
+    display: none;
+  }
+  .tq-heading .gl-link:first-child > svg {
+    display: none;
+  }
+  .tq-tools button {
+    width: 38px;
+  }
+  .t-list .tq-editing .tq-open {
+    padding: 7px 4px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .t-list .tq-editing .tq-open > svg {
+    display: none;
   }
 }

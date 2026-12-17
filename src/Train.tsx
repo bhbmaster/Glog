@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import {
   day,
+  match,
   newestSession,
   iso,
   uid,
@@ -39,7 +40,7 @@ import {
   type Routine,
   type Load,
 } from './model'
-import { session, starter, elapsed, sum, nfmt, fmt, history, done, addSet, end } from './training'
+import { session, starter, elapsed, sum, nfmt, fmt, previousOccurrence, done, addSet, end } from './training'
 import ExercisePicker from './ExercisePicker'
 import { loadNames, renamedMovement } from './picker'
 import Bar from './Bar'
@@ -49,9 +50,12 @@ import { Search, Footprints, Trophy, CalendarCheck2, Layers3, ListChecks } from 
 import { catalog } from './exercises'
 import { activities, type ActivityChoice } from './activities'
 import ActivityLog from './ActivityLog'
-import { unmeasuredSets } from './stats'
+import { unmeasuredSets, timedCardioSeconds } from './stats'
 import BatchLog, { type Confirmation } from './BatchLog'
-import { applyBatch } from './batch'
+import QueueList from './QueueList'
+import TimedCard from './TimedCard'
+import { complete, nextExercise, saveRoutine, type Queue } from './queue'
+import { applyBatch, batchSummary } from './batch'
 import Today from './Today'
 import LiftGuide from './LiftGuide'
 import { recordHint } from './lastSet'
@@ -168,9 +172,50 @@ function MovementForm({
   log: Log
 }) {
   const [m, set] = useState(move)
+  const [minutes, setMinutes] = useState(() => String(Number(((move.targetSeconds || 300) / 60).toFixed(3))))
   const [swap, showPicker] = useState(false)
   const body = m.load === 'bodyweight'
   const patch = (p: Partial<Movement>) => set({ ...m, ...p })
+  if (m.targetSeconds)
+    return (
+      <Modal title="Edit timed exercise" onClose={close}>
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const seconds = Math.round(Number(minutes) * 60)
+            if (m.name.trim() && seconds > 0 && seconds <= 86400)
+              save({ ...m, name: m.name.trim(), targetSeconds: seconds })
+          }}
+        >
+          <label className="field">
+            Exercise name
+            <input
+              required
+              maxLength={120}
+              value={m.name}
+              onChange={(e) => patch({ name: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            Target minutes
+            <input
+              required
+              type="number"
+              min={0.016}
+              max={1440}
+              step="any"
+              inputMode="decimal"
+              value={minutes}
+              onChange={(e) => setMinutes(e.target.value)}
+            />
+          </label>
+          <button className="btn primary" disabled={!m.name.trim()}>
+            Save exercise
+          </button>
+        </form>
+      </Modal>
+    )
   return (
     <>
       <Modal title="Edit exercise" onClose={close}>
@@ -301,14 +346,25 @@ export default function Train({
   // prescription. A named visit can still be repeated on explicit request.
   const repeatable = recent.filter((w) => w.exercises.length)
   const measured = recent.find((w) => w.exercises.some((m) => m.sets.some((t) => t.type !== 'warmup')))
-  const [preview, setPreview] = useState<Routine>()
+  const [pick, choose] = useState(0)
+  const [preview, setPreview] = useState<Routine & { edited?: boolean }>()
+  const [pin, setPin] = useState(false)
+  const pinned = log.routines.find((r) => r.id === log.settings.pinnedRoutine)
+  const base = preview || pinned || measured || log.routines[0]
+  const saved = !active && base && !('date' in base) ? log.routines.find((r) => r.id === base.id) : undefined
   useEffect(() => {
-    if (active) setPreview(undefined)
+    if (active) {
+      setPreview(undefined)
+      choose(0)
+    }
   }, [active?.id])
-  const fallback = useMemo(
-    () => session(preview || measured || log.routines[0] || starter(unit), log),
-    [preview, measured, unit, log],
-  )
+  const fallback = useMemo(() => {
+    // Edited rows already have their targets. Reapplying history here could
+    // refill a cleared load or give a moved duplicate the wrong weight.
+    if (preview?.edited)
+      return { ...session({ ...preview, exercises: [] }, log), exercises: preview.exercises }
+    return session(base || starter(unit), log)
+  }, [base, preview, saved, unit, log])
   const [area, setArea] = useState<ActivityChoice['category']>()
   const [activity, setActivity] = useState<ActivityChoice>()
   const [shortcut, setShortcut] = useState<{
@@ -316,9 +372,10 @@ export default function Train({
     version: string
     label: string
     previous?: Session
+    draft?: typeof preview
+    selected?: number
   }>()
-  const [pick, choose] = useState(0),
-    [dialog, modal] = useState<Dialog>(),
+  const [dialog, modal] = useState<Dialog>(),
     [clock, tick] = useState(Date.now()),
     [savedName, rename] = useState('')
   const w = active || fallback,
@@ -366,6 +423,7 @@ export default function Train({
       let draft = l.workouts.find((x) => x.active)
       if (!draft) {
         draft = structuredClone(fallback)
+        draft.date = day()
         draft.start = iso()
         draft.current = idx
         l.workouts.push(draft)
@@ -373,12 +431,75 @@ export default function Train({
       fn(draft)
       draft.updated = iso()
     })
-  const prev = useMemo(() => (m ? history(log, m)[0]?.e : undefined), [log, m])
+  const prev = useMemo(
+    () =>
+      m && !m.targetSeconds
+        ? previousOccurrence(
+            log,
+            m,
+            w.exercises.slice(0, idx).filter((e) => !e.targetSeconds && match(e, m)).length,
+          )
+        : undefined,
+    [log, w, idx, m],
+  )
   const before = prev?.sets.filter((s) => s.type !== 'warmup') || []
   const all = w.exercises.flatMap((e) => e.sets),
     simple = unmeasuredSets(w),
-    n = all.length + simple
+    n = all.length + simple,
+    cardio = timedCardioSeconds(w),
+    hasWork = !!(n || cardio)
+  function updateQueue(queue: Queue) {
+    revert(undefined)
+    if (active) {
+      const version = iso()
+      if (
+        update((l) => {
+          const target = l.workouts.find((x) => x.id === w.id && x.active)
+          if (!target || target.updated !== w.updated)
+            throw Error('Workout changed. Reopen the exercise list.')
+          Object.assign(target, queue, { updated: version })
+        })
+      )
+        setShortcut({
+          previous: active,
+          id: w.id,
+          version,
+          label: queue.exercises.length === w.exercises.length ? 'Order updated' : 'Exercise removed',
+        })
+    } else {
+      setShortcut(undefined)
+      setPreview({
+        edited: true,
+        id: saved?.id ?? preview?.id ?? uid(),
+        name: w.name,
+        block: w.block,
+        exercises: queue.exercises,
+      })
+      choose(queue.current)
+    }
+  }
+  function openSave() {
+    rename(w.name)
+    setPin(saved ? saved.id === pinned?.id : !pinned)
+    modal('save')
+  }
+  function persistRoutine(existing?: Routine) {
+    let result: Routine | undefined
+    if (
+      !update((l) => {
+        result = saveRoutine(l, w, savedName, pin, existing)
+      })
+    )
+      return
+    if (!active) {
+      setPreview(result)
+      setShortcut(undefined)
+    }
+    close()
+    toast(pin ? 'Saved and pinned to Train' : 'Saved in Plan')
+  }
   const select = (i: number) => {
+    if (i !== idx) guard.current = 0
     if (active) change((x) => (x.current = i))
     else choose(i)
     if (window.innerWidth < 820) window.scrollTo(0, 0)
@@ -393,7 +514,6 @@ export default function Train({
   function saveShortcut(data?: Confirmation) {
     const whole = dialog === 'day'
     const version = iso()
-    let amount = 0
     if (
       !update((l) => {
         const x = active ? l.workouts.find((item) => item.id === w.id && item.active) : structuredClone(w)
@@ -406,14 +526,13 @@ export default function Train({
         }
         if (!data || data.counted) {
           const move = x.exercises[idx]
-          amount = data?.plan.total ?? 1
+          const amount = data?.plan.total ?? 1
           move.unmeasured = (move.unmeasured ?? 0) + amount
           if (!Number.isSafeInteger(move.unmeasured)) throw Error('Review the number of sets.')
           if (data) delete x.restAt
           else x.restAt = version
         } else {
           applyBatch(x, data.plan)
-          amount = data.plan.total
         }
         if (whole && data) {
           if (active) end(x)
@@ -426,7 +545,7 @@ export default function Train({
             if (data.seconds != null) x.seconds = data.seconds
           }
         } else if (data) {
-          const next = x.exercises.findIndex((move, i) => i !== idx && done(move) < (move.target || 3))
+          const next = nextExercise(x.exercises, idx)
           if (next >= 0) x.current = next
         }
         x.updated = version
@@ -436,11 +555,13 @@ export default function Train({
     const label =
       (whole ? 'Day saved' : m.name) +
       ' · ' +
-      amount +
-      (amount === 1 ? ' set' : ' sets') +
+      (data ? batchSummary(data.plan) : '1 set') +
       (!data || data.counted ? ' counted' : ' logged')
-    if (whole) setPreview(undefined)
-    setShortcut({ previous: active, id: w.id, version, label })
+    if (whole) {
+      setPreview(undefined)
+      choose(0)
+    }
+    setShortcut({ previous: active, draft: preview, selected: idx, id: w.id, version, label })
     guard.current = Date.now()
     revert(undefined)
     tick(Date.now())
@@ -464,6 +585,10 @@ export default function Train({
       })
     )
       return
+    if (!shortcut.previous) {
+      setPreview(shortcut.draft)
+      choose(shortcut.selected ?? 0)
+    }
     setShortcut(undefined)
     guard.current = 0
     toast('Undone')
@@ -490,7 +615,9 @@ export default function Train({
     revert({ before: snap, id: set.id, set, name: m.name })
     reset()
   }
-  const last = w.restAt ? all.findLast((s) => s.time === w.restAt) : undefined
+  const last =
+    (undo && all.find((s) => s.id === undo.id)) ??
+    (w.restAt ? all.findLast((s) => s.time === w.restAt) : undefined)
   const lastMove = last ? w.exercises.find((e) => e.sets.includes(last)) : undefined
   const record = useMemo(
     () => (last && lastMove ? recordHint(log, lastMove, last) : undefined),
@@ -540,8 +667,7 @@ export default function Train({
       const exercises = w.exercises.slice()
       const target = dialog === 'add' ? exercises.length : idx
       exercises[target] = e
-      setPreview({ id: uid(), name: w.name, block: w.block, exercises })
-      choose(target)
+      updateQueue({ exercises, current: target })
       close()
       if (dialog === 'add') window.scrollTo(0, 0)
       return
@@ -565,8 +691,45 @@ export default function Train({
     if (dialog === 'add') window.scrollTo(0, 0)
   }
   const suggested = !active && !preview && !measured && !log.routines.length
-  const next = w.exercises.findIndex((v, i) => i !== idx && done(v) < (v.target || 3))
-  const completed = m && done(m) >= (m.target || 3)
+  const next = nextExercise(w.exercises, idx)
+  const completed = m && complete(m)
+  const advance = () => {
+    if (Date.now() - guard.current < 630) return
+    if (next >= 0) {
+      select(next)
+      guard.current = Date.now()
+    } else modal('finish')
+  }
+  const logTime = (seconds: number) => {
+    if (!m.targetSeconds || w.pausedAt || Date.now() - guard.current < 630) return
+    const version = iso()
+    if (
+      !update((l) => {
+        let x = l.workouts.find((t) => t.id === w.id && t.active)
+        if (!active) {
+          x = { ...structuredClone(w), date: day(), start: version, current: idx }
+          l.workouts.push(x)
+        }
+        if (!x || x.exercises[idx]?.targetSeconds !== m.targetSeconds)
+          throw Error('Workout changed. Reopen the exercise.')
+        x.exercises[idx].completedSeconds = seconds
+        delete x.restAt
+        x.updated = version
+      })
+    )
+      return
+    setShortcut({
+      previous: active,
+      draft: preview,
+      selected: idx,
+      id: w.id,
+      version,
+      label: m.name + ' · ' + fmt(seconds),
+    })
+    guard.current = Date.now()
+    tick(Date.now())
+    revert(undefined)
+  }
   const openSet = (s?: LiftSet) => {
     edit(s)
     modal('details')
@@ -583,7 +746,7 @@ export default function Train({
     restoring.current = !!m && m.weight !== weight && (m.weight != null || !!weight)
     change((x) => {
       x.current = idx
-      if (m && (m.weight != null || weight)) x.exercises[idx].weight = weight
+      if (m && !m.targetSeconds && (m.weight != null || weight)) x.exercises[idx].weight = weight
     })
   }
   const begin = (r: Routine | Session) => {
@@ -597,10 +760,17 @@ export default function Train({
     : totalReps
       ? nfmt(totalReps) + (totalReps === 1 ? ' rep' : ' reps')
       : 'No reps recorded'
+  const finalLabel = [
+    n ? n + (n === 1 ? ' set' : ' sets') : '',
+    n ? totalLabel : '',
+    cardio ? fmt(cardio) + ' cardio' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const finish = () => {
     if (!change(end)) return
     close()
-    toast('Workout finished · ' + n + (n === 1 ? ' set · ' : ' sets · ') + totalLabel)
+    toast('Workout finished · ' + finalLabel)
   }
   const finishReport = (withExercises: boolean) => {
     if (
@@ -617,7 +787,7 @@ export default function Train({
     toast(withExercises ? 'Exercises logged without sets' : 'Visit logged')
   }
   const doneTotal = w.exercises.reduce((t, e) => t + done(e), 0),
-    targetTotal = w.exercises.reduce((t, e) => t + (e.target || 3), 0)
+    targetTotal = w.exercises.reduce((t, e) => t + (e.targetSeconds ? 0 : e.target || 3), 0)
   return (
     <main className="t-page">
       <header className="page-title t-title">
@@ -632,7 +802,9 @@ export default function Train({
                 ? 'Today’s workout'
                 : suggested
                   ? 'Starter routine'
-                  : 'Ready to train'}
+                  : pinned
+                    ? 'Pinned routine'
+                    : 'Ready to train'}
           </div>
           <button className="t-title-name" onClick={() => (active ? editActive() : modal('choose'))}>
             <h1>{w.name}</h1>
@@ -707,7 +879,19 @@ export default function Train({
       )}
       <div className="t-layout">
         <div className="t-focus">
-          {m ? (
+          {m?.targetSeconds ? (
+            <TimedCard
+              key={[w.id, idx, m.name, m.targetSeconds, m.completedSeconds].join('/')}
+              movement={m}
+              paused={!!w.pausedAt}
+              resume={pause}
+              edit={() => modal('edit')}
+              save={logTime}
+              logDay={() => modal('day')}
+              next={w.exercises[next]?.name}
+              advance={advance}
+            />
+          ) : m ? (
             <section className="panel t-log">
               <div className="between t-log-head">
                 <div>
@@ -810,10 +994,30 @@ export default function Train({
                     <Play size={19} />
                     Resume workout
                   </button>
+                ) : completed && !warmup ? (
+                  <>
+                    <button type="button" className="btn primary t-submit tq-advance" onClick={advance}>
+                      {next >= 0 ? (
+                        <>
+                          <span>Next · {w.exercises[next].name}</span>
+                          <ArrowRight size={19} />
+                        </>
+                      ) : (
+                        <>
+                          Finish workout <Flag size={17} />
+                        </>
+                      )}
+                    </button>
+                    <button className="tq-extra" type="submit">
+                      <Plus size={16} /> Log extra set ·{' '}
+                      {m.load !== 'bodyweight' && nfmt(weight) + ' ' + m.unit + ' × '}
+                      {reps}
+                      {m.load === 'bodyweight' && ' reps'}
+                    </button>
+                  </>
                 ) : (
                   <button className="btn primary t-submit">
-                    <Check size={21} strokeWidth={2.5} /> Log{' '}
-                    {warmup ? 'warm-up' : completed ? 'extra set' : 'set'} <span>·</span>{' '}
+                    <Check size={21} strokeWidth={2.5} /> Log {warmup ? 'warm-up' : 'set'} <span>·</span>{' '}
                     {m.load !== 'bodyweight' &&
                       (m.weight == null && weight === 0 ? '—' : nfmt(weight)) + ' ' + m.unit + ' × '}
                     {reps}
@@ -923,11 +1127,6 @@ export default function Train({
                   </div>
                 </>
               )}
-              {completed && next >= 0 && (
-                <button className="t-next" onClick={() => select(next)}>
-                  Next · {w.exercises[next].name} <ArrowRight size={17} />
-                </button>
-              )}
             </section>
           ) : (
             <section className="panel gl-empty stack">
@@ -937,7 +1136,7 @@ export default function Train({
               </button>
             </section>
           )}
-          {m && (
+          {m && !m.targetSeconds && (
             <section className="panel t-sheet">
               <div className="between">
                 <h3>Set history</h3>
@@ -994,65 +1193,30 @@ export default function Train({
           )}
         </div>
         <aside className="t-side">
-          {m && (
-            <section className="panel t-queue">
-              <div className="between">
-                <h3>
-                  {active ? 'In workout' : 'In routine'} <span>{w.exercises.length}</span>
-                </h3>
-                <div className="row">
-                  {active && (
-                    <button className="gl-link" onClick={editActive}>
-                      Edit workout
-                    </button>
-                  )}
-                  {m && (
-                    <button
-                      className="gl-link t-add-top"
-                      aria-label="Add exercise"
-                      onClick={() => modal('add')}
-                    >
-                      <Plus size={17} /> Add
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="t-list">
-                {w.exercises.map((e, i) => (
-                  <button key={i} className={idx === i ? 'here' : ''} onClick={() => select(i)}>
-                    <div className="t-index">
-                      {done(e) >= (e.target || 3) ? <Check size={16} /> : String(i + 1).padStart(2, '0')}
-                    </div>
-                    <div>
-                      <strong>{e.name}</strong>
-                      <small>
-                        {e.group ? e.group + ' · ' : ''}
-                        {e.load && e.load !== 'total' && loadNames[e.load] + ' · '}
-                        {done(e) > 0
-                          ? done(e) + ' / ' + (e.target || 3) + ' sets'
-                          : (e.target || 3) +
-                            (e.target === 1 ? ' set × ' : ' sets × ') +
-                            (e.reps || 8) +
-                            ' reps'}
-                      </small>
-                    </div>
-                    <ChevronRight size={17} />
-                  </button>
-                ))}
-              </div>
-            </section>
+          {(m || preview) && (
+            <QueueList
+              key={active?.id ?? 'preview'}
+              active={!!active}
+              dirty={!!preview?.edited}
+              exercises={w.exercises}
+              current={idx}
+              select={select}
+              add={() => modal('add')}
+              edit={(i) => {
+                if (active) change((x) => (x.current = i))
+                else choose(i)
+                modal('edit')
+              }}
+              editActive={editActive}
+              change={updateQueue}
+              save={openSave}
+            />
           )}
           {active ? (
             <section className="panel t-summary">
               <div className="between">
                 <h3>Session totals</h3>
-                <button
-                  className="gl-link"
-                  onClick={() => {
-                    rename(w.name)
-                    modal('save')
-                  }}
-                >
+                <button className="gl-link" onClick={openSave} disabled={!m}>
                   <Bookmark size={14} /> Save routine
                 </button>
               </div>
@@ -1072,6 +1236,7 @@ export default function Train({
                   <p>{volume ? 'Volume' : 'Reps'} incl. warm-ups</p>
                 </div>
               </div>
+              {!!cardio && <p className="muted">Cardio · {fmt(cardio)}</p>}
               <button className="gl-link t-discard" onClick={() => modal('discard')}>
                 Discard workout
               </button>
@@ -1121,7 +1286,7 @@ export default function Train({
             if (
               remember &&
               !update((l) => {
-                const { goal, minutes, equipment, skipSquats, experience, focus, exclude } = prefs
+                const { goal, minutes, equipment, skipSquats, experience, focus, exclude, prefer } = prefs
                 Object.assign(l.settings, {
                   goal,
                   minutes,
@@ -1130,11 +1295,13 @@ export default function Train({
                   experience,
                   focus,
                   exclude,
+                  prefer,
                 })
               })
             )
               return
-            setPreview(r)
+            setPreview({ ...r, id: uid(), edited: true })
+            setShortcut(undefined)
             choose(0)
             close()
             window.scrollTo(0, 0)
@@ -1175,11 +1342,26 @@ export default function Train({
               Open planner
             </button>
             <p className="eyebrow">Routines</p>
-            {[...log.routines, starter(unit)].map((r) => (
-              <button className="btn between" key={r.id} onClick={() => begin(r)}>
-                {r.name}
-                <Play size={15} />
-              </button>
+            {[...log.routines, starter(unit)].map((r, i) => (
+              <div className="tq-choose" key={i === log.routines.length ? 'builtin' : 'saved-' + r.id}>
+                <button className="btn between" onClick={() => begin(r)}>
+                  {r.name}
+                  <Play size={15} />
+                </button>
+                <button
+                  className="icon-btn"
+                  aria-label={'Preview and edit ' + r.name}
+                  onClick={() => {
+                    setPreview(i === log.routines.length ? { ...r, id: uid() } : r)
+                    setShortcut(undefined)
+                    choose(0)
+                    close()
+                    window.scrollTo(0, 0)
+                  }}
+                >
+                  <PencilLine size={17} />
+                </button>
+              </div>
             ))}
             {!!repeatable.length && <p className="eyebrow">Repeat a session</p>}
             {repeatable.slice(0, 6).map((r) => (
@@ -1195,10 +1377,15 @@ export default function Train({
         <ExercisePicker
           log={log}
           title={dialog === 'quick' ? 'Exercise library' : 'Add exercise'}
-          onActivity={(item) => {
-            close()
-            setActivity(item)
-          }}
+          onTimed={dialog === 'add' && !area ? saveMovement : undefined}
+          onActivity={
+            dialog === 'add' && !area
+              ? undefined
+              : (item) => {
+                  close()
+                  setActivity(item)
+                }
+          }
           initialArea={area}
           onClose={close}
           onPick={saveMovement}
@@ -1253,6 +1440,11 @@ export default function Train({
                   e.sets = s
                     ? e.sets.map((t) => (t.id === s.id ? s : t))
                     : e.sets.filter((t) => t.id !== editing.id)
+                  if (editing.type !== 'warmup' || (s && s.type !== 'warmup')) {
+                    const recent = e.sets.findLast((t) => t.type !== 'warmup')
+                    if (recent) e.weight = recent.weight
+                    else if (e.load !== 'bodyweight') delete e.weight
+                  }
                   if (!s && editing.time === x.restAt) delete x.restAt
                 })
               )
@@ -1273,10 +1465,10 @@ export default function Train({
           <div className="stack">
             <h3>{w.name}</h3>
             <p>
-              {n ? n + (n === 1 ? ' set' : ' sets') + ' · ' + totalLabel : 'No sets recorded'} ·{' '}
-              {fmt(elapsed(w, clock))}
+              {hasWork ? finalLabel : 'No sets recorded'}
+              {(!cardio || elapsed(w, clock) > cardio) && ' · ' + fmt(elapsed(w, clock)) + ' total'}
             </p>
-            {n ? (
+            {hasWork ? (
               <button className="btn primary" onClick={finish}>
                 <Check size={17} /> Finish workout
               </button>
@@ -1307,7 +1499,7 @@ export default function Train({
       {dialog === 'discard' && (
         <Modal title="Discard this workout?" onClose={close}>
           <div className="stack">
-            <p>This removes the current session and all {n} logged sets.</p>
+            <p>This removes the current session{hasWork ? ' and its recorded exercises' : ''}.</p>
             <button
               className="btn danger"
               onClick={() => {
@@ -1327,33 +1519,32 @@ export default function Train({
         </Modal>
       )}
       {dialog === 'save' && (
-        <Modal title="Save as routine" onClose={close}>
+        <Modal title={saved ? 'Save routine changes' : 'Save as routine'} onClose={close}>
           <div className="stack">
             <label className="field">
               Routine name
               <input maxLength={100} value={savedName} onChange={(e) => rename(e.target.value)} />
             </label>
+            <label className="tq-pin">
+              <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} />
+              Pin to Train · Open this routine first
+            </label>
             <button
               className="btn primary"
               disabled={!savedName.trim() || !w.exercises.length}
-              onClick={() => {
-                if (
-                  !update((l) =>
-                    l.routines.push({
-                      name: savedName.trim(),
-                      id: uid(),
-                      updated: iso(),
-                      exercises: w.exercises.map(({ unmeasured, ...e }) => ({ ...e, sets: [] })),
-                    }),
-                  )
-                )
-                  return
-                close()
-                toast('Saved in Plan')
-              }}
+              onClick={() => persistRoutine(saved)}
             >
-              Save routine
+              {saved ? 'Update routine' : 'Save routine'}
             </button>
+            {saved && (
+              <button
+                className="btn"
+                disabled={!savedName.trim() || !w.exercises.length}
+                onClick={() => persistRoutine()}
+              >
+                Save as a new routine
+              </button>
+            )}
           </div>
         </Modal>
       )}
@@ -1383,8 +1574,7 @@ function SetForm({
           e.preventDefault()
           save({
             ...s,
-            ...(editing &&
-            (initial.weight !== s.weight || initial.reps !== s.reps || initial.type !== s.type)
+            ...(editing && (initial.weight !== s.weight || initial.reps !== s.reps || initial.type !== s.type)
               ? { planned: undefined }
               : {}),
             ...(move.load === 'bodyweight' ? { weight: 0 } : {}),

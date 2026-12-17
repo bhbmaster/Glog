@@ -96,8 +96,7 @@ function readNode(node: unknown, path = '', depth = 0): unknown {
 }
 
 function object(value: unknown, path: string): Dict {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    bad(path, 'Expected a mapping of fields.')
+  if (!value || typeof value !== 'object' || Array.isArray(value)) bad(path, 'Expected a mapping of fields.')
   return value as Dict
 }
 function fields<T extends object>(spec: { [K in keyof T]-?: Reader<T[K]> }): Reader<T> {
@@ -155,13 +154,7 @@ function number(min = 0, max = Number.MAX_SAFE_INTEGER, integer = false): Reader
     ) {
       bad(
         p,
-        'Expected ' +
-          (integer ? 'a whole number' : 'a finite number') +
-          ' from ' +
-          min +
-          ' to ' +
-          max +
-          '.',
+        'Expected ' + (integer ? 'a whole number' : 'a finite number') + ' from ' + min + ' to ' + max + '.',
       )
     }
     return v
@@ -187,9 +180,7 @@ const time: Reader<string> = (v, p, d) => {
     return local.toISOString()
   }
   if (
-    !/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/.test(
-      v,
-    ) ||
+    !/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/.test(v) ||
     !Number.isFinite(Date.parse(v))
   )
     bad(p, 'Expected an ISO timestamp with timezone' + (d ? ' or HH:mm' : '') + '.')
@@ -229,6 +220,8 @@ const movement = fields<Movement>({
   load: opt(choices('total', 'each', 'added', 'assisted', 'bodyweight')),
   sets: list(set),
   unmeasured: opt(number(1, Number.MAX_SAFE_INTEGER, true)),
+  targetSeconds: opt(number(1, 86400, true)),
+  completedSeconds: opt(number(1, 86400, true)),
   target: opt(reps),
   reps: opt(reps),
   weight: opt(weight),
@@ -312,9 +305,7 @@ const reportFields = fields<AnnualReport>({
   months: opt(list(fields({ month: number(1, 12, true), workouts: count, volume: positive }))),
   gains: opt(list(fields({ name, from: positive, to: positive, percent: opt(number(-100)) }))),
   muscles: opt(
-    list(
-      fields({ name, score: positive, start: positive, volume: positive, percent: opt(number(0, 100)) }),
-    ),
+    list(fields({ name, score: positive, start: positive, volume: positive, percent: opt(number(0, 100)) })),
   ),
   bestRep: opt(fields({ name, weight })),
   topExercise: opt(fields({ name, sets: count })),
@@ -371,6 +362,9 @@ const settings = fields<Settings>({
   experience: info,
   focus: info,
   exclude: opt(list(name)),
+  prefer: opt(list(name)),
+  pinnedRoutine: opt(id),
+  weeklyGoal: opt(number(1, 7, true)),
 })
 const deleted: Reader<Log['deleted']> = (v, p) => {
   const out: Log['deleted'] = {}
@@ -427,6 +421,8 @@ function completeImport(input: Dict) {
     }
     rows(row.exercises, (move) => {
       fill(move, 'sets', [])
+      if (!missing(move.completedSeconds)) fill(move, 'targetSeconds', move.completedSeconds)
+      if (!missing(move.targetSeconds)) fill(move, 'unit', displayUnit)
       // An exercise name can document a visit without recording any numbers.
       // Never infer a unit or load convention for measured sets from a name.
       if (
@@ -434,7 +430,6 @@ function completeImport(input: Dict) {
         Array.isArray(move.sets) &&
         move.sets.length === 0 &&
         missing(move.weight) &&
-        missing(move.reps) &&
         missing(move.step)
       ) {
         fill(move, 'unit', displayUnit)
@@ -524,23 +519,33 @@ function validate(input: Dict): Log {
       }
       if ('endDate' in row && row.endDate && row.endDate < row.date)
         bad(path + '.endDate', 'End precedes start.')
-      if (
-        'current' in row &&
-        row.current !== undefined &&
-        row.current >= Math.max(1, row.exercises.length)
-      ) {
+      if ('current' in row && row.current !== undefined && row.current >= Math.max(1, row.exercises.length)) {
         bad(path + '.current', 'Index is outside the exercise list.')
       }
       if ('exercises' in row) {
         const setIds = new Set<string>()
-        row.exercises.forEach((movement, m) =>
+        row.exercises.forEach((movement, m) => {
+          const where = path + '.exercises[' + m + ']'
+          if (movement.completedSeconds && (!movement.targetSeconds || group === 'routines'))
+            bad(where, 'Record completed time on a timed workout exercise only.')
+          if (
+            movement.targetSeconds &&
+            (movement.sets.length ||
+              movement.target ||
+              movement.reps ||
+              movement.unmeasured ||
+              movement.weight != null ||
+              movement.load ||
+              movement.step ||
+              movement.group)
+          )
+            bad(where, 'Use time alone for cardio. Add sets or reps as a separate exercise.')
           movement.sets.forEach((s, j) => {
             s.id ||= 'set-' + fingerprint(row.id) + '-' + m + '-' + j
-            if (setIds.has(s.id))
-              bad(path + '.exercises[' + m + '].sets[' + j + '].id', 'Duplicate set ID.')
+            if (setIds.has(s.id)) bad(path + '.exercises[' + m + '].sets[' + j + '].id', 'Duplicate set ID.')
             setIds.add(s.id)
-          }),
-        )
+          })
+        })
       }
     })
   }

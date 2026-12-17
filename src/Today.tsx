@@ -5,6 +5,7 @@ import { names } from './exercises'
 import { equipmentTypes, goals } from './planner'
 import {
   experienceLevels,
+  exerciseKey,
   focuses,
   replacementOptions,
   suggestToday,
@@ -117,7 +118,8 @@ export default function Today({ log, close, useRoutine }: Props) {
   const minutes = plan.minutes
   const sets = lifts.reduce((total, m) => total + (m.target ?? 0), 0)
   const times = [...new Set([15, 30, 45, 60, 90, initial.minutes])].sort((a, b) => a - b)
-  const excluded = new Set(prefs.exclude.map((n) => n.toLowerCase()))
+  const excluded = new Set(prefs.exclude.map(exerciseKey))
+  const preferred = new Set(prefs.prefer.map(exerciseKey))
   const options = useMemo(() => {
     if (open?.panel !== 'swap' || !lifts[open.index]) return []
     return replacementOptions(
@@ -134,7 +136,11 @@ export default function Today({ log, close, useRoutine }: Props) {
     setSwaps(new Map())
   }
   function exclude(name: string) {
-    if (name && !excluded.has(name.toLowerCase())) change({ exclude: [...prefs.exclude, name] })
+    if (name && !excluded.has(exerciseKey(name)))
+      change({
+        exclude: [...prefs.exclude, name],
+        prefer: prefs.prefer.filter((n) => exerciseKey(n) !== exerciseKey(name)),
+      })
   }
   function swap(index: number, next: Movement) {
     const updated = new Map(swaps)
@@ -180,8 +186,12 @@ export default function Today({ log, close, useRoutine }: Props) {
               <SlidersHorizontal size={16} />
               Preferences
               <span>
-                {prefs.goal}
-                {!!prefs.exclude.length && ' · ' + prefs.exclude.length + ' excluded'}
+                {[
+                  preferred.size && preferred.size + ' preferred',
+                  excluded.size && excluded.size + ' excluded',
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || prefs.goal}
               </span>
               <ChevronDown size={16} />
             </summary>
@@ -202,33 +212,50 @@ export default function Today({ log, close, useRoutine }: Props) {
               />
               Skip squats
             </label>
-            <label className="field">
-              Excluded exercises
-              <select value="" onChange={(e) => exclude(e.target.value)}>
-                <option value="">Add an exclusion…</option>
-                {exercises
-                  .filter((n) => !excluded.has(n.toLowerCase()))
-                  .map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-              </select>
-            </label>
-            {!!prefs.exclude.length && (
-              <div className="tdy-exclusions">
-                {prefs.exclude.map((n, i) => (
-                  <button
-                    key={i}
-                    aria-label={'Allow ' + n}
-                    onClick={() => change({ exclude: prefs.exclude.filter((x) => x !== n) })}
-                  >
-                    {n}
-                    <X size={14} />
-                  </button>
-                ))}
-              </div>
-            )}
+            {(['prefer', 'exclude'] as const).map((kind) => {
+              const favor = kind === 'prefer'
+              return (
+                <div key={kind} className="tdy-preference">
+                  <label className="field">
+                    {favor ? 'Preferred exercises' : 'Excluded exercises'}
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const n = e.target.value
+                        if (!favor) exclude(n)
+                        else if (n) change({ prefer: [...prefs.prefer, n] })
+                      }}
+                    >
+                      <option value="">{favor ? 'Choose a favorite…' : 'Add an exclusion…'}</option>
+                      {exercises
+                        .filter(
+                          (n) => !excluded.has(exerciseKey(n)) && !(favor && preferred.has(exerciseKey(n))),
+                        )
+                        .map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                    </select>
+                  </label>
+                  {!!prefs[kind].length && (
+                    <div className="tdy-exclusions">
+                      {prefs[kind].map((n, i) => (
+                        <button
+                          key={i}
+                          aria-label={(favor ? 'Stop preferring ' : 'Allow ') + n}
+                          onClick={() => change({ [kind]: prefs[kind].filter((x) => x !== n) })}
+                        >
+                          {n}
+                          <X size={14} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
             <p className="tdy-hint">
-              Turn on <b>Remember settings</b> to keep preferences and exclusions for future suggestions.
+              Favorites get priority when they fit your workout and equipment. Turn on{' '}
+              <b>Remember settings</b> to keep these choices.
             </p>
           </details>
           {!!swaps.size && (

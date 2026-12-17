@@ -94,6 +94,17 @@ export function shift(date: string, days: number) {
 export function unmeasuredSets(s: Session) {
   return s.exercises.reduce((count, m) => count + (m.unmeasured ?? 0), 0)
 }
+export function timedCardioSeconds(s: Session) {
+  return s.exercises.reduce((total, m) => total + (m.completedSeconds ?? 0), 0)
+}
+export function timedSummary(s: Session) {
+  const seconds = timedCardioSeconds(s)
+  if (!seconds) return ''
+  const moves = s.exercises.filter((m) => m.completedSeconds)
+  const names = new Set(moves.map((m) => m.name.trim().toLowerCase()))
+  const name = names.size === 1 ? moves[0].name.trim() : 'Cardio'
+  return name + ' · ' + (seconds < 60 ? seconds + 's' : Math.round(seconds / 6) / 10 + ' min')
+}
 export function activityLabel(s: Session) {
   const mode = s.activity?.mode
   return mode ? s.name + ' · ' + mode[0].toUpperCase() + mode.slice(1) : s.name
@@ -120,7 +131,8 @@ export function activitySummary(s: Session) {
 export function detailLevel(s: Session) {
   if (s.activity || s.source === 'Glog daily activity') return 'activity'
   if (s.exercises.some((m) => m.sets.length || m.unmeasured)) return 'sets'
-  return s.exercises.length ? 'exercises' : 'visit'
+  if (s.exercises.some((m) => m.completedSeconds)) return 'activity'
+  return s.exercises.some((m) => !m.target && !m.targetSeconds) ? 'exercises' : 'visit'
 }
 
 export type Level = ReturnType<typeof detailLevel>
@@ -133,7 +145,7 @@ export const levelLabels = {
 
 // Without a duration or two timestamps there is no measured training time.
 // Pass a clock only for a live timer, never for a historical report.
-export function loggedSeconds(s: Session, now?: number) {
+export function elapsedSeconds(s: Session, now?: number) {
   if (s.seconds != null) return s.seconds
   const end = s.pausedAt ?? s.end
   const until = end ? Date.parse(end) : s.active ? now : undefined
@@ -141,14 +153,24 @@ export function loggedSeconds(s: Session, now?: number) {
   return Math.max(0, Math.floor((until - Date.parse(s.start)) / 1000) - (s.pausedSeconds || 0))
 }
 
+// Cardio is part of the workout. When the user logs it after the fact,
+// the app timer can be much shorter than the time they actually recorded.
+export function loggedSeconds(s: Session, now?: number) {
+  const elapsed = elapsedSeconds(s, now)
+  if (s.active) return elapsed
+  const cardio = timedCardioSeconds(s)
+  return cardio ? Math.max(elapsed ?? 0, cardio) : elapsed
+}
+
 // A visit can name a movement without sets alongside one with recorded sets.
-// Skip empty template slots with prescribed targets in an otherwise measured
-// workout. Prefer the measured occurrence if a name appears more than once.
+// A target is never evidence of completion, even if the last set is deleted.
+// Prefer the measured occurrence if a name appears more than once.
 export function recordedMovements(s: Session) {
   const namesOnly = !s.active && detailLevel(s) === 'exercises'
   return s.exercises.filter((m) => {
-    const hasPlan = m.target != null || m.reps != null || m.weight != null || m.step != null
-    return m.sets.length || m.unmeasured || namesOnly || (!s.active && !hasPlan)
+    if (m.sets.length || m.unmeasured || m.completedSeconds) return true
+    if (s.active || m.target || m.targetSeconds) return false
+    return namesOnly || (m.reps == null && m.weight == null && m.step == null)
   })
 }
 
@@ -156,7 +178,8 @@ export function reportedExercises(s: Session) {
   const names = new Map<string, Movement>()
   for (const m of recordedMovements(s)) {
     const key = m.name.toLowerCase().trim()
-    if (m.sets.length || m.unmeasured || !names.has(key)) names.set(key, m)
+    const prior = names.get(key)
+    if (!prior || (!prior.sets.length && !prior.unmeasured && !prior.completedSeconds)) names.set(key, m)
   }
   return Array.from(names.values())
 }
@@ -212,7 +235,7 @@ export function yearStats(sessions: Session[], unit: Unit) {
         ids: new Set<string>(),
       }
       row.count++
-      if (!m.sets.length && !m.unmeasured) row.namesOnly++
+      if (!m.sets.length && !m.unmeasured && !m.completedSeconds) row.namesOnly++
       row.ids.add(s.id)
       exercises.set(key, row)
     }

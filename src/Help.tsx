@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  ClipboardList,
   BookOpen,
   ChevronDown,
   Download,
@@ -7,6 +8,7 @@ import {
   Footprints,
   CalendarCheck2,
 } from 'lucide-react'
+import { version } from '../package.json'
 import Modal from './Modal'
 import exampleUrl from '../tests/fixtures/glog-demo-year.yaml?url'
 import { catalog } from './exercises'
@@ -29,13 +31,25 @@ export default function Help({ close }: { close: () => void }) {
           </div>
         </section>
         <section>
+          <ClipboardList size={20} />
+          <div>
+            <h3>Set up your routine</h3>
+            <p>
+              On <b>Train</b>, tap <b>Edit</b> beside <b>In routine</b>. Tap a row to change its targets, the
+              arrows to reorder it or the trash icon to remove it. Use <b>Add</b> for lifts or timed cardio.
+              Tap <b>Save routine</b> to keep changes. <b>Pin to Train</b> opens your favorite first.
+            </p>
+          </div>
+        </section>
+        <section>
           <CalendarCheck2 size={20} />
           <div>
             <h3>Already finished?</h3>
             <p>
-              Use <b>Log exercise</b> or <b>Log day</b> if you followed the plan. Check the remaining sets
-              and confirm. Log day finishes the workout. For a quick check-in,{' '}
-              <b>Log a visit → Save visit</b> is enough. Add names or set counts if you know them.
+              Use <b>Log exercise</b> or <b>Log day</b> if you followed the plan. Check the remaining sets and
+              confirm. For missing weights, choose <b>Count sets if weight is blank</b>. Log day finishes the
+              workout. For a quick check-in, <b>Log a visit → Save visit</b> is enough. Add names or set
+              counts if you know them.
             </p>
           </div>
         </section>
@@ -45,7 +59,8 @@ export default function Help({ close }: { close: () => void }) {
             <h3>Cardio &amp; sports</h3>
             <p>
               Pick an activity or search “basketball practice”. Tap <b>Save activity</b>. Time, distance and
-              other readings are optional.
+              other readings are optional. To include cardio in a lifting session, use{' '}
+              <b>In routine → Add → Cardio</b>. Check the minutes and tap <b>Log time</b>.
             </p>
           </div>
         </section>
@@ -65,7 +80,7 @@ export default function Help({ close }: { close: () => void }) {
         {[
           [
             'Get a workout for today',
-            'Tap Suggest on Train. Set your time, equipment and focus. Preferences lets you skip squats, exclude exercises or choose a goal. Tap a lift for its target, or Swap to change it. Tap Use workout to load the list. The first set starts the clock. Fresh muscles uses recent training history, so adjust for how you feel.',
+            'Tap Suggest on Train. Set your time, equipment and focus. Preferences lets you skip squats, prefer or exclude exercises or choose a goal. Turn on Remember settings to reuse these choices. Tap a lift for its target, or Swap to change it. Tap Use workout to load the list. The first set starts the clock. Fresh muscles uses recent training history, so adjust for how you feel.',
           ],
           [
             'Look up a lift and rate a set',
@@ -73,11 +88,11 @@ export default function Help({ close }: { close: () => void }) {
           ],
           [
             'Find or change a routine',
-            'Tap the workout title on Train to pick a routine or repeat a session. Build a new routine in Plan. The list on Train is today’s queue. Use Add to include another lift.',
+            'Tap the workout title on Train to start a saved routine or repeat a session. Use the pencil to preview a routine first. Plan lets you create, duplicate, edit and pin routines. An edit during a workout affects only that workout. Use Edit workout to change logged sets.',
           ],
           [
             'Bring in Fitbod or another app',
-            'In Data, choose a Fitbod workout CSV or paste its contents. For Fitbod Flex, copy the report text including the year. If you only have images or a link, choose Year report → Copy AI prompt and give it to an AI with the screenshots. Choose Workouts for dated logs. Check the output, then paste or type YAML and tap Preview import.',
+            'In Data, choose a Fitbod workout CSV or paste its contents. For Fitbod Flex, copy the report text including the year. If you only have images or a link, choose Year report → Copy AI prompt and give it to an AI with the screenshots. Choose Workouts for dated logs or Routine for a plan you want to repeat. Check the output, then paste or type YAML and tap Preview import.',
           ],
           [
             'Decide what overlaps',
@@ -86,6 +101,10 @@ export default function Help({ close }: { close: () => void }) {
           [
             'See your year in review',
             'Open Progress → Year and tap the year banner. Swipe or tap Next. Choose a year and source to compare your Glog calendar year with an imported report. Reports stay separate so their totals never double your workouts. The charts below cover a rolling year.',
+          ],
+          [
+            'Set a weekly goal',
+            'Open Progress → Year and tap Goal to choose 1–7 training days per week. Each Monday–Sunday week that meets your current goal adds to your streak. A visit counts. Two activities on the same day count once. Tap a day to see what you did.',
           ],
           [
             'Read the charts',
@@ -116,6 +135,18 @@ export default function Help({ close }: { close: () => void }) {
         >
           <BookOpen size={16} /> YAML guide
         </a>
+        <footer className="help-credit">
+          <strong>Glog v{version.replace(/\.0$/, '')}</strong>
+          <span>Made by Kostia (bhbmaster)</span>
+          <a
+            className="gl-link"
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://github.com/bhbmaster/Glog"
+          >
+            View Glog on GitHub <ArrowUpRight size={16} />
+          </a>
+        </footer>
       </div>
     </Modal>
   )

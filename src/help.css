@@ -90,3 +90,17 @@
     gap: 10px;
   }
 }
+.help-credit {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  color: var(--muted);
+  display: grid;
+  text-align: center;
+  gap: 4px;
+}
+.help-credit strong {
+  color: var(--ink);
+}
+.help-credit .gl-link {
+  min-height: 44px;
+}

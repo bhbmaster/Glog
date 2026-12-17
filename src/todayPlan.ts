@@ -10,6 +10,7 @@ export type TodayPrefs = {
   focus: string
   skipSquats: boolean
   exclude: string[]
+  prefer: string[]
   experience: string
 }
 
@@ -62,6 +63,96 @@ const slots = {
   stability: ['Bird dog'],
 }
 type Slot = keyof typeof slots
+
+// These alternatives join the pool only by request. Keep the usual shortlist
+// for people who have not opted into a specialized lift or equipment setup.
+const variations: Partial<Record<Slot, string[]>> = {
+  press: [
+    'Incline bench press',
+    'Decline bench press',
+    'Incline dumbbell press',
+    'Decline dumbbell press',
+    'Incline chest press',
+    'Smith machine bench press',
+    'Incline push-up',
+    'Decline push-up',
+  ],
+  fly: ['Incline dumbbell fly'],
+  row: ['Chest-supported dumbbell row', 'T-bar row', 'Inverted row'],
+  knees: [
+    '45° leg press',
+    'Vertical leg press',
+    'Front squat',
+    'Hack squat',
+    'Smith machine squat',
+    'Box squat',
+    'Dumbbell squat',
+  ],
+  single: ['Bulgarian split squat', 'Dumbbell Bulgarian split squat'],
+  hinge: ['Seated leg curl', 'Lying leg curl', 'Trap bar deadlift', 'Sumo deadlift', 'Back extension'],
+  overhead: [
+    'Overhead press',
+    'Seated dumbbell shoulder press',
+    'Seated barbell shoulder press',
+    'Smith machine shoulder press',
+    'Arnold press',
+  ],
+  side: [
+    'Seated lateral raise',
+    'Incline lateral raise',
+    'Seated front raise',
+    'Incline front raise',
+    'Machine front raise',
+    'Cable front raise',
+    'Plate front raise',
+    'Barbell front raise',
+    'Upright row',
+    'Dumbbell upright row',
+    'Cable upright row',
+  ],
+  vertical: [
+    'Neutral-grip pull-up',
+    'Weighted pull-up',
+    'Weighted chin-up',
+    'Assisted chin-up',
+    'Wide-grip lat pulldown',
+    'Close-grip lat pulldown',
+    'Neutral-grip lat pulldown',
+    'Underhand lat pulldown',
+    'Straight-arm pulldown',
+  ],
+  curl: [
+    'Preacher curl',
+    'Machine preacher curl',
+    'Dumbbell preacher curl',
+    'Incline dumbbell curl',
+    'Seated dumbbell curl',
+    'Concentration curl',
+    'Spider curl',
+    'Single-arm cable curl',
+  ],
+  extension: [
+    'V-bar pushdown',
+    'Reverse-grip pushdown',
+    'Single-arm pushdown',
+    'Overhead cable triceps extension',
+  ],
+  triceps: [
+    'Dumbbell skull crusher',
+    'Dumbbell kickback',
+    'Cable kickback',
+    'Close-grip bench press',
+    'Bench dip',
+    'Weighted dip',
+    'Machine dip',
+    'Ring dip',
+  ],
+  core: ['Decline crunch', 'Decline sit-up', 'Weighted crunch', 'Weighted sit-up'],
+  rotate: ['Decline bicycle crunch'],
+  raise: ['Hanging leg raise'],
+  stability: ['Ab wheel rollout'],
+}
+
 const templates: Record<string, Slot[]> = {
   'Full body': ['knees', 'press', 'row', 'hinge', 'overhead', 'core', 'curl', 'extension'],
   Push: ['press', 'overhead', 'extension', 'side', 'fly', 'triceps'],
@@ -77,6 +168,7 @@ const key = (name: string) =>
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, ' ')
+export { key as exerciseKey }
 const byName = new Map(catalog.map((e) => [key(e.name), e]))
 const floor = new Set([
   'Push-up',
@@ -110,6 +202,7 @@ const dumbbells = new Set([
   'Overhead dumbbell triceps extension',
   'Single-arm dumbbell triceps extension',
   'Dumbbell reverse fly',
+  'Dumbbell upright row',
   'Lateral raise',
   'Front raise',
   'Dumbbell shrug',
@@ -130,6 +223,7 @@ export function todayDefaults(log: Log): TodayPrefs {
     focus: choice(focuses, s.focus),
     skipSquats: !!s.skipSquats,
     exclude: [...(s.exclude ?? [])],
+    prefer: [...(s.prefer ?? [])],
   }
 }
 
@@ -173,8 +267,7 @@ function usage(log: Log, today: string) {
 function prescribe(log: Log, p: TodayPrefs, e: Exercise, target: number) {
   const unit = log.settings.unit
   const primary = e.area !== 'Arms' && e.area !== 'Abs' && !/raise|fly|curl|shrug/i.test(e.name)
-  const reps =
-    p.goal === 'Muscle' ? 10 : p.goal === 'Strength' && primary && e.load !== 'bodyweight' ? 6 : 8
+  const reps = p.goal === 'Muscle' ? 10 : p.goal === 'Strength' && primary && e.load !== 'bodyweight' ? 6 : 8
   const result = progress(log, {
     name: e.name,
     unit,
@@ -206,11 +299,16 @@ export function replacementOptions(log: Log, m: Movement, prefs: TodayPrefs, use
   const current = byName.get(key(m.name))
   if (!current) return []
   const prior = history(log, day())
-  const similar = Object.values(slots).find((names) => names.includes(current.name)) ?? []
+  const preferred = new Set(prefs.prefer.map(key))
+  const similar =
+    (Object.keys(slots) as Slot[])
+      .map((s) => [...slots[s], ...(variations[s] ?? [])])
+      .find((names) => names.includes(current.name)) ?? []
+  const rank = (e: Exercise) => (similar.includes(e.name) ? (preferred.has(key(e.name)) ? 2 : 1) : 0)
   return catalog
     .filter(available(prefs, [...used, m.name]))
     .filter((e) => e.area === current.area)
-    .sort((a, b) => Number(similar.includes(b.name)) - Number(similar.includes(a.name)))
+    .sort((a, b) => rank(b) - rank(a))
     .map((e) => {
       const { next } = prescribe(prior, prefs, e, m.target ?? 2)
       if (m.group) next.group = m.group
@@ -254,14 +352,17 @@ export function suggestToday(log: Log, prefs: TodayPrefs, today = day()) {
     if (focus === 'Pull') order.push('stability')
   }
   const eligible = available(prefs)
+  const preferred = new Set(prefs.prefer.map(key))
   const selected = new Set<string>()
   const lifts: Exercise[] = []
   for (const slot of order) {
-    const candidates = slots[slot]
+    const requested = (variations[slot] ?? []).filter((name) => preferred.has(key(name)))
+    const candidates = [...slots[slot], ...requested]
       .map((name) => byName.get(key(name))!)
-      .filter((e) => eligible(e) && !selected.has(e.name))
-    const score = (e: Exercise) => familiar.get(movementKey(e)) ?? 0
-    candidates.sort((a, b) => score(b) - score(a))
+      .filter((e) => eligible(e) && !selected.has(e.name) && (focus !== 'Lower' || e.area === 'Legs'))
+    const favorite = (e: Exercise) => Number(preferred.has(key(e.name)))
+    const familiarScore = (e: Exercise) => familiar.get(movementKey(e)) ?? 0
+    candidates.sort((a, b) => favorite(b) - favorite(a) || familiarScore(b) - familiarScore(a))
     const first = candidates[0]
     if (!first) continue
     lifts.push(first)

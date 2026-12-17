@@ -25,6 +25,7 @@ import { activitySummary, unmeasuredSets } from './stats'
 import { readTransfer, transferFile, partialYaml, cleanText, type Review } from './transfer'
 import ReportReview from './ReportReview'
 import OverlapReview from './OverlapReview'
+import { routineExample, routinePrompt } from './routinePrompt'
 import { conversionPrompt, example } from './sample'
 import { isSealed, seal, unseal } from './protect'
 import Modal from './Modal'
@@ -50,17 +51,37 @@ function download(data: string, name: string) {
   }
 }
 
+const templates = {
+  'Year report': {
+    template: reportExample,
+    instructions: reportPrompt,
+    file: 'report.yaml',
+    hint: 'For Fitbod Flex, paste the copied page text with the year. For screenshots or other recaps, give the images and prompt to an AI you trust. Paste its YAML here.',
+  },
+  Workouts: {
+    template: example,
+    instructions: conversionPrompt,
+    file: 'workout.yaml',
+    hint: 'Choose a Fitbod workout CSV directly. For other apps, give the export and prompt to an AI you trust, then paste its YAML here.',
+  },
+  Routine: {
+    template: routineExample,
+    instructions: routinePrompt,
+    file: 'routine.yaml',
+    hint: 'Describe your usual routine to an AI with this prompt. Paste its YAML, preview the targets and pin the routine to Train. This adds no workouts to your history.',
+  },
+}
+type Format = keyof typeof templates
 function Template({
   toast,
-  report,
+  format,
   choose,
 }: {
   toast: Props['toast']
-  report: boolean
-  choose: (report: boolean) => void
+  format: Format
+  choose: (format: Format) => void
 }) {
-  const template = report ? reportExample : example
-  const instructions = report ? reportPrompt : conversionPrompt
+  const { template, instructions, file, hint } = templates[format]
   const [prompt, setPrompt] = useState(false)
   const [manual, setManual] = useState('')
   async function copy(text: string) {
@@ -78,30 +99,20 @@ function Template({
         <h2>From another app</h2>
       </div>
       <div className="gd-tabs" aria-label="Conversion format" role="group">
-        <button
-          aria-pressed={report}
-          onClick={() => {
-            choose(true)
-            setPrompt(false)
-          }}
-        >
-          Year report
-        </button>
-        <button
-          aria-pressed={!report}
-          onClick={() => {
-            choose(false)
-            setPrompt(false)
-          }}
-        >
-          Workouts
-        </button>
+        {(Object.keys(templates) as Format[]).map((name) => (
+          <button
+            key={name}
+            aria-pressed={format === name}
+            onClick={() => {
+              choose(name)
+              setPrompt(false)
+            }}
+          >
+            {name}
+          </button>
+        ))}
       </div>
-      <p className="muted">
-        {report
-          ? 'For Fitbod Flex, paste the copied page text with the year. For screenshots or other recaps, give the images and prompt to an AI you trust. Paste its YAML here.'
-          : 'Choose a Fitbod workout CSV directly. For other apps, give the export and prompt to an AI you trust, then paste its YAML here.'}
-      </p>
+      <p className="muted">{hint}</p>
       <div className="row">
         <button className="btn" onClick={() => copy(instructions)}>
           <Clipboard size={16} />
@@ -117,9 +128,7 @@ function Template({
       </p>
       <div className="gd-code">
         <div className="between">
-          <span className="num">
-            {prompt ? 'AI instructions' : report ? 'report.yaml' : 'workout.yaml'}
-          </span>
+          <span className="num">{prompt ? 'AI instructions' : file}</span>
           <button className="btn ghost" onClick={() => setPrompt(!prompt)}>
             {prompt ? 'Show YAML' : 'View prompt'}
           </button>
@@ -175,7 +184,7 @@ function ExportForm({
   before?: boolean
   onSaved: () => void
 }) {
-  const [scope, setScope] = useState<'full' | 'workouts' | 'reports'>('full')
+  const [scope, setScope] = useState<'full' | 'workouts' | 'reports' | 'routines'>('full')
   const [manual, setManual] = useState('')
   const [copied, setCopied] = useState(false)
   const [protect, setProtect] = useState(false)
@@ -240,12 +249,7 @@ function ExportForm({
       ) : (
         <div className="gd-choices" role="group" aria-label="What to export">
           <label>
-            <input
-              type="radio"
-              name="gdScope"
-              checked={scope === 'full'}
-              onChange={() => setScope('full')}
-            />
+            <input type="radio" name="gdScope" checked={scope === 'full'} onChange={() => setScope('full')} />
             <span>
               <b>Full backup</b>
               <small>
@@ -272,6 +276,23 @@ function ExportForm({
               </small>
             </span>
           </label>
+          {log.routines.length > 0 && (
+            <label>
+              <input
+                type="radio"
+                name="gdScope"
+                checked={scope === 'routines'}
+                onChange={() => setScope('routines')}
+              />
+              <span>
+                <b>Saved routines only</b>
+                <small>
+                  {count(log.routines.length, 'routine')}, including targets and routine notes. Excludes your
+                  workout history and daily records.
+                </small>
+              </span>
+            </label>
+          )}
           {log.reports.length > 0 && (
             <label>
               <input
@@ -374,7 +395,7 @@ function ExportForm({
 }
 
 function trainingSummary(w: Session | Routine) {
-  if (!('date' in w)) return 'Routine'
+  if (!('date' in w)) return 'Routine · ' + count(w.exercises.length, 'exercise')
   if (w.activity) return activitySummary(w)
   const sets = w.exercises.reduce((n, m) => n + m.sets.length, 0) + unmeasuredSets(w)
   const label = sets
@@ -401,11 +422,7 @@ function Records({ incoming }: { incoming: Log }) {
               <b>{'year' in item ? item.source + ' · ' + item.year + ' recap' : item.name}</b>
               <small>
                 {'date' in item ? item.date + ' · ' : ''}
-                {'year' in item
-                  ? reportHighlights(item)
-                  : 'kind' in item
-                    ? item.kind
-                    : trainingSummary(item)}
+                {'year' in item ? reportHighlights(item) : 'kind' in item ? item.kind : trainingSummary(item)}
               </small>
             </span>
             <ChevronDown size={17} />
@@ -493,9 +510,19 @@ function Preview({
   toast,
   done,
   isDemo,
-}: { isDemo?: boolean; review: Review; done: () => void } & Props) {
+}: { isDemo?: boolean; review: Review; done: (pin?: boolean) => void } & Props) {
   const { incoming, full, name } = review
   const [prefer, setPrefer] = useState<Preference>('local')
+  const routine =
+    !full &&
+    incoming.routines.length === 1 &&
+    !incoming.entries.length &&
+    !incoming.workouts.length &&
+    !incoming.reports.length &&
+    !Object.keys(incoming.deleted).length
+      ? incoming.routines[0]
+      : undefined
+  const [pin, setPin] = useState(!log.settings.pinnedRoutine && !!routine)
   const [restore, setRestore] = useState(false)
   const [backedUp, setBackedUp] = useState<Log>()
   const [confirm, setConfirm] = useState(false)
@@ -514,13 +541,17 @@ function Preview({
       replaced: result.replaced + plan.replaced,
     }
   }, [log, incoming, prefer, choices, reports, matches, overlaps])
-  const changed = result.added + result.removed + result.changed + result.tombstones > 0
+  const canPin =
+    routine &&
+    routine.exercises.length > 0 &&
+    result.log.routines.some((r) => r.id === routine.id) &&
+    !result.conflicts &&
+    log.settings.pinnedRoutine !== routine.id
+  const pinNow = !!canPin && pin
+  const changed = pinNow || result.added + result.removed + result.changed + result.tombstones > 0
   const replacing = restore && full
   const needsConfirmation =
-    replacing ||
-    result.replaced > 0 ||
-    result.removed > 0 ||
-    (result.conflicts > 0 && prefer === 'incoming')
+    replacing || result.replaced > 0 || result.removed > 0 || (result.conflicts > 0 && prefer === 'incoming')
   function apply() {
     try {
       const data = replacing ? incoming : result.log
@@ -529,13 +560,14 @@ function Preview({
       if (
         !update((draft) => {
           Object.assign(draft, structuredClone(data))
+          if (pinNow && routine) draft.settings.pinnedRoutine = routine.id
         })
       ) {
         setError('Could not apply the import. Review the file and try again.')
         return
       }
-      done()
-      toast(replacing ? 'Backup restored' : 'Import applied')
+      done(pinNow)
+      toast(pinNow ? 'Routine pinned to Train' : replacing ? 'Backup restored' : 'Import applied')
     } catch (e) {
       setError(errorText(e))
     }
@@ -558,8 +590,8 @@ function Preview({
       </div>
       {!!incoming.reports.length && (
         <p className="gd-summary">
-          Saved separately in <b>Progress → Year</b>. Recap totals never add workouts, sets or records to
-          your log.
+          Saved separately in <b>Progress → Year</b>. Recap totals never add workouts, sets or records to your
+          log.
         </p>
       )}
       {review.warnings?.map((w) => (
@@ -591,12 +623,14 @@ function Preview({
         <>
           <div className="gd-summary">
             <strong>
-              {result.added} new · {result.duplicates} unchanged · {result.changed} updated ·{' '}
-              {result.removed} removed{result.kept > 0 && ' · ' + result.kept + ' kept'}
+              {result.added} new · {result.duplicates} unchanged · {result.changed} updated · {result.removed}{' '}
+              removed{result.kept > 0 && ' · ' + result.kept + ' kept'}
             </strong>
             <small>
-              {result.tombstones > 0 ? count(result.tombstones, 'new deletion marker') + '. ' : ''}Your
-              current settings stay in place.
+              {result.tombstones > 0 ? count(result.tombstones, 'new deletion marker') + '. ' : ''}
+              {pinNow
+                ? 'Only your pinned routine changes in Settings.'
+                : 'Your current settings stay in place.'}
             </small>
           </div>
           <ReportReview
@@ -655,6 +689,12 @@ function Preview({
         </>
       )}
       <Records incoming={incoming} />
+      {canPin && (
+        <label className="gd-confirm">
+          <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} />
+          <span>Pin {routine.name} to Train · Open this routine first</span>
+        </label>
+      )}
       {replacing && backedUp !== log ? (
         <ExportForm before isDemo={isDemo} log={log} onSaved={() => setBackedUp(log)} />
       ) : (
@@ -689,8 +729,10 @@ function Preview({
   )
 }
 
-export default function Data(props: Props & { isDemo?: boolean; openYear: () => void }) {
-  const [report, choose] = useState(true)
+export default function Data(
+  props: Props & { isDemo?: boolean; openYear: () => void; openTrain: () => void },
+) {
+  const [format, choose] = useState<Format>('Year report')
   const { log, toast } = props
   const input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
@@ -704,7 +746,7 @@ export default function Data(props: Props & { isDemo?: boolean; openYear: () => 
     setError('')
     try {
       const content = cleanText(raw)
-      if (/^https?:\/\//i.test(content)) choose(true)
+      if (/^https?:\/\//i.test(content)) choose('Year report')
       if (isSealed(content)) {
         setPassword('')
         setSealed({ content, name: name || 'Pasted YAML' })
@@ -821,7 +863,7 @@ export default function Data(props: Props & { isDemo?: boolean; openYear: () => 
               type="button"
               className="btn ghost"
               onClick={() => {
-                setText(text.trim() ? '' : report ? reportExample : example)
+                setText(text.trim() ? '' : templates[format].template)
                 setError('')
               }}
             >
@@ -838,7 +880,7 @@ export default function Data(props: Props & { isDemo?: boolean; openYear: () => 
             </button>
           </div>
         </section>
-        <Template toast={toast} report={report} choose={choose} />
+        <Template toast={toast} format={format} choose={choose} />
       </div>
       <HealthImport
         workouts={log.workouts}
@@ -902,8 +944,9 @@ export default function Data(props: Props & { isDemo?: boolean; openYear: () => 
           <Preview
             {...props}
             review={review}
-            done={() => {
-              if (review.incoming.reports.length) props.openYear()
+            done={(pinned) => {
+              if (pinned) props.openTrain()
+              else if (review.incoming.reports.length) props.openYear()
               setReview(undefined)
               setText('')
               setError('')

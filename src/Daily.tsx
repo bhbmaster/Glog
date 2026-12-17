@@ -1,4 +1,12 @@
-import { recordedMovements, loggedSeconds, activityLabel, activitySummary, unmeasuredSets } from './stats'
+import {
+  recordedMovements,
+  loggedSeconds,
+  activityLabel,
+  activitySummary,
+  unmeasuredSets,
+  timedSummary,
+  timedCardioSeconds,
+} from './stats'
 import ActivityLog from './ActivityLog'
 import ExercisePicker from './ExercisePicker'
 import type { ActivityChoice } from './activities'
@@ -122,6 +130,7 @@ function describe(e: Entry) {
 function workoutDetails(s: Session, unit: Unit) {
   if (s.activity) return activitySummary(s)
   const extra = unmeasuredSets(s)
+  const timed = timedSummary(s)
   const sets = s.exercises.flatMap((m) => m.sets.map((item) => volume(m, item, unit)))
   const v = sets.reduce((a, b) => a + b, 0)
   const seconds = loggedSeconds(s)
@@ -133,6 +142,7 @@ function workoutDetails(s: Session, unit: Unit) {
         ? 'Workout'
         : s.exercises.length
           ? recordedMovements(s)
+              .filter((m) => !m.targetSeconds)
               .map((m) => m.name)
               .join(' · ')
           : 'Visit only',
@@ -143,7 +153,9 @@ function workoutDetails(s: Session, unit: Unit) {
       : sets.length
         ? s.exercises.reduce((n, m) => n + m.sets.reduce((total, set) => total + set.reps, 0), 0) + ' reps'
         : '',
-    minutes ? minutes + ' min' : '',
+    s.exercises.some((m) => m.sets.some((row) => row.type === 'warmup')) ? 'incl. warm-ups' : '',
+    timed,
+    minutes && seconds !== timedCardioSeconds(s) ? minutes + (timed ? ' min total' : ' min') : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -438,10 +450,7 @@ export default function Daily({
       status === 'taken' &&
       entries.some(
         (x) =>
-          x.kind === 'supplement' &&
-          x.id !== e.id &&
-          key(x) === key(e) &&
-          (x.status || 'taken') === 'taken',
+          x.kind === 'supplement' && x.id !== e.id && key(x) === key(e) && (x.status || 'taken') === 'taken',
       )
     ) {
       setEditing({ ...e, id: plan ? e.id : uid(), date, time: stamp(date), status })
@@ -791,9 +800,7 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
           value={e[field] || ''}
           maxLength={field === 'name' ? 160 : 180}
           required={required}
-          onChange={(event) =>
-            patch({ [field]: event.target.value || (field === 'name' ? '' : undefined) })
-          }
+          onChange={(event) => patch({ [field]: event.target.value || (field === 'name' ? '' : undefined) })}
         />
       </label>
     )

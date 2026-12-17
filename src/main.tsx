@@ -320,10 +320,7 @@ function App() {
             ))}
           </nav>
           <div className="gl-account">
-            <button
-              onClick={() => go('Data')}
-              className={'gl-status ' + (status === 'ready' ? '' : 'warn')}
-            >
+            <button onClick={() => go('Data')} className={'gl-status ' + (status === 'ready' ? '' : 'warn')}>
               <i />
               {safe && !demo && <LockKeyhole size={13} />}
               <span>
@@ -417,7 +414,9 @@ function App() {
             demo={demo ? undefined : swap}
           />
         )}
-        {page === 'Data' && <Data {...props} isDemo={demo} openYear={() => go('Progress')} />}
+        {page === 'Data' && (
+          <Data {...props} isDemo={demo} openYear={() => go('Progress')} openTrain={() => go('Train')} />
+        )}
       </div>
       {help && <Help close={() => setHelp(false)} />}
       {show && (

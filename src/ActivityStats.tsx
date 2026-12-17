@@ -220,13 +220,16 @@ export default function ActivityStats({ sessions, unit, openSession }: Props) {
           )}
           {current.list.map((row) => (
             <button
-              key={row.session.id}
+              key={JSON.stringify([row.session.id, row.key])}
               className="pg-sourcerow"
               onClick={() => openSession(row.session.id)}
             >
               <span>
                 <b>{activityLabel(row.session)}</b>
-                <span>{details(row, suffix)}</span>
+                <span>
+                  {details(row, suffix)}
+                  {row.workoutName && ' · ' + row.workoutName}
+                </span>
               </span>
               <ArrowUpRight size={16} />
             </button>

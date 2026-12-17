@@ -112,9 +112,40 @@ workouts:
 
 This workout has six completed sets. Only the two bench sets with recorded weights and reps contribute to lifting volume. Use `planned: true` only for sets you confirmed as completed together at the prescribed values. Leave out individual set times unless recorded. Store future workouts under `routines`.
 
+## Routines and timed exercises
+
+A routine describes what you plan to do. Importing it adds no history. In **Data**, preview a single routine to pin it to Train. An existing pin stays selected unless you choose to switch. **Saved routines only** includes IDs, targets and notes, so later edits can be reviewed by ID.
+
+```yaml
+glog: 1
+routines:
+  - name: "Upper A"
+    exercises:
+      - {name: "Barbell row", unit: kg, load: total, target: 4, reps: 6}
+      - {name: "Dip", load: bodyweight, target: 3, reps: 10}
+      - {name: "Cycling", targetSeconds: 480}
+```
+
+Use `target` for working sets and `reps` for reps per set. Omit starting `weight` when unknown. Entries with no weights, increments or measured sets may omit the unit. Keep repeated names in their original positions. Add the same `group` to paired lifts.
+
+For timed cardio in a mixed workout use `targetSeconds` for the planned total and `completedSeconds` for actual time. Each accepts whole seconds from 1 to 86,400. Routines take targets only. Timed rows have no reps, sets, weights or load type. An exercise with a time target alone contributes nothing to statistics.
+
+```yaml
+glog: 1
+workouts:
+  - date: "2026-04-18"
+    name: "Quick circuit"
+    seconds: 1200
+    exercises:
+      - {name: "Barbell row", unit: kg, sets: [{weight: 30, reps: 6}]}
+      - {name: "Cycling", targetSeconds: 480, completedSeconds: 430}
+```
+
+The workout above contributes 20 minutes, including 430 seconds of cycling. If the recorded cardio outlasts a missing or shorter workout time, statistics use the recorded cardio as a minimum. A separate cardio record with a matching name and date can trigger overlap review.
+
 ## Cardio and sports
 
-Give each completed activity its own workout with an `activity` section. Only `category` is required inside it. Choose `cardio` or `sport`. Put the activity name, date, optional duration in seconds and any notes on the workout. If you also lifted, put those exercises in a separate workout on the same date. Record each duration once. Pace and speed require a distance, its unit and a duration for the same activity.
+For a standalone activity or separate device readings, use a workout with an `activity` section. Only `category` is required inside it. Choose `cardio` or `sport`. Put the activity name, date, optional duration in seconds and any notes on the workout. If you also lifted, put those exercises in a separate workout on the same date. Record each duration once. Pace and speed require a distance, its unit and a duration for the same activity.
 
 ```yaml
 glog: 1
@@ -187,7 +218,7 @@ Rows with the same timestamp form a workout. Timestamps with a zone use the devi
 
 ## Backups and privacy
 
-**Merge** keeps local settings, including the planner’s optional `skipSquats`, `experience`, `focus` and `exclude` preferences. The last field is a list of exercise names. Height and weight travel with your entries. Choosing the incoming version of a conflict replaces the whole record, including any missing notes.
+**Merge** keeps local settings, including the planner’s optional `skipSquats`, `experience`, `focus` and `exclude` preferences. Both `exclude` and `prefer` are lists of exercise names. The optional `weeklyGoal` is 1–7 training days per week. The optional `pinnedRoutine` is a saved routine ID. A routine-only import can change your pin when you choose that option. Height and weight travel with your entries. Choosing the incoming version of a conflict replaces the whole record, including any missing notes.
 
 **Replace** is for full backups. Partial imports with inferred IDs, names or lists can only be merged. Save a snapshot of your current log first, then confirm replacement. This overwrites local data and settings.
 

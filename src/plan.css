@@ -268,14 +268,112 @@
 .pl-reps {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.pl-movement {
-  background: var(--raised);
-  border-radius: 14px;
+.pl-actions {
+  gap: 4px;
+}
+.pl-actions .btn {
+  font-size: 13px;
+  padding-inline: 8px;
+  gap: 6px;
+}
+.pl-actions .btn[aria-pressed='true'],
+.pl-name > svg {
+  color: var(--blue);
+}
+.pl-editor .gl-link {
+  min-height: 44px;
+  justify-self: start;
+}
+.pl-edit-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.pl-movement {
+  position: relative;
+  border-radius: 14px;
+  background: var(--raised);
+}
+.pl-movement summary {
+  list-style: none;
+  min-height: 64px;
+  padding: 10px 8px 10px 14px;
+  margin-right: 48px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border-radius: 12px;
+  scroll-margin-top: 80px;
+  touch-action: manipulation;
+}
+.pl-movement summary::-webkit-details-marker {
+  display: none;
+}
+.pl-movement summary svg,
+.pl-movement details[open] .pl-index {
+  color: var(--blue);
+}
+.pl-movement details[open] summary svg {
+  transform: rotate(180deg);
+}
+.pl-movement .icon-btn {
+  width: 44px;
+  min-height: 44px;
+}
+.pl-movement .pl-remove {
+  position: absolute;
+  top: 10px;
+  right: 4px;
+  color: var(--red);
+}
+.pl-row-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   padding: 5px 15px 15px;
-  gap: 9px;
-  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+.pl-editor :is(input, textarea, select) {
+  scroll-margin-block: 80px 110px;
+}
+.pl-editor .pl-delete {
+  color: var(--red);
+}
+.pl-editor-actions {
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+  margin-bottom: -10px;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+.pl-undo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: -10px;
+}
+.pl-undo span {
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pl-undo .gl-link {
+  flex-shrink: 0;
+}
+.pl-edit-buttons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.pl-edit-buttons .btn {
+  padding-inline: 4px;
+  gap: 5px;
 }
 .pl-movement input,
 .pl-movement select {
@@ -313,7 +411,7 @@
   .pl-pair {
     grid-template-columns: minmax(0, 1fr);
   }
-  .pl-movement {
+  .pl-row-fields {
     padding: 6px 10px 12px;
   }
   .pl-movement .field {
@@ -328,7 +426,19 @@
     padding-inline: 6px;
   }
 }
+@media (max-width: 360px) {
+  .pl-actions .btn:not([aria-pressed]) svg {
+    display: none;
+  }
+}
 @media (max-width: 520px) {
+  .pl-edit-buttons .btn {
+    font-size: 13px;
+  }
+  .pl-movement summary {
+    gap: 8px;
+    padding-left: 10px;
+  }
   .pl-root .page-title .row {
     gap: 8px;
   }

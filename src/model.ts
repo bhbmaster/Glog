@@ -21,6 +21,8 @@ export type Movement = {
   sets: LiftSet[]
   // Additional completed sets that have no individual row in sets.
   unmeasured?: number
+  targetSeconds?: number
+  completedSeconds?: number
   target?: number
   reps?: number
   weight?: number
@@ -109,6 +111,9 @@ export type Settings = {
   skipSquats?: boolean
   experience?: string
   exclude?: string[]
+  prefer?: string[]
+  pinnedRoutine?: string
+  weeklyGoal?: number
   focus?: string
 }
 // A snapshot from an annual report is separate from the dated workout ledger.
@@ -187,7 +192,6 @@ export function volume(m: Movement, s: LiftSet, to = m.unit) {
 }
 export function match(a: Movement, b: Movement) {
   return (
-    a.name.toLowerCase().trim() === b.name.toLowerCase().trim() &&
-    (a.load || 'total') === (b.load || 'total')
+    a.name.toLowerCase().trim() === b.name.toLowerCase().trim() && (a.load || 'total') === (b.load || 'total')
   )
 }

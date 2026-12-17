@@ -14,6 +14,8 @@ import {
   labKey,
   movementKey,
   recordSets,
+  recordedMovements,
+  timedSummary,
   liftSignals,
   sessionSummary,
   shift,
@@ -32,6 +34,7 @@ import './progress.css'
 import Plot, { number, dateText } from './Plot'
 import Year from './Year'
 import Recap from './Recap'
+import WeeklyGoal from './WeeklyGoal'
 import { activities } from './activities'
 
 type P = Props & {
@@ -158,12 +161,21 @@ function minutes(e: Entry) {
 
 function workoutInfo(s: Session, unit: Unit) {
   if (s.activity) return activitySummary(s)
+  const cardio = timedSummary(s)
   const simple = unmeasuredSets(s)
   const n = sessionSummary(s, unit).sets + simple
   if (n)
-    return n + (n === 1 ? ' working set' : ' working sets') + (simple ? ' · ' + simple + ' count only' : '')
+    return [n + (n === 1 ? ' working set' : ' working sets'), simple ? simple + ' count only' : '', cardio]
+      .filter(Boolean)
+      .join(' · ')
+  if (cardio) return cardio
   if (detailLevel(s) === 'sets') return 'Warm-ups only'
-  return [s.exercises.map((m) => m.name).join(', ') || 'Visit only', durationLabel(s)]
+  return [
+    recordedMovements(s)
+      .map((m) => m.name)
+      .join(', ') || 'Visit only',
+    durationLabel(s),
+  ]
     .filter(Boolean)
     .join(' · ')
 }
@@ -934,11 +946,13 @@ function History({
           const sum = sessionSummary(s, unit)
           const simple = unmeasuredSets(s)
           const seconds = loggedSeconds(s)
+          const cardio = timedSummary(s)
           return (
             <button key={s.id} className="pg-session" onClick={() => openSession(s.id)}>
               <span>
                 <strong>{activityLabel(s)}</strong>
                 <small>{niceDate(s)}</small>
+                {cardio && <small>{cardio}</small>}
               </span>
               <span>
                 {detailLevel(s) === 'activity' ? (
@@ -963,7 +977,13 @@ function History({
                         ? 'Warm-ups only'
                         : levelLabels[detailLevel(s)]}
                     <small>
-                      {[s.exercises.map((m) => m.name).join(', '), durationLabel(s)]
+                      {[
+                        recordedMovements(s)
+                          .filter((m) => !m.completedSeconds)
+                          .map((m) => m.name)
+                          .join(', '),
+                        durationLabel(s),
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     </small>
@@ -1342,7 +1362,9 @@ export default function Progress({
   const sessions = useMemo(
     () =>
       log.workouts
-        .filter((s) => !s.active || s.exercises.some((m) => m.sets.length || m.unmeasured))
+        .filter(
+          (s) => !s.active || s.exercises.some((m) => m.sets.length || m.unmeasured || m.completedSeconds),
+        )
         .slice()
         .sort((a, b) => newestSession(b, a)),
     [log.workouts],
@@ -1394,6 +1416,14 @@ export default function Progress({
       </div>
       {tab === 'Year' ? (
         <>
+          <WeeklyGoal
+            log={log}
+            update={update}
+            toast={toast}
+            sessions={combined}
+            isDemo={isDemo}
+            openDay={openDay}
+          />
           <Recap
             reports={log.reports}
             sessions={combined}

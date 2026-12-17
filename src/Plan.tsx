@@ -1,15 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowDown,
   ArrowLeftRight,
   ArrowUp,
   Check,
+  ChevronDown,
   ChevronRight,
+  Copy,
   Clock3,
   Dumbbell,
   ListPlus,
   Pencil,
+  Pin,
+  PinOff,
   Play,
   Plus,
   RotateCcw,
@@ -20,39 +24,43 @@ import {
 } from 'lucide-react'
 import type { Log, Load, Movement, Props, Routine, Session, Start, Unit } from './model'
 import { convert, iso, uid, newestSession } from './model'
-import { buildPlan, equipmentTypes, estimate, goals, progress, shortVersion } from './planner'
+import {
+  buildPlan,
+  equipmentTypes,
+  estimate,
+  goals,
+  plannedSets,
+  routineProgress,
+  shortVersion,
+} from './planner'
+import {
+  applyTargets,
+  duplicateRoutine,
+  editorRow,
+  fromWorkout,
+  savedMovement,
+  swapRow,
+  type RoutineRow,
+} from './routineEditor'
 import type { PlanPrefs } from './planner'
 import { loadNames, renamedMovement } from './picker'
 import ExercisePicker from './ExercisePicker'
 import Modal from './Modal'
 import './plan.css'
 
-const quantity = (r: Routine) => r.exercises.reduce((sum, e) => sum + (e.target || 3), 0)
-const size = (r: Routine, log: Log) => quantity(r) + ' sets · ~' + estimate(log, r) + ' min'
+function size(r: Routine, log: Log) {
+  const count = plannedSets(r)
+  const sets = count ? count + (count === 1 ? ' set · ' : ' sets · ') : ''
+  return sets + '~' + estimate(log, r) + ' min'
+}
+function duration(seconds: number) {
+  return seconds % 60 ? Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's' : seconds / 60 + ' min'
+}
 function weightText(m: Movement) {
   if (m.load === 'bodyweight') return 'Bodyweight'
   if (m.weight === undefined) return 'Pick weight'
   const suffix = { total: '', each: ' each', added: ' added', assisted: ' assist' }[m.load ?? 'total']
   return m.weight + ' ' + m.unit + suffix
-}
-function fromWorkout(w: Session): Routine {
-  return {
-    id: uid(),
-    name: w.name,
-    block: w.block,
-    exercises: w.exercises.map((m) => {
-      const work = m.sets.filter((s) => s.type !== 'warmup')
-      const last = work.at(-1)
-      return {
-        ...m,
-        unmeasured: undefined,
-        target: Math.min(10_000, work.length + (m.unmeasured ?? 0)) || m.target || 3,
-        reps: last?.reps || m.reps || 8,
-        weight: last?.weight ?? m.weight,
-        sets: [],
-      }
-    }),
-  }
 }
 function newBlock(log: Log) {
   const n = new Set(log.routines.map((r) => r.block))
@@ -91,10 +99,16 @@ function ExerciseList({
           </span>
           <div className="pl-desc">
             <b>{m.name}</b>
-            <div className="muted">{weightText(m)}</div>
+            <div className="muted">{m.targetSeconds ? 'Timed' : weightText(m)}</div>
           </div>
           <span className="pl-prescription">
-            {m.target || 3} × {m.reps || 8}
+            {m.targetSeconds ? (
+              duration(m.targetSeconds)
+            ) : (
+              <>
+                {m.target || 3} × {m.reps || 8}
+              </>
+            )}
           </span>
           {omit && (
             <button
@@ -167,10 +181,7 @@ function Generator({ log, update, toast, done }: { done: (id: string) => void } 
         </label>
         <label className="field">
           Equipment
-          <select
-            value={prefs.equipment}
-            onChange={(e) => setPrefs({ ...prefs, equipment: e.target.value })}
-          >
+          <select value={prefs.equipment} onChange={(e) => setPrefs({ ...prefs, equipment: e.target.value })}>
             {equipmentTypes.map((x) => (
               <option key={x}>{x}</option>
             ))}
@@ -321,21 +332,51 @@ function Editor({
   close: () => void
   remove: () => boolean
 }) {
-  const [r, setR] = useState(initial)
+  const [r, setR] = useState(() => ({ ...initial, exercises: initial.exercises.map(editorRow) }))
+  const [undo, setUndo] = useState<{ message: string; rows: RoutineRow[] }>()
+  const [reveal, setReveal] = useState<{ key: string }>()
+  const selected = useRef<HTMLDetailsElement>(null)
+  useLayoutEffect(() => {
+    if (selected.current) {
+      selected.current.open = true
+      selected.current.firstElementChild?.scrollIntoView({ block: 'start' })
+    }
+  }, [reveal])
   const [confirm, setConfirm] = useState(false)
   const [failed, setFailed] = useState(false)
   const [pickIndex, setPickIndex] = useState<number | null>(null)
   const editing = log.routines.some((x) => x.id === r.id)
-  function patch(i: number, change: Partial<Movement>) {
+  function patch(i: number, change: Partial<RoutineRow>) {
+    setUndo(undefined)
     setR({ ...r, exercises: r.exercises.map((x, j) => (i === j ? { ...x, ...change } : x)) })
   }
   function move(i: number, delta: number) {
     const a = [...r.exercises]
     const [item] = a.splice(i, 1)
     a.splice(i + delta, 0, item)
-    setR({ ...r, exercises: a })
+    changeList(a, 'Moved ' + item.name)
+    setReveal({ key: item.rowKey })
   }
-  const invalid = !r.name.trim() || !r.exercises.length || r.exercises.some((m) => !m.name.trim())
+  function changeList(exercises: RoutineRow[], message: string) {
+    setUndo({ message, rows: r.exercises })
+    setR({ ...r, exercises })
+  }
+  function pick(movement: Movement) {
+    if (pickIndex === null) return
+    const exercises = [...r.exercises]
+    const previous = exercises[pickIndex]
+    const row = previous ? swapRow(previous, movement) : editorRow(movement)
+    exercises[pickIndex] = row
+    if (previous) changeList(exercises, 'Swapped ' + previous.name)
+    else {
+      setUndo(undefined)
+      setR({ ...r, exercises })
+    }
+    setPickIndex(null)
+    setReveal({ key: row.rowKey })
+  }
+  const liftCount = r.exercises.filter((m) => !m.targetSeconds).length
+  const invalid = !r.exercises.length
   function submit(e: FormEvent) {
     e.preventDefault()
     if (invalid || confirm) return
@@ -345,12 +386,7 @@ function Editor({
         name: r.name.trim(),
         block: r.block?.trim() || undefined,
         note: r.note?.trim() || undefined,
-        exercises: r.exercises.map((m) => ({
-          ...m,
-          name: m.name.trim(),
-          group: m.group?.trim() || undefined,
-          sets: [],
-        })),
+        exercises: r.exercises.map(savedMovement),
       })
     )
       setFailed(true)
@@ -363,6 +399,7 @@ function Editor({
             Routine name
             <input
               required
+              pattern=".*\S.*"
               maxLength={120}
               value={r.name}
               onChange={(e) => setR({ ...r, name: e.target.value })}
@@ -385,180 +422,261 @@ function Editor({
             <option key={b} value={b} />
           ))}
         </datalist>
-        <p className="pl-caption">
-          Use the same group letter for exercises in a superset. Leave weight blank to choose it during
-          training.
-        </p>
-        {r.exercises.map((m, i) => (
-          <section className="pl-movement" key={i}>
-            <div className="between">
-              <span className="eyebrow">Exercise {i + 1}</span>
-              <div className="pl-tools">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={'Move exercise ' + (i + 1) + ' up'}
-                  disabled={!i}
-                  onClick={() => move(i, -1)}
-                >
-                  <ArrowUp size={17} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={'Move exercise ' + (i + 1) + ' down'}
-                  disabled={i === r.exercises.length - 1}
-                  onClick={() => move(i, 1)}
-                >
-                  <ArrowDown size={17} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={'Remove exercise ' + (i + 1)}
-                  onClick={() => setR({ ...r, exercises: r.exercises.filter((_, j) => i !== j) })}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            </div>
-            <div className="pl-rename">
-              <input
-                aria-label={'Exercise ' + (i + 1) + ' name'}
-                value={m.name}
-                required
-                maxLength={150}
-                placeholder="Exercise name"
-                onChange={(e) => {
-                  patch(i, renamedMovement(m, e.target.value))
+        <div className="pl-edit-list">
+          {!r.exercises.length && <p className="pl-caption">Add an exercise to start your routine.</p>}
+          {r.exercises.map((m, i) => (
+            <section className="pl-movement" key={m.rowKey}>
+              <details
+                ref={reveal?.key === m.rowKey ? selected : undefined}
+                onInvalidCapture={(e) => {
+                  e.currentTarget.open = true
                 }}
-              />
-              <button
-                className="gl-link"
-                type="button"
-                aria-label={'Swap exercise ' + (i + 1)}
-                onClick={() => setPickIndex(i)}
               >
-                <ArrowLeftRight size={15} /> Swap
-              </button>
-            </div>
-            <div className={'pl-targets' + (m.load === 'bodyweight' ? ' pl-reps' : '')}>
-              <label className="field">
-                Sets
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  max="10000"
-                  inputMode="numeric"
-                  value={m.target ?? ''}
-                  placeholder="3"
-                  onChange={(e) =>
-                    patch(i, { target: e.target.value ? e.target.valueAsNumber : undefined })
-                  }
-                />
-              </label>
-              <label className="field">
-                Reps
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  max="10000"
-                  inputMode="numeric"
-                  value={m.reps ?? ''}
-                  placeholder="8"
-                  onChange={(e) => patch(i, { reps: e.target.value ? e.target.valueAsNumber : undefined })}
-                />
-              </label>
-              {m.load !== 'bodyweight' && (
-                <>
-                  <label className="field">
-                    {m.load && m.load !== 'total' ? loadNames[m.load] : 'Weight'}
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      max="100000"
-                      step="any"
-                      value={m.weight ?? ''}
-                      placeholder="—"
-                      onChange={(e) =>
-                        patch(i, { weight: e.target.value ? e.target.valueAsNumber : undefined })
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    Unit
-                    <select
-                      value={m.unit}
-                      onChange={(e) => {
-                        const unit = e.target.value as Unit
-                        patch(i, {
-                          unit,
-                          step: unit === 'lb' ? 5 : 2.5,
-                          weight:
-                            m.weight === undefined
-                              ? undefined
-                              : Math.round(convert(m.weight, m.unit, unit) * 100) / 100,
-                        })
-                      }}
-                    >
-                      <option>lb</option>
-                      <option>kg</option>
-                    </select>
-                  </label>
-                </>
-              )}
-            </div>
-            <div className={'pl-modifiers' + (m.load === 'bodyweight' ? ' pl-reps' : '')}>
-              <label className="field">
-                Load
-                <select
-                  value={m.load ?? 'total'}
-                  onChange={(e) =>
-                    patch(i, { load: e.target.value as Load, weight: undefined, step: undefined })
-                  }
+                <summary>
+                  <span className={'pl-index' + (m.group ? ' grouped' : '')}>
+                    {m.group || String(i + 1).padStart(2, '0')}
+                  </span>
+                  <span className="pl-name">
+                    {m.name || 'Name exercise'}
+                    <small>
+                      {m.targetSeconds ? (
+                        m.minutes ? (
+                          duration(Math.round(Number(m.minutes) * 60))
+                        ) : (
+                          'Set minutes'
+                        )
+                      ) : (
+                        <>
+                          {m.target ?? '–'} × {m.reps ?? '–'} · {weightText(m)}
+                        </>
+                      )}
+                    </small>
+                  </span>
+                  <ChevronDown size={18} />
+                </summary>
+                <div
+                  className="pl-row-fields"
+                  onFocusCapture={(event) => {
+                    const input = event.target
+                    if (input instanceof HTMLInputElement && input.type === 'number') input.select()
+                  }}
                 >
-                  {Object.entries(loadNames).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {m.load !== 'bodyweight' && (
-                <label className="field">
-                  Step
-                  <input
-                    type="number"
-                    min="0.001"
-                    max="100000"
-                    step="any"
-                    inputMode="decimal"
-                    value={m.step ?? ''}
-                    placeholder="Auto"
-                    onChange={(e) =>
-                      patch(i, { step: e.target.value ? e.target.valueAsNumber : undefined })
-                    }
-                  />
-                </label>
-              )}
-              <label className="field">
-                Group
-                <input
-                  value={m.group || ''}
-                  maxLength={16}
-                  placeholder="—"
-                  onChange={(e) => patch(i, { group: e.target.value.toUpperCase() })}
-                />
-              </label>
-            </div>
-          </section>
-        ))}
-        <button type="button" className="btn" onClick={() => setPickIndex(r.exercises.length)}>
-          <Plus size={17} /> Add exercise
-        </button>
+                  <div className="between">
+                    <span className="eyebrow">Exercise {i + 1}</span>
+                    <div className="pl-tools">
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={'Move exercise ' + (i + 1) + ' up'}
+                        disabled={!i}
+                        onClick={() => move(i, -1)}
+                      >
+                        <ArrowUp size={17} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={'Move exercise ' + (i + 1) + ' down'}
+                        disabled={i === r.exercises.length - 1}
+                        onClick={() => move(i, 1)}
+                      >
+                        <ArrowDown size={17} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="pl-rename">
+                    <input
+                      aria-label={'Exercise ' + (i + 1) + ' name'}
+                      value={m.name}
+                      required
+                      pattern=".*\S.*"
+                      maxLength={150}
+                      placeholder="Exercise name"
+                      onChange={(e) => {
+                        patch(
+                          i,
+                          m.targetSeconds ? { name: e.target.value } : renamedMovement(m, e.target.value),
+                        )
+                      }}
+                    />
+                    <button
+                      className="gl-link"
+                      type="button"
+                      aria-label={'Swap exercise ' + (i + 1)}
+                      onClick={() => setPickIndex(i)}
+                    >
+                      <ArrowLeftRight size={15} /> Swap
+                    </button>
+                  </div>
+                  {m.targetSeconds ? (
+                    <label className="field">
+                      Total minutes
+                      <input
+                        type="number"
+                        required
+                        inputMode="decimal"
+                        min="0.01"
+                        max="1440"
+                        step="any"
+                        value={m.minutes}
+                        onChange={(e) => patch(i, { minutes: e.target.value })}
+                      />
+                    </label>
+                  ) : (
+                    <>
+                      <div className={'pl-targets' + (m.load === 'bodyweight' ? ' pl-reps' : '')}>
+                        <label className="field">
+                          Sets
+                          <input
+                            type="number"
+                            required
+                            min="1"
+                            max="10000"
+                            inputMode="numeric"
+                            value={m.target ?? ''}
+                            placeholder="3"
+                            onChange={(e) =>
+                              patch(i, { target: e.target.value ? e.target.valueAsNumber : undefined })
+                            }
+                          />
+                        </label>
+                        <label className="field">
+                          Reps
+                          <input
+                            type="number"
+                            required
+                            min="1"
+                            max="10000"
+                            inputMode="numeric"
+                            value={m.reps ?? ''}
+                            placeholder="8"
+                            onChange={(e) =>
+                              patch(i, { reps: e.target.value ? e.target.valueAsNumber : undefined })
+                            }
+                          />
+                        </label>
+                        {m.load !== 'bodyweight' && (
+                          <>
+                            <label className="field">
+                              {m.load && m.load !== 'total' ? loadNames[m.load] : 'Weight'}
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                max="100000"
+                                step="any"
+                                value={m.weight ?? ''}
+                                placeholder="—"
+                                onChange={(e) =>
+                                  patch(i, { weight: e.target.value ? e.target.valueAsNumber : undefined })
+                                }
+                              />
+                            </label>
+                            <label className="field">
+                              Unit
+                              <select
+                                value={m.unit}
+                                onChange={(e) => {
+                                  const unit = e.target.value as Unit
+                                  patch(i, {
+                                    unit,
+                                    step: unit === 'lb' ? 5 : 2.5,
+                                    weight:
+                                      m.weight === undefined
+                                        ? undefined
+                                        : Math.round(convert(m.weight, m.unit, unit) * 100) / 100,
+                                  })
+                                }}
+                              >
+                                <option>lb</option>
+                                <option>kg</option>
+                              </select>
+                            </label>
+                          </>
+                        )}
+                      </div>
+                      <div className={'pl-modifiers' + (m.load === 'bodyweight' ? ' pl-reps' : '')}>
+                        <label className="field">
+                          Load
+                          <select
+                            value={m.load ?? 'total'}
+                            onChange={(e) =>
+                              patch(i, { load: e.target.value as Load, weight: undefined, step: undefined })
+                            }
+                          >
+                            {Object.entries(loadNames).map(([k, v]) => (
+                              <option key={k} value={k}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {m.load !== 'bodyweight' && (
+                          <label className="field">
+                            Step
+                            <input
+                              type="number"
+                              min="0.000001"
+                              max="100000"
+                              step="any"
+                              inputMode="decimal"
+                              value={m.step ?? ''}
+                              placeholder="Auto"
+                              onChange={(e) =>
+                                patch(i, { step: e.target.value ? e.target.valueAsNumber : undefined })
+                              }
+                            />
+                          </label>
+                        )}
+                        <label className="field">
+                          Group
+                          <input
+                            value={m.group || ''}
+                            maxLength={16}
+                            placeholder="—"
+                            onChange={(e) => patch(i, { group: e.target.value.toUpperCase() })}
+                          />
+                        </label>
+                      </div>
+                      <p className="pl-caption">
+                        Use the same group letter for a superset. Leave weight blank to choose it during
+                        training.
+                      </p>
+                      {liftCount > 1 &&
+                      m.target &&
+                      m.reps &&
+                      [m.target, m.reps].every((n) => Number.isInteger(n) && n > 0 && n <= 10_000) ? (
+                        <button
+                          type="button"
+                          className="gl-link"
+                          onClick={() =>
+                            changeList(applyTargets(r.exercises, m), 'Updated ' + liftCount + ' lifts')
+                          }
+                        >
+                          <Copy size={15} /> Use {m.target} × {m.reps} for all {liftCount} lifts
+                        </button>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              </details>
+              <button
+                type="button"
+                className="icon-btn pl-remove"
+                aria-label={'Remove exercise ' + (i + 1) + ', ' + m.name}
+                title="Remove exercise"
+                onClick={() =>
+                  changeList(
+                    r.exercises.filter((_, j) => i !== j),
+                    'Removed ' + m.name,
+                  )
+                }
+              >
+                <Trash2 size={17} />
+              </button>
+            </section>
+          ))}
+        </div>
         <label className="field">
           Notes (optional)
           <textarea
@@ -567,43 +685,63 @@ function Editor({
             onChange={(e) => setR({ ...r, note: e.target.value })}
           />
         </label>
-        {failed && (
-          <p role="alert" className="pl-error">
-            Could not save this change. Your draft is still here.
-          </p>
+        {editing && !confirm && (
+          <button type="button" className="gl-link pl-delete" onClick={() => setConfirm(true)}>
+            <Trash2 size={16} /> Delete routine
+          </button>
         )}
-        {confirm ? (
-          <div className="between">
-            <p>Delete this routine? Logged workouts will stay.</p>
-            <div className="row">
-              <button type="button" className="btn" onClick={() => setConfirm(false)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn danger"
-                onClick={() => {
-                  if (!remove()) setFailed(true)
-                }}
-              >
-                Delete routine
-              </button>
+        <div className="pl-editor-actions">
+          {failed && (
+            <p role="alert" className="pl-error">
+              Could not save this change. Your draft is still here.
+            </p>
+          )}
+          {confirm ? (
+            <div className="between">
+              <p>Delete this routine? Logged workouts will stay.</p>
+              <div className="row">
+                <button type="button" className="btn" onClick={() => setConfirm(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn danger"
+                  onClick={() => {
+                    if (!remove()) setFailed(true)
+                  }}
+                >
+                  Delete routine
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="between">
-            {editing ? (
-              <button type="button" className="btn ghost danger" onClick={() => setConfirm(true)}>
-                <Trash2 size={16} /> Delete
-              </button>
-            ) : (
-              <span className="pl-caption">~{estimate(log, r)} min</span>
-            )}
-            <button type="submit" className="btn primary" disabled={invalid}>
-              <Check size={16} /> Save routine
-            </button>
-          </div>
-        )}
+          ) : (
+            <>
+              {undo && (
+                <div className="pl-undo">
+                  <span role="status">{undo.message}</span>
+                  <button
+                    type="button"
+                    className="gl-link"
+                    onClick={() => {
+                      setR({ ...r, exercises: undo.rows })
+                      setUndo(undefined)
+                    }}
+                  >
+                    <RotateCcw size={15} /> Undo
+                  </button>
+                </div>
+              )}
+              <div className="pl-edit-buttons">
+                <button type="button" className="btn" onClick={() => setPickIndex(r.exercises.length)}>
+                  <Plus size={17} /> Add exercise
+                </button>
+                <button type="submit" className="btn primary" disabled={invalid}>
+                  <Check size={16} /> Save routine
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </form>
     </Modal>
   )
@@ -615,26 +753,34 @@ function Editor({
           title={pickIndex === r.exercises.length ? 'Add exercise' : 'Swap exercise'}
           log={log}
           onClose={() => setPickIndex(null)}
-          onPick={(movement) => {
-            const exercises = [...r.exercises]
-            const previous = exercises[pickIndex]
-            exercises[pickIndex] = previous
-              ? { ...movement, target: previous.target ?? movement.target, group: previous.group }
-              : movement
-            setR({ ...r, exercises })
-            setPickIndex(null)
-          }}
+          onPick={pick}
+          onTimed={pick}
         />
       )}
     </>
   )
 }
 
-function RoutineView({ log, r, start, edit }: { log: Log; r: Routine; start: Start; edit: () => void }) {
+function RoutineView({
+  log,
+  r,
+  start,
+  edit,
+  duplicate,
+  pin,
+}: {
+  log: Log
+  r: Routine
+  start: Start
+  edit: () => void
+  duplicate: () => void
+  pin: () => void
+}) {
+  const pinned = log.settings.pinnedRoutine === r.id
   const [adapt, setAdapt] = useState(false)
   const [brief, setBrief] = useState(false)
   const [time, setTime] = useState(25)
-  const adjusted = useMemo(() => r.exercises.map((m) => progress(log, m)), [log, r])
+  const adjusted = useMemo(() => (adapt ? routineProgress(log, r) : []), [adapt, log, r])
   const base = adapt ? { ...r, exercises: adjusted.map((x) => x.next) } : r
   const view = brief ? shortVersion(log, base, time) : base
   const removed = base.exercises.length - view.exercises.length
@@ -649,9 +795,23 @@ function RoutineView({ log, r, start, edit }: { log: Log; r: Routine; start: Sta
           <div className="eyebrow">{r.block || 'Saved routine'}</div>
           <h2>{r.name}</h2>
         </div>
-        <button type="button" className="btn ghost" onClick={edit}>
-          <Pencil size={16} /> Edit
-        </button>
+        <div className="row pl-actions">
+          <button type="button" className="btn" onClick={edit}>
+            <Pencil size={16} /> Edit
+          </button>
+          <button type="button" className="btn ghost" onClick={duplicate}>
+            <Copy size={16} /> Duplicate
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            aria-pressed={pinned}
+            onClick={pin}
+            title={pinned ? 'Unpin from Train' : 'Use as default on Train'}
+          >
+            {pinned ? <PinOff size={16} /> : <Pin size={16} />} {pinned ? 'Pinned' : 'Pin to Train'}
+          </button>
+        </div>
       </div>
       <div className="row pl-caption">
         <Clock3 size={15} />
@@ -684,7 +844,7 @@ function RoutineView({ log, r, start, edit }: { log: Log; r: Routine; start: Sta
           />
           <small className="pl-caption">
             {estimate(log, view) > time
-              ? 'Even the first lift may need more time.'
+              ? 'Even the first exercise may need more time.'
               : removed
                 ? 'Leaving out ' + removed + (removed === 1 ? ' movement' : ' movements') + ' for today.'
                 : 'The full routine fits.'}
@@ -757,7 +917,7 @@ export default function Plan(props: Props & { start: Start }) {
   const { routines } = log
   const [modal, setModal] = useState<Routine | null>(null)
   const [building, setBuilding] = useState(false)
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(log.settings.pinnedRoutine ?? '')
   const gen = building || routines.length === 0
   const blocks = [...new Set(routines.map((r) => r.block || ''))]
   const activeRoutine = routines.find((r) => r.id === selected)
@@ -765,7 +925,11 @@ export default function Plan(props: Props & { start: Start }) {
   const group = routines.filter((r) => (r.block || '') === block)
   const history = log.workouts
     .filter(
-      (w) => !w.active && w.exercises.some((m) => m.unmeasured || m.sets.some((t) => t.type !== 'warmup')),
+      (w) =>
+        !w.active &&
+        w.exercises.some(
+          (m) => m.completedSeconds || m.unmeasured || m.sets.some((t) => t.type !== 'warmup'),
+        ),
     )
     .reverse()
     .sort(newestSession)
@@ -797,6 +961,7 @@ export default function Plan(props: Props & { start: Start }) {
       !update((draft) => {
         draft.routines = draft.routines.filter((r) => r.id !== modal.id)
         draft.deleted[modal.id] = iso()
+        if (draft.settings.pinnedRoutine === modal.id) delete draft.settings.pinnedRoutine
       })
     )
       return false
@@ -804,11 +969,15 @@ export default function Plan(props: Props & { start: Start }) {
     toast('Routine deleted')
     return true
   }
-  function edit(r: Routine) {
-    setModal({
-      ...r,
-      exercises: r.exercises.map((m) => ({ ...m, target: m.target ?? 3, reps: m.reps ?? 8 })),
-    })
+  function pin() {
+    const pinned = log.settings.pinnedRoutine === chosen.id
+    if (
+      update((draft) => {
+        if (pinned) delete draft.settings.pinnedRoutine
+        else draft.settings.pinnedRoutine = chosen.id
+      })
+    )
+      toast(pinned ? 'Routine unpinned' : 'Default routine on Train')
   }
   return (
     <main className="pl-root stack">
@@ -831,7 +1000,7 @@ export default function Plan(props: Props & { start: Start }) {
           <button
             type="button"
             className="btn"
-            onClick={() => edit({ id: uid(), name: '', exercises: [] })}
+            onClick={() => setModal({ id: uid(), name: '', exercises: [] })}
           >
             <Plus size={17} /> New routine
           </button>
@@ -872,14 +1041,10 @@ export default function Plan(props: Props & { start: Start }) {
             )}
             <div className="pl-menu">
               {group.map((x, i) => (
-                <button
-                  type="button"
-                  key={x.id}
-                  aria-pressed={x.id === chosen.id}
-                  onClick={() => show(x.id)}
-                >
+                <button type="button" key={x.id} aria-pressed={x.id === chosen.id} onClick={() => show(x.id)}>
                   <span className="pl-number">{String(i + 1).padStart(2, '0')}</span>
                   <span className="pl-name">
+                    {x.id === log.settings.pinnedRoutine && <Pin size={14} aria-label="Pinned to Train" />}{' '}
                     {x.name}
                     {x.id === next.id && <em>Next</em>}
                     <small>{size(x, log)}</small>
@@ -889,7 +1054,15 @@ export default function Plan(props: Props & { start: Start }) {
               ))}
             </div>
           </section>
-          <RoutineView key={chosen.id} log={log} r={chosen} start={start} edit={() => edit(chosen)} />
+          <RoutineView
+            key={chosen.id + (chosen.updated ?? '')}
+            log={log}
+            r={chosen}
+            start={start}
+            edit={() => setModal(chosen)}
+            duplicate={() => setModal(duplicateRoutine(chosen, routines))}
+            pin={pin}
+          />
         </div>
       )}
       {history.length > 0 && (
@@ -904,7 +1077,7 @@ export default function Plan(props: Props & { start: Start }) {
                 </p>
               </div>
               <div className="row">
-                <button type="button" className="btn ghost" onClick={() => edit(fromWorkout(w))}>
+                <button type="button" className="btn ghost" onClick={() => setModal(fromWorkout(w))}>
                   <ListPlus size={17} /> Save as routine
                 </button>
                 <button type="button" className="btn" onClick={() => start(w)}>
@@ -915,9 +1088,7 @@ export default function Plan(props: Props & { start: Start }) {
           ))}
         </section>
       )}
-      {modal && (
-        <Editor initial={modal} log={log} close={() => setModal(null)} save={save} remove={remove} />
-      )}
+      {modal && <Editor initial={modal} log={log} close={() => setModal(null)} save={save} remove={remove} />}
     </main>
   )
 }

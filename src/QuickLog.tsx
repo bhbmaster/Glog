@@ -43,6 +43,7 @@ function suggestions(log: Log) {
     .sort(newestSession)
   for (const w of history) {
     for (const m of reportedExercises(w)) {
+      if (m.targetSeconds) continue
       if (log.settings.skipSquats && /squat/i.test(m.name)) continue
       add(m.name, m.load ?? 'total')
       if (items.length === 4) return items
@@ -81,9 +82,7 @@ export default function QuickLog({ log, update, toast, initialDate, onClose }: Q
   const common = useMemo(() => suggestions(log), [log])
 
   function pick(m: Movement) {
-    setSelected((previous) =>
-      previous.some((s) => match(s, m)) ? previous : [...previous, movementOnly(m)],
-    )
+    setSelected((previous) => (previous.some((s) => match(s, m)) ? previous : [...previous, movementOnly(m)]))
   }
   function remove(m: Movement) {
     setSelected((previous) => previous.filter((s) => !match(s, m)))
@@ -194,11 +193,7 @@ export default function QuickLog({ log, update, toast, initialDate, onClose }: Q
                       <output aria-label={label + ' set count'}>
                         {m.unmeasured ? m.unmeasured + (m.unmeasured === 1 ? ' set' : ' sets') : '—'}
                       </output>
-                      <button
-                        type="button"
-                        aria-label={'Add a set to ' + label}
-                        onClick={() => count(m, 1)}
-                      >
+                      <button type="button" aria-label={'Add a set to ' + label} onClick={() => count(m, 1)}>
                         <Plus size={18} />
                       </button>
                     </div>
@@ -236,12 +231,7 @@ export default function QuickLog({ log, update, toast, initialDate, onClose }: Q
               </label>
               <label className="field">
                 Notes
-                <textarea
-                  rows={2}
-                  value={note}
-                  maxLength={4000}
-                  onChange={(e) => setNote(e.target.value)}
-                />
+                <textarea rows={2} value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} />
               </label>
             </div>
           </details>

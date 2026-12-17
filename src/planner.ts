@@ -1,6 +1,7 @@
 import { convert, match, uid, newestSession } from './model'
 import type { Log, Movement, Routine } from './model'
 import { loadFor } from './exercises'
+import { movementKey } from './stats'
 
 export type PlanPrefs = {
   goal: string
@@ -115,7 +116,24 @@ const sessions: Record<string, string[][]> = {
   ],
 }
 
-export function progress(log: Log, m: Movement): { next: Movement; reason: string } {
+export function routineProgress(log: Log, r: Routine) {
+  const positions = new Map<string, number>()
+  return r.exercises.map((m) => {
+    const key = movementKey(m)
+    const index = positions.get(key) ?? 0
+    if (!m.targetSeconds) positions.set(key, index + 1)
+    return progress(log, m, index)
+  })
+}
+
+export function progress(log: Log, m: Movement, position?: number): { next: Movement; reason: string } {
+  if (m.targetSeconds) {
+    const { name, unit, targetSeconds, note } = m
+    return {
+      next: { name, unit, targetSeconds, note, sets: [] },
+      reason: 'Keep your time target.',
+    }
+  }
   const next = { ...m, sets: [] }
   const records = log.workouts
     .filter((w) => !w.active)
@@ -123,7 +141,8 @@ export function progress(log: Log, m: Movement): { next: Movement; reason: strin
       date: w.date,
       start: w.start,
       sets: w.exercises
-        .filter((x) => match(x, m))
+        .filter((x) => !x.targetSeconds && match(x, m))
+        .filter((_, i) => position === undefined || position === i)
         .flatMap((x) =>
           x.sets
             .filter((s) => s.type !== 'warmup')
@@ -207,7 +226,8 @@ function recentPace(log: Log) {
     .slice(0, 8)
     .map((w) => {
       const working = w.exercises.reduce((n, m) => n + m.sets.filter((s) => s.type !== 'warmup').length, 0)
-      return working > 0 ? (w.seconds! - 240) / working : 0
+      const timed = w.exercises.reduce((n, m) => n + (m.completedSeconds ?? 0), 0)
+      return working > 0 ? (w.seconds! - 240 - timed) / working : 0
     })
     .filter((n) => n >= 40 && n <= 450)
     .sort((a, b) => a - b)
@@ -216,11 +236,17 @@ function recentPace(log: Log) {
   return (recent[mid] + recent[Math.floor((recent.length - 1) / 2)]) / 2
 }
 
+export function plannedSets(r: Routine) {
+  return r.exercises.reduce((n, m) => n + (m.targetSeconds ? 0 : m.target || 3), 0)
+}
+
 export function estimate(log: Log, r: Routine): number {
   // Reserve setup time and rest between sets. A slower observed pace wins.
-  const sets = r.exercises.reduce((n, m) => n + (m.target || 3), 0)
+  const sets = plannedSets(r)
+  const seconds = r.exercises.reduce((n, m) => n + (m.targetSeconds ?? 0), 0)
+  if (!sets) return Math.ceil(seconds / 60)
   const planned = sets * 45 + Math.max(0, sets - 1) * log.settings.rest
-  return Math.ceil(4 + Math.max(planned, sets * recentPace(log)) / 60)
+  return Math.ceil(4 + (seconds + Math.max(planned, sets * recentPace(log))) / 60)
 }
 
 export function shortVersion(log: Log, r: Routine, minutes: number): Routine {

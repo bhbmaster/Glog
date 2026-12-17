@@ -37,6 +37,13 @@ function overlapsInTime(a: Session, b: Session) {
   return start(second) - start(first) <= 5 * 60_000
 }
 
+// A cardio device may record only one segment of a longer gym workout.
+// Ignore planned minutes and repeated intervals of the same activity.
+function cardioNames(s: Session) {
+  if (s.activity) return s.activity.category === 'cardio' ? [title(s.name)] : []
+  return new Set(s.exercises.filter((m) => m.completedSeconds).map((m) => title(m.name)))
+}
+
 function compatible(a: Session, b: Session) {
   if (a.date !== b.date || category(a) !== category(b)) return false
   if (category(a) !== 'lift' && title(a.name) !== title(b.name)) return false
@@ -69,6 +76,23 @@ const workCount = (m: Movement) => m.sets.filter((s) => s.type !== 'warmup').len
 // Upgrade a matching prefix only. Never concatenate two versions of the lift.
 function enrichMovement(local: Movement, row: Movement) {
   fill(local, row, ['note'])
+  if (row.targetSeconds || local.targetSeconds) {
+    if (row.targetSeconds && local.targetSeconds) fill(local, row, ['completedSeconds'])
+    else if (
+      row.targetSeconds &&
+      !local.sets.length &&
+      !local.unmeasured &&
+      !local.target &&
+      !local.reps &&
+      local.weight == null &&
+      !local.step &&
+      !local.group
+    ) {
+      delete local.load
+      fill(local, row, ['targetSeconds', 'completedSeconds'])
+    }
+    return
+  }
   if (row.sets.length && !local.sets.length && local.weight == null && local.step == null) {
     // A names-only visit uses placeholder units. Take the units of actual sets.
     local.unit = row.unit
@@ -188,6 +212,9 @@ export function findOverlaps(current: Log, incoming: Log): Overlap[] {
   for (const row of incoming.workouts) addressed.add(row.id)
   const buckets = new Map<string, Session[]>()
   const key = (w: Session) => w.date + '/' + category(w)
+  const cardio = new Map<string, Session[]>()
+  const cardioKey = (date: string, standalone: boolean, name: string) =>
+    date + (standalone ? '/standalone/' : '/segment/') + name
   const moves = new Map<Session, Set<string>>()
   function names(w: Session) {
     if (!moves.has(w)) moves.set(w, new Set(recordedMovements(w).map((m) => title(m.name))))
@@ -196,6 +223,11 @@ export function findOverlaps(current: Log, incoming: Log): Overlap[] {
   for (const w of current.workouts) {
     if (!buckets.has(key(w))) buckets.set(key(w), [])
     buckets.get(key(w))!.push(w)
+    for (const name of cardioNames(w)) {
+      const k = cardioKey(w.date, !!w.activity, name)
+      if (!cardio.has(k)) cardio.set(k, [])
+      cardio.get(k)!.push(w)
+    }
   }
   const overlaps: Overlap[] = []
   const uses = new Map<string, number>()
@@ -207,6 +239,11 @@ export function findOverlaps(current: Log, incoming: Log): Overlap[] {
     let restricted = ''
     if (local) {
       if (sameWorkout(current, incoming, local, row)) continue
+      if (!!local.activity !== !!row.activity) {
+        const existing = new Set(cardioNames(local))
+        if ([...cardioNames(row)].some((name) => existing.has(name)))
+          restricted = 'The same ID refers to a cardio segment and a separate activity'
+      }
     } else {
       const candidates = buckets.get(key(row)) || []
       // Bound work for very large imports containing thousands of records
@@ -226,9 +263,26 @@ export function findOverlaps(current: Log, incoming: Log): Overlap[] {
           reason = why
         }
       }
+      // Prefer a match of the same kind. Replacing across kinds could discard
+      // the rest of the workout, and appending both would double its cardio.
+      if (!local) {
+        for (const name of cardioNames(row)) {
+          const matches = cardio.get(cardioKey(row.date, !row.activity, name))
+          if (!matches) continue
+          if (matches.length > 128) {
+            local = matches[0]
+            restricted = 'Too many matching activities on this date'
+            break
+          }
+          local = matches.find((w) => !w.start || !row.start || overlapsInTime(w, row))
+          if (local) {
+            restricted = 'Possible duplicate cardio within a workout · ' + name
+            break
+          }
+        }
+      }
       if (!local) continue
-      if (addressed.has(local.id))
-        restricted = 'This workout is already addressed by another imported record'
+      if (addressed.has(local.id)) restricted = 'This workout is already addressed by another imported record'
     }
     if (local.active || row.active) restricted = 'Workout in progress. Finish it before changing it here.'
     if (!restricted) uses.set(local.id, (uses.get(local.id) ?? 0) + 1)

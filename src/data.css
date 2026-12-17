@@ -325,7 +325,7 @@
 }
 .gd-page .gd-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.1fr 1fr 1fr;
   padding: 4px;
   background: var(--bg);
   border-radius: 12px;
@@ -373,4 +373,10 @@
 }
 .gd-grid .gd-code pre {
   max-height: 210px;
+}
+@media (max-width: 390px) {
+  .gd-tabs button {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
 }
