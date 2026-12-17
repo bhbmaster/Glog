@@ -1,4 +1,4 @@
-const prefix='glog-shell-'+self.registration.scope+'-', name=prefix+'e40584bfa75b42', files=["./assets/health.worker-CgUuoaLt.js","./assets/icon-180.png","./assets/icon-192.png","./assets/icon-512.png","./assets/index-Cd4R0J2S.js","./assets/index-D_Oo9-WO.css","./example.yaml","./glog.svg","./index.html","./manifest.webmanifest","./notices.txt"];
+const prefix='glog-shell-'+self.registration.scope+'-', name=prefix+'5db1541547bc88', files=["./assets/health.worker-DznhdLZj.js","./assets/icon-180.png","./assets/icon-192.png","./assets/icon-512.png","./assets/index-BX7tW0JW.css","./assets/index-C51T8MON.js","./example.yaml","./glog.svg","./index.html","./manifest.webmanifest","./notices.txt"];
 self.addEventListener('install', e=>e.waitUntil(caches.open(name).then(cache=>cache.addAll(files.map(p=>new Request(p,{cache:'reload'}))))));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const c of await caches.keys())if(c.startsWith(prefix)&&c!==name)await caches.delete(c);await self.clients.claim()})()));
 self.addEventListener('fetch',e=>{

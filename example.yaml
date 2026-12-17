@@ -8,3 +8,6 @@ workouts:
         sets:
           - {weight: 185, reps: 8}
           - {weight: 185, reps: 7}
+      - name: "Wide-grip pull-up"
+        load: bodyweight
+        sets: [{reps: 9}, {reps: 7}]
