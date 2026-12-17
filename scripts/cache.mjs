@@ -7,7 +7,13 @@ const paths = readdirSync('dist', { recursive: true, withFileTypes: true })
 const hash = createHash('sha256')
 paths.forEach((p) => hash.update(readFileSync('dist/' + p)))
 const code = `const prefix='glog-shell-'+self.registration.scope+'-', name=prefix+'${hash.digest('hex').slice(0, 14)}', files=${JSON.stringify(paths)};
-self.addEventListener('install', e=>e.waitUntil(caches.open(name).then(cache=>cache.addAll(files.map(p=>new Request(p,{cache:'reload'}))))));
+// An open training tab can outlive several releases. Activate the complete
+// new shell for subsequent navigations without reloading running workouts.
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const cache=await caches.open(name);
+ await cache.addAll(files.map(p=>new Request(p,{cache:'reload'})));
+ await self.skipWaiting();
+})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const c of await caches.keys())if(c.startsWith(prefix)&&c!==name)await caches.delete(c);await self.clients.claim()})()));
 self.addEventListener('fetch',e=>{
  const req=e.request, url=new URL(req.url);
