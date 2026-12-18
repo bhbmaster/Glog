@@ -77,3 +77,42 @@
 .ai-check .btn {
   padding-inline: 10px;
 }
+
+.ai-models,
+.ai-suggest {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.ai-models .gl-link {
+  min-height: 44px;
+  justify-self: start;
+}
+.ai-suggest {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--blue) 7%, var(--bg));
+}
+.ai-suggest b {
+  font-size: 14px;
+  color: var(--blue);
+}
+.ai-setup .ai-model-id {
+  font-size: 12px;
+}
+.ai-models select,
+.ai-models input {
+  font-size: 16px;
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.ai-setup,
+.ai-send .btn,
+.ai-settings span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  white-space: normal;
+}

@@ -31,7 +31,9 @@ import {
   rememberJournal,
   reopenJournal,
 } from './rememberedJournal'
-import { stringify } from './yaml'
+import { stringifyBackup } from './yaml'
+import { OpenRouterSetup, useAi } from './AiAction'
+import { configuredModel, containsApiKey } from './aiRequest'
 import { reportExample, reportPrompt } from './reportPrompt'
 import { reportMatches, reportHighlights, resolveReports, type ReportAction } from './reports'
 import { mergeWithOverlaps, type OverlapAction } from './overlap'
@@ -57,7 +59,7 @@ import HealthImport from './HealthImport'
 import './data.css'
 
 const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : 'Unable to process this file.'
+  error instanceof Error && !containsApiKey(error.message) ? error.message : 'Unable to process this file.'
 const count = (n: number, word: string) => n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's')
 type Preference = 'local' | 'incoming'
 
@@ -229,6 +231,13 @@ function ExportForm({
   const [protect, setProtect] = useState(false)
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
+  const { model, session } = useAi()
+  const [setup, setSetup] = useState(false)
+  const [encryptedKey, setEncryptedKey] = useState(true)
+  const [plainKey, setPlainKey] = useState(false)
+  const [consent, setConsent] = useState(false)
+  const includeKey = scope === 'full' && !!session && (protect ? encryptedKey : plainKey)
+  const blocked = includeKey && !protect && !consent
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState<File>()
@@ -242,6 +251,13 @@ function ExportForm({
       mounted.current = false
     }
   }, [])
+  useEffect(() => {
+    setPlainKey(false)
+    setConsent(false)
+    setReady(undefined)
+    setCopied(false)
+    setManual('')
+  }, [scope, protect, session])
   async function share(file: File) {
     try {
       await navigator.share({ files: [file] })
@@ -250,7 +266,7 @@ function ExportForm({
     }
   }
   async function save(mode: 'download' | 'copy' | 'share' | 'create' = 'download') {
-    if (inFlight.current) return
+    if (inFlight.current || blocked) return
     setError('')
     setCopied(false)
     if (protect && (password.length < 12 || !password.trim())) {
@@ -264,18 +280,23 @@ function ExportForm({
     inFlight.current = true
     setBusy(true)
     try {
-      const text = scope === 'full' ? stringify(log) : partialYaml(log, scope)
+      const text =
+        scope === 'full'
+          ? stringifyBackup(log, includeKey ? session?.key : undefined)
+          : partialYaml(log, scope)
       if (mode === 'create' && onLink) {
         const file = await createJournal(text, protect ? password : undefined)
         if (mounted.current) onLink(file)
         return
       }
       const data = protect ? await seal(text, password) : text
+      if (!mounted.current) return
       if (mode === 'copy') {
         try {
           await navigator.clipboard.writeText(data)
           setCopied(true)
         } catch {
+          if (includeKey && !protect) throw Error('Clipboard unavailable. Download your backup instead.')
           setManual(data)
         }
         return
@@ -313,128 +334,180 @@ function ExportForm({
         void save()
       }}
     >
-      {before ? (
-        <p>
-          Download a complete backup of the data on this device before replacing it. Keep the file until
-          you’ve checked the restored log.
-        </p>
-      ) : (
-        <div className="gd-choices" role="group" aria-label="What to export">
-          <label>
-            <input type="radio" name="gdScope" checked={scope === 'full'} onChange={() => setScope('full')} />
-            <span>
-              <b>Full backup</b>
-              <small>
-                All workouts, year reports, daily records, routines, notes, settings and deletion history.
-                Includes private records.
-              </small>
-            </span>
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="gdScope"
-              checked={scope === 'workouts'}
-              disabled={!complete}
-              onChange={() => setScope('workouts')}
-            />
-            <span>
-              <b>Completed workouts only</b>
-              <small>
-                {complete
-                  ? count(complete, 'workout') +
-                    ' with names, identifiers, dates, movements, sets, times and activity measurements such as heart rate. Omits year reports, notes, camera power estimates and all daily records including height and weight.'
-                  : 'Finish a workout to enable this option.'}
-              </small>
-            </span>
-          </label>
-          {log.routines.length > 0 && (
-            <label>
-              <input
-                type="radio"
-                name="gdScope"
-                checked={scope === 'routines'}
-                onChange={() => setScope('routines')}
-              />
-              <span>
-                <b>Saved routines only</b>
-                <small>
-                  {count(log.routines.length, 'routine')}, including targets and routine notes. Excludes your
-                  workout history and daily records.
-                </small>
-              </span>
-            </label>
-          )}
-          {log.reports.length > 0 && (
-            <label>
-              <input
-                type="radio"
-                name="gdScope"
-                checked={scope === 'reports'}
-                onChange={() => setScope('reports')}
-              />
-              <span>
-                <b>Imported year reports only</b>
-                <small>
-                  {count(log.reports.length, 'report')}, including source totals and report notes.
-                </small>
-              </span>
-            </label>
-          )}
-        </div>
-      )}
-      <label className="row gd-lock">
-        <input
-          type="checkbox"
-          checked={protect}
-          onChange={(e) => {
-            setProtect(e.target.checked)
-            setError('')
-          }}
-        />
-        Protect with a passphrase
-      </label>
-      {protect ? (
-        <>
-          <p className="muted">
-            Your YAML is encrypted inside a .yaml file. A lost passphrase cannot be recovered.
+      <fieldset className="stack gd-export-options" disabled={busy}>
+        {before ? (
+          <p>
+            Download a complete backup of the data on this device before replacing it. Keep the file until
+            you’ve checked the restored log.
           </p>
-          <label className="field">
-            Passphrase · 12 characters minimum
-            <input
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={12}
-              maxLength={1024}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            Confirm passphrase
-            <input
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={12}
-              maxLength={1024}
-              value={repeat}
-              onChange={(e) => setRepeat(e.target.value)}
-            />
-          </label>
-        </>
-      ) : (
-        <p className="gd-note">
-          Plain YAML may include sensitive data. Keep files and your clipboard private.
-        </p>
-      )}
+        ) : (
+          <div className="gd-choices" role="group" aria-label="What to export">
+            <label>
+              <input
+                type="radio"
+                name="gdScope"
+                checked={scope === 'full'}
+                onChange={() => setScope('full')}
+              />
+              <span>
+                <b>Full backup</b>
+                <small>
+                  All workouts, year reports, daily records, routines, notes, settings and deletion history.
+                  Includes private records.
+                </small>
+              </span>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="gdScope"
+                checked={scope === 'workouts'}
+                disabled={!complete}
+                onChange={() => setScope('workouts')}
+              />
+              <span>
+                <b>Completed workouts only</b>
+                <small>
+                  {complete
+                    ? count(complete, 'workout') +
+                      ' with names, identifiers, dates, movements, sets, times and activity measurements such as heart rate. Omits year reports, notes, camera power estimates and all daily records including height and weight.'
+                    : 'Finish a workout to enable this option.'}
+                </small>
+              </span>
+            </label>
+            {log.routines.length > 0 && (
+              <label>
+                <input
+                  type="radio"
+                  name="gdScope"
+                  checked={scope === 'routines'}
+                  onChange={() => setScope('routines')}
+                />
+                <span>
+                  <b>Saved routines only</b>
+                  <small>
+                    {count(log.routines.length, 'routine')}, including targets and routine notes. Excludes
+                    your workout history and daily records.
+                  </small>
+                </span>
+              </label>
+            )}
+            {log.reports.length > 0 && (
+              <label>
+                <input
+                  type="radio"
+                  name="gdScope"
+                  checked={scope === 'reports'}
+                  onChange={() => setScope('reports')}
+                />
+                <span>
+                  <b>Imported year reports only</b>
+                  <small>
+                    {count(log.reports.length, 'report')}, including source totals and report notes.
+                  </small>
+                </span>
+              </label>
+            )}
+          </div>
+        )}
+        <label className="row gd-lock">
+          <input
+            type="checkbox"
+            checked={protect}
+            onChange={(e) => {
+              setProtect(e.target.checked)
+              setError('')
+            }}
+          />
+          Protect with a passphrase
+        </label>
+        {scope === 'full' && (
+          <div className="gd-api">
+            <div className="between">
+              <b>OpenRouter</b>
+              {session && <span className="muted">Key ••••{session.key.slice(-4)}</span>}
+            </div>
+            <code>aiModel: {model.id}</code>
+            {session ? (
+              <>
+                <label className="gd-confirm">
+                  <input
+                    type="checkbox"
+                    checked={includeKey}
+                    onChange={(e) => {
+                      if (protect) setEncryptedKey(e.target.checked)
+                      else setPlainKey(e.target.checked)
+                      setConsent(false)
+                    }}
+                  />
+                  <span>Include OpenRouter API key</span>
+                </label>
+                {includeKey && !protect && (
+                  <label className="gd-confirm gd-note">
+                    <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                    <span>
+                      I understand anyone with this file or copied text can read the key and spend my credits.
+                    </span>
+                  </label>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="muted">
+                  No key connected in this tab. Only the model will be saved for OpenRouter.
+                </p>
+                {!before && (
+                  <button type="button" className="gl-link" onClick={() => setSetup(true)}>
+                    Set up OpenRouter
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {protect ? (
+          <>
+            <p className="muted">
+              Your YAML is encrypted inside a .yaml file. A lost passphrase cannot be recovered.
+            </p>
+            <label className="field">
+              Passphrase · 12 characters minimum
+              <input
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={12}
+                maxLength={1024}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              Confirm passphrase
+              <input
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={12}
+                maxLength={1024}
+                value={repeat}
+                onChange={(e) => setRepeat(e.target.value)}
+              />
+            </label>
+          </>
+        ) : (
+          <p className="gd-note">
+            Plain YAML may include sensitive data. Keep files and your clipboard private.
+          </p>
+        )}
+      </fieldset>
+      {setup && <OpenRouterSetup close={() => setSetup(false)} />}
       {error && (
         <p className="gd-error" role="alert">
           {error}
         </p>
       )}
-      <button className="btn primary" disabled={busy}>
+      <button className="btn primary" disabled={busy || blocked}>
         {protect ? <LockKeyhole size={17} /> : <Download size={17} />}
         {busy
           ? 'Preparing…'
@@ -448,7 +521,7 @@ function ExportForm({
         <button
           className="btn"
           type="button"
-          disabled={busy}
+          disabled={busy || blocked}
           onClick={() => void (ready ? share(ready) : save('share'))}
         >
           <Share2 size={16} />
@@ -463,7 +536,12 @@ function ExportForm({
             </p>
           ) : (
             <>
-              <button className="btn" type="button" disabled={busy} onClick={() => void save('create')}>
+              <button
+                className="btn"
+                type="button"
+                disabled={busy || blocked}
+                onClick={() => void save('create')}
+              >
                 <Save size={16} /> Create journal file
               </button>
               <p>
@@ -475,9 +553,15 @@ function ExportForm({
         </div>
       )}
       {!before && (
-        <button className="btn" type="button" disabled={busy} onClick={() => void save('copy')}>
+        <button className="btn" type="button" disabled={busy || blocked} onClick={() => void save('copy')}>
           <Copy size={16} />
-          {copied ? 'Copied' : protect ? 'Copy encrypted YAML' : 'Copy YAML'}
+          {copied
+            ? 'Copied'
+            : protect
+              ? 'Copy encrypted YAML'
+              : includeKey
+                ? 'Copy YAML with key'
+                : 'Copy YAML'}
         </button>
       )}
       {manual && (
@@ -633,7 +717,9 @@ function Preview({
   review: Review & { encrypted?: boolean }
   done: (pin?: boolean, replacing?: boolean, fileChanged?: boolean) => void
 } & Props) {
-  const { incoming, full, name } = review
+  const { incoming, full, name, apiKey } = review
+  const { session, model, acceptBackupKey } = useAi()
+  const [useKey, takeKey] = useState(false)
   const differentSettings = full && !settingsEqual(log.settings, incoming.settings)
   const [useSettings, takeSettings] = useState(
     differentSettings &&
@@ -682,6 +768,9 @@ function Preview({
   const changed =
     useSettings || pinNow || result.added + result.removed + result.changed + result.tombstones > 0
   const replacing = restore && full
+  const targetModel = configuredModel((replacing || useSettings ? incoming : log).settings.aiModel)
+  const keyChoice = !!apiKey && (apiKey !== session?.key || targetModel.id !== model.id)
+  const importingKey = keyChoice && useKey
   const active = log.workouts.find((w) => w.active)
   const losingActive =
     !replacing && active && !result.log.workouts.some((w) => w.id === active.id && w.active)
@@ -694,15 +783,17 @@ function Preview({
   function apply() {
     try {
       if (losingActive) return
-      if (linking && !changed && !replacing) {
-        done(false, false, stringify(log) !== stringify(incoming))
-        toast('Journal opened')
+      if (!changed && !replacing) {
+        const fileChanged = linking && stringifyBackup(log) !== stringifyBackup(incoming)
+        if (importingKey && apiKey) acceptBackupKey(apiKey, targetModel.id)
+        done(false, false, fileChanged)
+        toast(linking ? 'Journal opened' : 'OpenRouter key set in this tab')
         return
       }
       const data = replacing ? incoming : { ...result.log }
       if (!replacing) importSettings(data, useSettings ? incoming : log)
       // Multiple valid imports can together exceed the local document limit.
-      const mergedYaml = stringify(data)
+      const mergedYaml = stringifyBackup(data)
       if (
         !update((draft) => {
           Object.assign(draft, structuredClone(data))
@@ -712,7 +803,8 @@ function Preview({
         setError('Could not apply the import. Review the file and try again.')
         return
       }
-      done(pinNow, replacing, linking && mergedYaml !== stringify(incoming))
+      if (importingKey && apiKey) acceptBackupKey(apiKey, data.settings.aiModel)
+      done(pinNow, replacing, linking && mergedYaml !== stringifyBackup(incoming))
       toast(pinNow ? 'Routine pinned to Train' : replacing ? 'Backup restored' : 'Import applied')
     } catch (e) {
       setError(errorText(e))
@@ -773,6 +865,7 @@ function Preview({
             value={replacing ? 'replace' : 'merge'}
             onChange={(e) => {
               setRestore(e.target.value === 'replace')
+              takeKey(false)
               setConfirm(false)
             }}
           >
@@ -795,14 +888,15 @@ function Preview({
                 checked={useSettings}
                 onChange={(e) => {
                   takeSettings(e.target.checked)
+                  takeKey(false)
                   setConfirm(false)
                 }}
               />
               <span>
                 <b>Use file settings</b>
                 <br />
-                Replace your name, units, goals, pinned routine, gyms, privacy and AI model. No API key is
-                imported. File has {count(incoming.settings.gyms?.length ?? 0, 'gym')} and uses{' '}
+                Replace your name, units, goals, pinned routine, gyms, privacy and AI model. The API key is a
+                separate choice. File has {count(incoming.settings.gyms?.length ?? 0, 'gym')} and uses{' '}
                 {incoming.settings.unit}.
               </span>
             </label>
@@ -876,6 +970,48 @@ function Preview({
           )}
         </>
       )}
+      {full && (
+        <div className="gd-api">
+          <b>OpenRouter</b>
+          <code>File model · {configuredModel(incoming.settings.aiModel).id}</code>
+          {apiKey ? (
+            <>
+              {keyChoice ? (
+                <>
+                  <label className="gd-confirm">
+                    <input type="checkbox" checked={useKey} onChange={(e) => takeKey(e.target.checked)} />
+                    <span>
+                      <b>
+                        {session && session.key !== apiKey
+                          ? 'Replace this tab’s key'
+                          : 'Use this key in this tab'}
+                      </b>{' '}
+                      · ••••{apiKey.slice(-4)}
+                    </span>
+                  </label>
+                  <p className="muted">
+                    Only accept a key you trust. It will be used with {targetModel.id} until you leave or
+                    reload. Import sends nothing to OpenRouter.
+                  </p>
+                </>
+              ) : (
+                <p className="muted">This tab already uses the file’s key.</p>
+              )}
+              {linking && (
+                <p className={review.encrypted ? 'muted' : 'gd-note'}>
+                  Save to file keeps the {review.encrypted ? 'encrypted' : 'readable'} key in this journal
+                  even if you skip it here.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="muted">No API key in this file.</p>
+          )}
+          {session && targetModel.id !== model.id && !importingKey && (
+            <p className="gd-note">Changing the model will disconnect your current key.</p>
+          )}
+        </div>
+      )}
       <Records incoming={incoming} />
       {canPin && (
         <label className="gd-confirm">
@@ -913,7 +1049,9 @@ function Preview({
             type="button"
             className={'btn ' + (replacing ? 'danger' : 'primary')}
             disabled={
-              !!losingActive || (needsConfirmation && !confirm) || (!replacing && !changed && !linking)
+              !!losingActive ||
+              (needsConfirmation && !confirm) ||
+              (!replacing && !changed && !linking && !importingKey)
             }
             onClick={apply}
           >
@@ -922,9 +1060,11 @@ function Preview({
               ? 'Replace local data'
               : changed
                 ? 'Confirm import'
-                : linking
-                  ? 'Open journal'
-                  : 'No changes to import'}
+                : importingKey && !linking
+                  ? 'Use key'
+                  : linking
+                    ? 'Open journal'
+                    : 'No changes to import'}
           </button>
         </>
       )}
@@ -951,6 +1091,17 @@ export default function Data(
   const [text, setText] = useState('')
   const [review, setReview] = useState<Review & { file?: LinkedFile; encrypted?: boolean }>()
   const [exporting, setExporting] = useState(false)
+  useEffect(() => {
+    function clear() {
+      setReview(undefined)
+      setExporting(false)
+      setSealed(undefined)
+      setPassword('')
+      setText('')
+    }
+    window.addEventListener('pagehide', clear)
+    return () => window.removeEventListener('pagehide', clear)
+  }, [])
   const { linked, setLinked, localReady } = props
   const fileSupport = !props.isDemo && canLink()
   const candidate = review?.file
@@ -1048,7 +1199,7 @@ export default function Data(
         if (readyLog.current !== log) throw Error('Your local log changed. Open the journal again.')
         preview(file.raw, file.name, file, action === 'reconnect')
       } else if (linked) {
-        const saved = await saveJournal(linked, stringify(log))
+        const saved = await saveJournal(linked, stringifyBackup(log))
         props.journalSaved(saved, linked, log)
         if (readyLog.current !== log) return
         setRetryHandle(undefined)
@@ -1071,7 +1222,10 @@ export default function Data(
         setSealed({ content, name: name || 'Pasted YAML', file, reconnecting })
         return
       }
+      if (!name && containsApiKey(content)) setText('')
       const next = readTransfer(content, name, log)
+      if (next.apiKey) setText('')
+      if (file) file = { ...file, hasApiKey: !!next.apiKey }
       if (file && !next.full) throw Error('Open a full Glog backup. For other formats use Choose a file.')
       if (file && next.incoming.workouts.some((w) => w.active))
         throw Error(
@@ -1080,12 +1234,13 @@ export default function Data(
       if (
         file &&
         reconnecting &&
+        !next.apiKey &&
         (!linked || linked.password === file.password) &&
         next.full &&
         !next.warnings?.length &&
         !active &&
         readyLog.current === log &&
-        stringify(log) === stringify(next.incoming)
+        stringifyBackup(log) === stringifyBackup(next.incoming)
       ) {
         setLinked(file, false, log)
         setRetryHandle(undefined)
@@ -1159,7 +1314,8 @@ export default function Data(
               <p className="muted">
                 {linked
                   ? (linked.password ? 'Encrypted' : 'Readable YAML') +
-                    ' · Open in this tab until reload. Save to file writes all records and settings.'
+                    ' · Open in this tab until reload. Save to file writes all records and settings. ' +
+                    (linked.hasApiKey ? 'It keeps the key already in this file.' : 'No API key in this file.')
                   : remembered
                     ? 'Remembered in this browser. Reconnect to check the file and review any changes.'
                     : 'Use one device at a time. Save a full backup to Dropbox or Drive, wait for upload, then import it on the next device before logging. See Help → Quick start.'}
@@ -1434,7 +1590,7 @@ export default function Data(
                 setRetryHandle(undefined)
                 fileProblem('')
               } else if (pinned) props.openTrain()
-              else if (review.incoming.reports.length) props.openYear()
+              else if (!review.full && review.incoming.reports.length) props.openYear()
               setReview(undefined)
               if (!candidate) setText('')
               setError('')

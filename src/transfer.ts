@@ -1,5 +1,6 @@
 import { stringify as yaml } from 'yaml'
-import { normalizedSettings, parse } from './yaml'
+import { normalizedSettings, parseBackup } from './yaml'
+import { models } from './aiRequest'
 import { findOverlaps } from './overlap'
 import { MAX_SEALED_BYTES } from './protect'
 import { blank, day, type Log, type Settings } from './model'
@@ -35,7 +36,7 @@ export async function transferFile(file: File) {
   return file.text()
 }
 
-export type Review = { incoming: Log; name: string; full: boolean; warnings?: string[] }
+export type Review = { incoming: Log; name: string; full: boolean; warnings?: string[]; apiKey?: string }
 export function cleanText(raw: string) {
   const fence = /^\x60{3}(?:ya?ml|csv|tsv)?[ \t]*\r?\n([\s\S]*?)\r?\n\x60{3}$/i.exec(raw.trim())
   const body = fence?.[1] ?? raw
@@ -119,21 +120,14 @@ export function readTransfer(raw: string, filename?: string, local?: Log): Revie
     const { log, warnings } = parseFlex(content)
     return { incoming: log, name: filename || 'Fitbod year report', full: false, warnings }
   }
-  let full = false
   let readingsOnly = false
-  const incoming = parse(
-    content,
-    (v) => {
-      full = v
-    },
-    (doc) => {
-      readingsOnly =
-        Object.keys(doc).every((key) => key === 'entries' || key === 'glog') &&
-        Array.isArray(doc.entries) &&
-        doc.entries.every((row) => row && typeof row === 'object' && !('id' in row))
-    },
-  )
-  const review = { incoming, name: filename || 'Pasted YAML', full }
+  const parsed = parseBackup(content, (doc) => {
+    readingsOnly =
+      Object.keys(doc).every((key) => key === 'entries' || key === 'glog') &&
+      Array.isArray(doc.entries) &&
+      doc.entries.every((row) => row && typeof row === 'object' && !('id' in row))
+  })
+  const review = { ...parsed, name: filename || 'Pasted YAML' }
   return readingsOnly ? checkReadings(review, local) : review
 }
 
@@ -147,7 +141,9 @@ export function reviewOverlaps(local: Log, review: Review) {
 // The YAML reader normalizes field order, including nested gym profiles.
 // Editing preferences in a different order must not cause an import conflict.
 export function settingsEqual(a: Settings, b: Settings) {
-  return JSON.stringify(normalizedSettings(a)) === JSON.stringify(normalizedSettings(b))
+  const comparable = (settings: Settings) =>
+    JSON.stringify(normalizedSettings({ ...settings, aiModel: settings.aiModel ?? models[0].id }))
+  return comparable(a) === comparable(b)
 }
 
 export function importSettings(result: Log, from: Log) {

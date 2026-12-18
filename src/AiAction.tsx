@@ -3,25 +3,34 @@ import { createPortal } from 'react-dom'
 import { Check, ChevronRight, KeyRound, ScanLine, Settings2, Wifi } from 'lucide-react'
 import Modal from './Modal'
 import type { Update } from './model'
-import { isJournalText, models, requestDraft, testConnection, validApiKey } from './aiRequest'
+import {
+  configuredModel,
+  isJournalText,
+  requestDraft,
+  testConnection,
+  validApiKey,
+  type Model,
+} from './aiRequest'
+import { discoverModels, type RouterModel } from './openRouterModels'
+import ModelChoices from './ModelChoices'
 import './ai.css'
 
-type Model = (typeof models)[number]
-type Connection = { key: string; model: Model; tested: boolean }
+type Connection = { key: string; model: Model; tested: boolean; catalog?: RouterModel[] }
 type AiState = {
   model: Model
   session?: Connection
   apply: (model: Model, connection?: Connection) => boolean
+  acceptBackupKey: (key: string, modelId?: string) => void
 }
 const AiContext = createContext<AiState | null>(null)
-function useAi() {
+export function useAi() {
   const state = useContext(AiContext)
   if (!state) throw Error('Missing AI preferences')
   return state
 }
 
-// Only a model ID goes into the log. A file import cannot activate a key or
-// redirect an existing connection to a different model.
+// Only the model ID lives in Log. An import can set a tab key only after
+// explicit consent, independently of the records and settings merge.
 export function AiProvider({
   selected,
   update,
@@ -31,18 +40,26 @@ export function AiProvider({
   update: Update
   children: ReactNode
 }) {
-  const model = models.find((m) => m.id === selected) ?? models[0]
+  const saved = configuredModel(selected)
   const [session, connect] = useState<Connection>()
+  const current = session?.model.id === saved.id ? session : undefined
+  const model = current?.model ?? saved
   useEffect(() => {
     const disconnect = () => connect(undefined)
     window.addEventListener('pagehide', disconnect)
     return () => window.removeEventListener('pagehide', disconnect)
   }, [])
   useEffect(() => {
-    if (session && session.model !== model) connect(undefined)
-  }, [model, session])
+    if (session && session.model.id !== saved.id) connect(undefined)
+  }, [saved.id, session])
+  function acceptBackupKey(key: string, modelId?: string) {
+    // Import already committed the chosen settings. Do not write the log twice.
+    const next = configuredModel(modelId)
+    if (validApiKey(key) && (session?.key !== key || session.model.id !== next.id))
+      connect({ key, model: next, tested: false })
+  }
   function apply(next: Model, connection?: Connection) {
-    if (next.id !== selected && (connection || model !== next)) {
+    if (next.id !== selected && (connection || model.id !== next.id)) {
       if (
         !update((draft) => {
           draft.settings.aiModel = next.id
@@ -54,7 +71,7 @@ export function AiProvider({
     return true
   }
   return (
-    <AiContext.Provider value={{ model, session: session?.model === model ? session : undefined, apply }}>
+    <AiContext.Provider value={{ model, session: current, apply, acceptBackupKey }}>
       {children}
     </AiContext.Provider>
   )
@@ -65,20 +82,24 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
   const [model, choose] = useState(saved)
   const [key, change] = useState('')
   const [error, warn] = useState('')
-  const [testing, working] = useState(false)
+  const [catalog, setCatalog] = useState(session?.catalog)
+  const [lookupError, report] = useState('')
+  const [job, working] = useState<'test' | 'lookup'>()
+  const testing = job === 'test'
+  const loading = job === 'lookup'
   const [passed, setPassed] = useState(!!session?.tested)
   const active = useRef<AbortController | null>(null)
   const token = key.trim() || session?.key
   const replacing = !!session && token !== session.key
-  const modelOnly = !token && model !== saved
-  const changed = replacing || model !== saved || !session
+  const modelOnly = !token && model.id !== saved.id
+  const changed = replacing || model.id !== saved.id || !session
   const action = modelOnly
     ? 'Save model'
     : replacing
       ? 'Replace key'
       : !session
         ? 'Connect'
-        : model !== saved
+        : model.id !== saved.id
           ? 'Apply model'
           : 'Done'
 
@@ -90,9 +111,11 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
     const leave = () => {
       clear()
       change('')
+      setCatalog(undefined)
+      report('')
       warn('')
       setPassed(false)
-      working(false)
+      working(undefined)
     }
     window.addEventListener('pagehide', leave)
     return () => {
@@ -111,47 +134,67 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
       warn('Use an OpenRouter API key starting with sk-or-.')
       return
     }
-    if (!apply(model, token ? { key: token, model, tested: passed } : undefined)) {
+    if (!apply(model, token ? { key: token, model, tested: passed, catalog } : undefined)) {
       warn('Could not save the model. Try again.')
       return
     }
     change('')
     close()
   }
+
   function cancel() {
     active.current?.abort()
     active.current = null
-    working(false)
+    working(undefined)
   }
-  async function check() {
+
+  async function check(mode: 'test' | 'lookup') {
     if (active.current) return
-    reset()
+    const finding = mode === 'lookup'
+    const fail = finding ? report : warn
+    report('')
+    warn('')
+    if (!finding) setPassed(false)
     if (!token || !validApiKey(token)) {
-      warn('Use an OpenRouter API key starting with sk-or-.')
+      fail('Use an OpenRouter API key starting with sk-or-.')
       return
     }
     const request = new AbortController()
     active.current = request
-    working(true)
+    working(mode)
+    function result(tested: boolean) {
+      if (finding) return
+      setPassed(tested)
+      if (!changed && session) apply(model, { ...session, model, tested, catalog })
+    }
     const timeout = window.setTimeout(() => {
       if (active.current !== request) return
       cancel()
-      if (!changed) apply(model, { key: token, model, tested: false })
-      warn('No reply after 30 seconds. Check your connection and try again.')
+      result(false)
+      fail('No reply after 30 seconds. Check your connection and try again.')
     }, 30000)
     try {
-      await testConnection({ key: token, model: model.id, signal: request.signal })
-      if (request.signal.aborted) return
-      setPassed(true)
-      if (!changed) apply(model, { key: token, model, tested: true })
+      const signal = request.signal
+      if (finding) {
+        const available = await discoverModels({ key: token, signal })
+        if (signal.aborted) return
+        setCatalog(available)
+        const existing = available.find((m) => m.id === model.id)
+        // Never replace an active choice on the basis of price alone.
+        choose(existing ?? available[0])
+        if (!existing) setPassed(false)
+      } else {
+        await testConnection({ key: token, model: model.id, signal })
+        if (!signal.aborted) result(true)
+      }
     } catch (e) {
       if (request.signal.aborted) return
-      if (!changed) apply(model, { key: token, model, tested: false })
-      warn(e instanceof Error ? e.message : 'Could not verify this connection.')
+      result(false)
+      fail(e instanceof Error ? e.message : 'Could not verify this connection.')
     } finally {
       window.clearTimeout(timeout)
       if (active.current === request) {
-        working(false)
+        working(undefined)
         active.current = null
       }
     }
@@ -189,7 +232,8 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
               paste it into a chat.
             </li>
             <li>
-              Return here and paste the key. Tap <b>Test connection</b> to check it, then <b>Connect</b>.
+              Paste the key here. Tap <b>Find models</b>, choose a model, then <b>Test connection</b> and{' '}
+              <b>Connect</b>.
             </li>
           </ol>
           <p>
@@ -206,33 +250,39 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
             placeholder={session ? 'Key set · Paste to replace' : 'sk-or-…'}
             value={key}
             maxLength={280}
-            disabled={testing}
+            disabled={!!job}
             onChange={(e) => {
-              change(e.target.value)
+              const value = e.target.value
+              change(value)
+              const original = !value.trim() || value.trim() === session?.key
+              setCatalog(original ? session?.catalog : undefined)
+              const restoreModel = catalog || (original && session?.catalog)
+              if (restoreModel) choose(saved)
+              report('')
               reset()
+              if (original && (restoreModel || saved.id === model.id)) setPassed(!!session?.tested)
             }}
           />
         </label>
-        <label className="field">
-          Model
-          <select
-            disabled={testing}
-            value={model.id}
-            onChange={(e) => {
-              choose(models.find((m) => m.id === e.target.value)!)
-              reset()
-            }}
-          >
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ModelChoices
+          selected={model}
+          catalog={catalog}
+          onSelect={(choice) => {
+            choose(choice)
+            reset()
+            report('')
+          }}
+          lookup={() => void check('lookup')}
+          cancel={cancel}
+          loading={loading}
+          disabled={testing}
+          canLookup={!!token}
+          lookupError={lookupError}
+        />
         <div className="ai-check">
           <p className="muted">
-            The test asks the model to reply “OK”. It may use credits. No log data is sent.
+            The test checks access with Glog’s privacy settings by asking for “OK”. It may use credits. No log
+            data is sent.
           </p>
           <div role="status">
             {testing
@@ -257,14 +307,19 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
                 Cancel test
               </button>
             ) : (
-              <button type="button" className="btn" disabled={!token} onClick={check}>
+              <button
+                type="button"
+                className="btn"
+                disabled={!token || loading}
+                onClick={() => void check('test')}
+              >
                 <Wifi size={16} /> Test connection
               </button>
             )}
             <button
               type="button"
               className="btn primary"
-              disabled={testing || (!token && !modelOnly) || (!!error && changed)}
+              disabled={!!job || (!token && !modelOnly) || (!!error && changed)}
               onClick={save}
             >
               {action}
@@ -272,8 +327,8 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
           </div>
         </div>
         <p className="muted">
-          Glog saves your model. Your key stays in this tab until you disconnect, leave or reload. Keep it in
-          a password manager for next time. Backups never include the key.
+          Glog remembers your model. The key stays in this tab until you leave, reload or disconnect.
+          Encrypted full backups include it by default. You can change this in Export YAML.
         </p>
         <p className="muted">
           Use a trusted browser. Page scripts can access the key. Each import you send shares your selection
@@ -287,7 +342,7 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
             <button
               type="button"
               className="btn"
-              disabled={testing}
+              disabled={!!job}
               onClick={() => {
                 apply(saved)
                 change('')
@@ -309,7 +364,7 @@ export function AiSettings() {
   const [open, show] = useState(false)
   return (
     <>
-      <button type="button" className="btn gl-profile" onClick={() => show(true)}>
+      <button type="button" className="btn gl-profile ai-settings" onClick={() => show(true)}>
         <KeyRound size={21} />
         <span>
           OpenRouter
@@ -397,6 +452,7 @@ export default function AiAction({ prompt, text, image, purpose, onResult }: Act
       const reply = await requestDraft({
         key: session.key,
         model: session.model.id,
+        maxOutput: session.model.maxOutput,
         prompt,
         text,
         image: jpeg,
@@ -425,6 +481,19 @@ export default function AiAction({ prompt, text, image, purpose, onResult }: Act
             Cancel
           </button>
         </div>
+      ) : session && image && !session.model.vision ? (
+        <>
+          <p>
+            {session.model.vision === false
+              ? 'This model only accepts text.'
+              : 'Photo support is unverified.'}{' '}
+            Use Find models to choose one with photo support.
+          </p>
+          <button type="button" className="btn" onClick={() => show(true)}>
+            <Settings2 size={18} />
+            OpenRouter settings
+          </button>
+        </>
       ) : session ? (
         <>
           <p>

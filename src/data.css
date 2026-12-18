@@ -434,3 +434,35 @@
     padding-inline: 8px;
   }
 }
+
+.gd-export-options {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.gd-api {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px;
+  background: var(--raised);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.gd-api .muted,
+.gd-api code {
+  font-size: 13px;
+}
+.gd-api code {
+  color: var(--blue);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gd-api .gl-link {
+  min-height: 40px;
+  justify-self: start;
+}
+.gd-api .gd-confirm:not(.gd-note) {
+  padding-block: 9px;
+}

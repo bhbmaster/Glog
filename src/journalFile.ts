@@ -1,6 +1,6 @@
 import { isSealed, seal, unseal } from './protect'
 import { cleanText, transferFile } from './transfer'
-import { parse } from './yaml'
+import { parseBackup, stringifyBackup } from './yaml'
 
 // Only the file handle can be remembered. The disk snapshot and any
 // passphrase stay in memory for the current connection.
@@ -9,6 +9,7 @@ export type LinkedFile = {
   handle: FileSystemFileHandle
   raw: string
   password?: string
+  hasApiKey?: boolean
 }
 
 const options = {
@@ -59,7 +60,7 @@ export async function createJournal(plain: string, password?: string): Promise<L
   if (!handle) throw new DOMException('Cancelled', 'AbortError')
   if ((await handle.getFile()).size !== 0)
     throw Error('Choose a new filename or open the existing journal to merge it.')
-  return saveJournal({ name: handle.name, handle, raw: '', password }, plain)
+  return writeJournal({ name: handle.name, handle, raw: '', password }, plain, true)
 }
 
 const pending = new WeakSet<FileSystemFileHandle>()
@@ -71,6 +72,10 @@ async function unchanged(file: LinkedFile) {
 }
 
 export async function saveJournal(file: LinkedFile, plain: string): Promise<LinkedFile> {
+  return writeJournal(file, plain, false)
+}
+
+async function writeJournal(file: LinkedFile, plain: string, creating: boolean): Promise<LinkedFile> {
   const handle: WritableHandle = file.handle
   if (pending.has(handle)) throw Error('This journal is already saving.')
   pending.add(handle)
@@ -78,15 +83,22 @@ export async function saveJournal(file: LinkedFile, plain: string): Promise<Link
     // Request write access on the click, before any slow work or encryption.
     if (handle.requestPermission && (await handle.requestPermission({ mode: 'readwrite' })) !== 'granted')
       throw Error('Allow write access to this journal or export a new YAML backup.')
-    let full = false
-    parse(plain, (value) => {
-      full = value
-    })
-    if (!full) throw Error('Save a full Glog backup to the journal file.')
-    const previous = cleanText(file.raw)
-    if (isSealed(previous)) {
-      if (!file.password) throw Error('Unlock the encrypted journal before saving changes.')
-      await unseal(previous, file.password)
+    const next = parseBackup(plain)
+    if (!next.full) throw Error('Save a full Glog backup to the journal file.')
+    let apiKey = next.apiKey
+    if (!creating) {
+      // Keep the file's credential choice independent of this browser's key.
+      let previous = cleanText(file.raw)
+      if (isSealed(previous)) {
+        if (!file.password) throw Error('Unlock the encrypted journal before saving changes.')
+        previous = cleanText(await unseal(previous, file.password))
+      }
+      const original = parseBackup(previous)
+      if (!original.full) throw Error('Only full Glog backups can be updated in place.')
+      if (next.apiKey && next.apiKey !== original.apiKey)
+        throw Error('Create a new journal to add or replace an API key.')
+      apiKey = original.apiKey
+      if (apiKey) plain = stringifyBackup(next.incoming, apiKey)
     }
     const raw = file.password == null ? plain : await seal(plain, file.password)
     await unchanged(file)
@@ -106,7 +118,7 @@ export async function saveJournal(file: LinkedFile, plain: string): Promise<Link
       }
       throw error
     }
-    const saved = { ...file, raw }
+    const saved = { ...file, raw, hasApiKey: !!apiKey }
     await unchanged(saved)
     return saved
   } catch (error) {

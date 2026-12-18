@@ -110,6 +110,12 @@ function App() {
     seq = useRef(0),
     to = useRef(0),
     protecting = useRef(false)
+  useEffect(() => {
+    // Close credential-bearing snapshots when leaving, including cached pages.
+    const closePrivateFile = () => setLinked((file) => (file?.hasApiKey ? undefined : file))
+    window.addEventListener('pagehide', closePrivateFile)
+    return () => window.removeEventListener('pagehide', closePrivateFile)
+  }, [])
   const toast = useCallback((m: string) => {
     flash(m)
     clearTimeout(to.current)

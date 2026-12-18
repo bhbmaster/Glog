@@ -242,10 +242,10 @@ const tabs: Guide[] = [
         'Use the same log on phone and computer',
         [
           'Use **Quick start** for iPhone, Mac and PC steps. Glog reopens the log saved in this browser. Log each event on one device and transfer it before editing on another.',
-          'Finish your workout. Choose **Data → Export YAML → Full backup**. This includes private entries, so use **Protect with a passphrase**.',
+          'Finish your workout. Choose **Data → Export YAML → Full backup**. Use **Protect with a passphrase** for private entries. If connected to OpenRouter, check whether to include your key.',
           'Download or share the backup to a private Dropbox, Google Drive or iCloud Drive folder. Wait for the upload.',
           'On the other device, tap **Data → Choose a file**. Pick the latest backup, even if its name ends in .yaml.txt. Unlock it if asked.',
-          'Keep **Merge with my log**. Select **Use file settings** to bring over your name, AI model, gyms, goals, visibility and pinned routine. No API key is imported. Review changes, then tap **Confirm import**.',
+          'Keep **Merge with my log**. Select **Use file settings** to bring over your name, AI model, gyms, goals, visibility and pinned routine. Accepting a key is a separate choice. Review changes, then tap **Confirm import**.',
           'After editing, save a fresh backup before switching back. Glog has no automatic cloud sync.',
         ],
         'sync share transfer move export import PC Android iPhone browser laptop desktop file journal save results devices',
@@ -258,13 +258,23 @@ const tabs: Guide[] = [
       ],
       [
         'Save changes to a linked journal on Mac or PC',
-        'Finish your workout. If available, tap **Open journal** for an existing .yaml or .yml full backup. Review the merge. For a new file, use **Export YAML → Full backup → Create journal file** and choose a new name. **Save to file** writes the entire log, including settings and deletions. If the file changed elsewhere, reopen it and review the merge first.',
+        'Finish your workout. If available, tap **Open journal** for an existing .yaml or .yml full backup. Review the merge. For a new file, use **Export YAML → Full backup → Create journal file** and choose a new name. **Save to file** writes the entire log, including settings and deletions, and keeps the file’s original API key, if any. If the file changed elsewhere, reopen it and review the merge first.',
         'append overwrite update save changes link sync desktop browser',
       ],
       [
         'Remember and reopen a file',
         'After **Open journal**, choose **Remember this file** if offered. Next visit, tap **Data → Reconnect**, allow access and unlock the file if asked. The shortcut follows one file. If your phone saved a new file, use **Open journal** on that copy and remember it again. **Choose a file** alone leaves the old link in place. **Forget** or **Disconnect** removes the shortcut and leaves your file intact.',
         'PC Chrome permission reopen file restore password shortcut sync',
+      ],
+      [
+        'Include or leave out an OpenRouter key',
+        [
+          'Full backups always save your AI model. When connected, choose **Data → Export YAML → Full backup**. **Include OpenRouter API key** starts on for encrypted backups and off for plain YAML.',
+          'Plain exports with a key require extra confirmation, including **Copy YAML**. Anyone with the file or clipboard text could spend your credits. Your local log and partial exports never store the key.',
+          'Only for a backup you trust, check **Use this key in this tab** or **Replace this tab’s key**. Tap **Confirm import** or **Use key**. This sends nothing to OpenRouter. Importing a different model without accepting a key disconnects the current key.',
+          'If photo support is unverified after import, open **Settings → OpenRouter → Find models**, choose a **Photos + text** model and tap **Done** or **Apply model**.',
+        ],
+        'AI settings privacy export import password encrypted plaintext clipboard',
       ],
       [
         'Import, export or copy YAML',
@@ -329,9 +339,9 @@ const settings: Guide = {
       'Enter and test your OpenRouter API key',
       [
         'Already use ChatGPT, Claude or Gemini? **Quick start** explains how to use those apps without a key. For direct imports, OpenRouter charges separately from your chat plan.',
-        'Tap **Settings → OpenRouter** at the top right. Open **How to get a key** for sign-up and spending limits. Paste the key and choose a model.',
-        'Tap **Test connection** to ask the model for “OK”. The test can use credits and sends no log data. Choose **Connect** or **Replace key** to use the key. Full backups save the model. Your key stays in this tab until you disconnect, leave or reload.',
-        'For meals, labs or weight, remove names and identifiers first. Only tap **Send** if you agree to share the selected text or photo and prompt with OpenRouter and the provider serving your model (GPT, Gemini or Claude).',
+        'Tap **Settings → OpenRouter** at the top right. Open **How to get a key** for sign-up and spending limits. Paste the key and tap **Find models**. Glog checks your account’s list and favors **Photos + text** and lower listed prices. You can also skip the lookup and choose a built-in option.',
+        'Select a model and tap **Test connection** to ask for “OK”. The test can use credits. Neither step sends your log. Tap **Connect** or **Replace key**. The connection ends when you disconnect, leave or reload.',
+        'For meals, labs or weight, remove names and identifiers first. Only tap **Send** if you agree to share the selected text or photo and prompt with OpenRouter and the provider serving your model.',
         'Check the draft against your source before saving. **Copy AI prompt** lets you use another service manually. Copying alone sends nothing.',
       ],
       'login account password connect disconnect upload scan AI photos imports privacy API credits provider',

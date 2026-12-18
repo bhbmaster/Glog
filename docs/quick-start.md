@@ -26,7 +26,7 @@ Use the same browser profile or Home Screen icon each time. Another browser can 
 
 Log on your phone and view charts on your computer. If you only view charts, skip the return trip.
 
-1. Finish your workout. Tap **Data → Export YAML → Full backup**. YAML is your log file. For privacy, enable **Protect with a passphrase** on each export. Keep the passphrase safe.
+1. Finish your workout. Tap **Data → Export YAML → Full backup**. Choose **Protect with a passphrase** and keep it safe. If connected to OpenRouter, uncheck **Include OpenRouter API key** to leave the key out.
 2. Tap **Prepare to share** if shown, then **Share file → Save to Files → Dropbox → Glog**. If needed, download instead. In [Chrome](https://support.google.com/chrome/answer/95759?co=GENIE.Platform%3DiOS&hl=en), choose **Save… → Files**.
 3. Wait for Dropbox. In Glog on the computer, click **Data → Choose a file**. Match the export date and time in the filename, then follow the merge steps below.
 
@@ -34,7 +34,7 @@ Log on your phone and view charts on your computer. If you only view charts, ski
 
 After computer edits, send a fresh backup before logging on your phone.
 
-1. Finish the workout. Choose **Data → Export YAML → Full backup**. Enable passphrase protection if desired. Click **Download encrypted YAML** or **Download YAML**.
+1. Finish the workout. Choose **Data → Export YAML → Full backup**. Check passphrase protection and whether to include your OpenRouter key. Click **Download encrypted YAML** or **Download YAML**.
 2. Move the download to **Dropbox → Glog** in Finder or File Explorer. Wait for [Dropbox](https://help.dropbox.com/sync/check-sync-status) to show your files are up to date.
 3. On iPhone, tap **Data → Choose a file**. Browse to **Dropbox → Glog**, select that backup and merge.
 
@@ -42,7 +42,7 @@ After computer edits, send a fresh backup before logging on your phone.
 
 **Log each event once.** A full backup skips identical records by ID. Logging the same workout separately creates two IDs and counts twice.
 
-1. Choose **Unlock and preview** if asked. Keep **Merge with my log**. Select **Use file settings** if offered to match your name, AI model, units, gyms, goals, privacy and pinned routine. This never imports a key.
+1. Choose **Unlock and preview** if asked. Keep **Merge with my log**. Select **Use file settings** if offered to match your name, AI model, units, gyms, goals, privacy and pinned routine. Using a file’s API key is a separate choice.
 2. Check counts and changes. If both devices changed, first save separate backups, then reopen the import. See **If copies disagree** below.
 3. Tick any required confirmation and tap **Confirm import**. Check **Progress → History** or **Daily** before logging again. If you see **No changes to import**, check for skipped edits.
 
@@ -59,7 +59,7 @@ If you see a conflict, Glog keeps local edits by default. Keep both backups unti
 This optional shortcut follows one file. **Choose a file** imports without changing the linked file.
 
 1. If offered, use **Data → Open journal** for a .yaml backup. Review changes and tick any confirmation. Tap **Confirm import** or **Open journal** again, then select **Remember this file**.
-2. Next visit, tap **Data → Reconnect**. Unlock if asked. **Save to file** overwrites the file with your chosen records and settings. Wait for Dropbox.
+2. Next visit, tap **Data → Reconnect**. Unlock if asked. **Save to file** updates records and settings while keeping the file’s original API key, if any. Wait for Dropbox.
 3. If the phone exported a new file, open and remember that copy instead. For .yaml.txt, use **Choose a file** and export a fresh backup.
 
 ## Use ChatGPT, Claude or Gemini without a key
@@ -78,6 +78,15 @@ Optional. OpenRouter connects Glog to GPT, Claude or Gemini. An **API key** is a
 1. On [OpenRouter](https://openrouter.ai/), choose **Sign up** or **Sign in**. Use the same sign-in method next time. Check [Credits](https://openrouter.ai/settings/credits) and add funds if needed.
 2. Open [API keys](https://openrouter.ai/settings/keys) → **Create**. Name it **Glog**. Keep **Owner → Me**. Set a small [credit limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key), such as $1, with reset **N/A** for a one-time allowance. A running request can exceed the limit.
 3. Tap **Create**. Save the **sk-or-** key in a password manager immediately. It’s shown once. Never share it in chat.
-4. In Glog, tap **Settings → OpenRouter** at the top right. Paste the key into **OpenRouter API key** and choose a model. **Test connection** asks for “OK” and may use credits. It sends no journal data.
-5. Tap **Connect** or **Replace key**. Glog saves the model in your full backup. The key stays in this tab until you disconnect, leave or reload. Paste it again on your other device.
+4. In Glog, tap **Settings → OpenRouter** at the top right. Paste your key and tap **Find models**. Glog checks your account’s list and favors **Photos + text** and lower listed prices. Tap **Use suggestion** if shown or choose a model yourself.
+5. Tap **Test connection** to ask for “OK”. This can use credits. Neither step sends your log. Tap **Connect** or **Replace key**. The connection ends when you disconnect, leave or reload.
 6. Try **Daily → Meal → Photo or ingredients → Describe a meal**. Enter “one banana” and tap **Send text**. This shares the description and prompt with OpenRouter and a model provider and uses credits. Review before saving.
+
+## Take your OpenRouter key to another device
+
+Full backups always save your model. Your browser’s local log never stores your key.
+
+1. While connected, tap **Data → Export YAML → Full backup**. **Include OpenRouter API key** starts on with passphrase protection and off without it. Plain YAML requires extra confirmation because anyone with the file or copied text can use the key.
+2. Open your backup on the other device. Only for a file you trust, check **Use this key in this tab** or **Replace this tab’s key**. Tap **Confirm import** or **Use key**. This sends nothing to OpenRouter.
+3. If you import a different model without accepting a key, reconnect in **Settings → OpenRouter**.
+4. If photo support is unverified after import, open **Settings → OpenRouter → Find models**, choose a **Photos + text** model and tap **Done** or **Apply model**.

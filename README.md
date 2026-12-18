@@ -100,9 +100,13 @@ Choose a date in **Daily**. Use **Meal**, **Supplement** or **Weight** at the to
 
 **[Already use ChatGPT, Claude or Gemini?](docs/quick-start.md#use-chatgpt-claude-or-gemini-without-a-key)** Sign in to that app, copy the matching prompt from Glog and include your photo or text. Paste the full YAML reply into the same Glog form. Check it and save once. No API key needed.
 
-**[Prefer to stay in Glog?](docs/quick-start.md#use-ai-inside-glog-with-openrouter)** Open **Settings → OpenRouter → How to get a key**. OpenRouter connects Glog to a model for meals, labs and weight. Its [credits](https://openrouter.ai/settings/credits) are separate from chat subscriptions. Use a [dedicated key with a small limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key) and a trusted browser. Page scripts can access it. Glog keeps it in tab memory until disconnect, exit or reload. Only the selected model goes into your AI preferences in YAML. Credential fields are rejected on import.
+**[Prefer to stay in Glog?](docs/quick-start.md#use-ai-inside-glog-with-openrouter)** Open **Settings → OpenRouter → How to get a key**. OpenRouter connects Glog to a model for meals, labs and weight. Its [credits](https://openrouter.ai/settings/credits) are separate from chat subscriptions. Use a [dedicated key with a small limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key) and a trusted browser. Page scripts can access the key.
 
-Paste the key in [OpenRouter settings](https://bhbmaster.github.io/Glog/#openrouter), select your model and tap **Test connection**. This optional test sends a fixed request for “OK” and may use credits. It never includes your log. Tap **Connect** to use the key, or **Replace key** to explicitly change an existing one. Testing alone leaves the current key in place.
+1. Paste the key in [Settings → OpenRouter](https://bhbmaster.github.io/Glog/#openrouter). Tap **Find models** to fetch [your account’s filtered list](https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails). Glog favors **Photos + text** and lower listed text prices. You can also skip the lookup and choose a built-in option.
+2. Tap **Use suggestion** if shown or choose another model. **Test connection** asks the model for “OK” and may use credits. Neither step sends your log.
+3. Tap **Connect** or **Replace key**. The connection lasts until you disconnect, leave or reload. Glog keeps the key out of your local log.
+
+**Taking your key to another device?** A full backup always saves the model ID, including the default. **Include OpenRouter API key** starts on for encrypted full backups and off for plain YAML when connected. Plain exports require extra confirmation because anyone with the file or clipboard text could spend your credits. [Importing the key](docs/yaml.md#openrouter-in-full-backups) requires a separate choice and sends nothing to OpenRouter.
 
 Remove identifying details before sharing. Each **Send** shares the selected input and prompt with OpenRouter and the provider serving the model. [Data policies](https://openrouter.ai/docs/guides/privacy/data-collection) apply. Check values, dates, units and portions before saving.
 
@@ -118,11 +122,11 @@ Remove identifying details before sharing. Each **Send** shares the selected inp
 
 Dropbox syncs files. Glog saves in this browser. The [step-by-step guide](docs/quick-start.md#set-up-dropbox-once) covers Chrome on iPhone, Mac and Windows, plus Safari on iPhone.
 
-1. Finish the workout on the device you used. In **Data → Export YAML → Full backup**, protect private records with a passphrase and save a fresh copy to Dropbox. Wait for the upload.
+1. Finish the workout on the device you used. In **Data → Export YAML → Full backup**, protect private records with a passphrase, check whether to include your OpenRouter key and save a fresh copy to Dropbox. Wait for the upload.
 2. On the receiving device, open **Data → Choose a file** and pick that exact backup. Keep **Merge with my log**. Choose **Use file settings** when offered to bring over your name, model, gyms, units, goals, visibility and pinned routine.
 3. [Review differences](docs/quick-start.md#if-copies-disagree) and **Confirm import**. Verify the latest record under **Progress → History** or **Daily**. Identical records keep the same ID. Re-entering a workout on the other device creates a second ID.
 
-Desktop Chrome can [remember one journal file](docs/yaml.md#linked-journal-files). **Reconnect** follows that particular file. **Choose a file** imports without changing the linked save destination. Use **Open journal** to switch the link to a newer backup.
+Desktop Chrome can [remember one journal file](docs/yaml.md#linked-journal-files). **Reconnect** follows that particular file. **Save to file** preserves the key already in the file, if any. **Choose a file** imports without changing the linked save destination. Use **Open journal** to switch the link to a newer backup.
 
 For another gym app, use **Data → Workouts → Copy AI prompt**, provide the old log to a converter you trust, then paste its YAML and check the preview. Keep IDs when editing an export.
 

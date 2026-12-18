@@ -3,7 +3,8 @@ import { test, type TestContext } from 'node:test'
 import { canLink, createJournal, pickJournal, saveJournal } from '../src/journalFile'
 import { blank } from '../src/model'
 import { isSealed, MAX_SEALED_BYTES, unseal } from '../src/protect'
-import { stringify } from '../src/yaml'
+import { readTransfer } from '../src/transfer'
+import { stringify, stringifyBackup } from '../src/yaml'
 
 const initial = stringify(blank())
 const changed = initial.replace('rest: 120', 'rest: 150')
@@ -145,15 +146,7 @@ test('an explicit save prompts first, commits one complete file and returns a fr
   assert.equal(saved.raw, changed)
   assert.equal(handle.raw, changed)
   assert.equal(file.raw, initial)
-  assert.deepEqual(handle.events, [
-    'readwrite',
-    'read',
-    'create:exclusive',
-    'write',
-    'read',
-    'close',
-    'read',
-  ])
+  assert.deepEqual(handle.events, ['readwrite', 'read', 'create:exclusive', 'write', 'read', 'close', 'read'])
   await assert.rejects(saveJournal(file, initial), /changed.*merge/)
   assert.equal((await saveJournal(saved, initial)).raw, initial)
 })
@@ -204,4 +197,40 @@ test('a sealed journal cannot be overwritten with plaintext or a stale key', asy
   assert.equal(saved.raw, handle.raw)
   assert.equal(await unseal(handle.raw, password), changed)
   assert.ok(!handle.raw.includes(password))
+})
+
+test('a linked journal preserves its own API key across reopening and saving, including encrypted files', async (t) => {
+  const key = 'sk-or-fake-test-only'
+  const withKey = stringifyBackup(blank(), key)
+  const handle = disk()
+  fakeBrowser(t, handle)
+  for (const passphrase of [undefined, password]) {
+    handle.raw = ''
+    const created = await createJournal(withKey, passphrase)
+    assert.equal(created.hasApiKey, true)
+    assert.ok(!Object.hasOwn(created, 'apiKey'))
+    const opened = { ...(await pickJournal()), password: passphrase, hasApiKey: false }
+    await assert.rejects(saveJournal(opened, stringifyBackup(blank(), key + '2')), /new journal/)
+    assert.equal(handle.raw, created.raw)
+    const saved = await saveJournal(opened, changed)
+    assert.equal(saved.hasApiKey, true)
+    assert.ok(!Object.hasOwn(saved, 'apiKey'))
+    assert.equal(isSealed(handle.raw), !!passphrase)
+    if (passphrase) assert.ok(!handle.raw.includes(key))
+    const file = readTransfer(passphrase ? await unseal(handle.raw, passphrase) : handle.raw)
+    assert.equal(file.apiKey, key)
+    assert.equal(file.incoming.settings.rest, 150)
+  }
+})
+
+test('existing key-free journals cannot silently acquire a credential', async (t) => {
+  const handle = disk(initial)
+  fakeBrowser(t, handle)
+  const opened = { ...(await pickJournal()), hasApiKey: true }
+  await assert.rejects(saveJournal(opened, stringifyBackup(blank(), 'sk-or-fake-test-only')), /new journal/)
+  assert.equal(handle.raw, initial)
+  assert.ok(!handle.events.includes('write'))
+  const saved = await saveJournal(opened, changed)
+  assert.equal(saved.hasApiKey, false)
+  assert.equal(handle.raw, changed)
 })

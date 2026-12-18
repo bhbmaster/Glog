@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { models, requestDraft, testConnection } from '../src/aiRequest'
+import { configuredModel, models, requestDraft, testConnection } from '../src/aiRequest'
 
 // All fetches in this test file are mocked. No account or live request is needed.
 const key = ['sk', 'or', 'v1', 'example-for-mock-tests'].join('-')
@@ -257,5 +257,21 @@ test('cancellation before dispatch or while waiting never exposes the abort reas
       assert.equal(err.name, 'AbortError')
       return true
     })
+  assert.equal(calls.length, 1)
+})
+
+test('discovered IDs go to the fixed chat endpoint with the model’s output cap', async (t) => {
+  const calls = intercept(t)
+  const model = 'vendor/vision:free'
+  assert.deepEqual(configuredModel(model), { id: model, name: model })
+  assert.equal(await requestDraft({ ...input, model, maxOutput: 4096 }), output)
+  assert.equal(calls[0].url, 'https://openrouter.ai/api/v1/chat/completions')
+  const body = JSON.parse(String(calls[0].init.body))
+  assert.equal(body.model, model)
+  assert.equal(body.max_tokens, 4096)
+  for (const invalid of ['https://example.org', 'vendor/vision:online', key]) {
+    assert.equal(configuredModel(invalid), models[0])
+    await assert.rejects(requestDraft({ ...input, model: invalid }), /supported model/)
+  }
   assert.equal(calls.length, 1)
 })

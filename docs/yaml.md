@@ -294,9 +294,20 @@ Rows with the same timestamp form a workout. Timestamps with a zone use the devi
 
 ## Personal settings
 
-A full backup carries your preferences. Optional `settings.displayName` stores a single line of up to 60 characters. Height and weight stay in dated entries. Optional `settings.aiModel` stores the selected OpenRouter model ID. A retired model ID is ignored. **Never add an API key to a journal.** Key fields are rejected even in encrypted backups. Enter the key in **Settings → OpenRouter** for each tab.
+A full backup carries your preferences. Optional `settings.displayName` stores a single line of up to 60 characters. Height and weight stay in dated entries.
 
 Use **Settings → Workout defaults** to choose the unit, bar weights, rest timer and pinned routine. **Goals & suggestions** controls plan days, weekly goal, session length, focus, experience and exercise preferences. Leave `weeklyGoal` unset to follow the plan’s training days.
+
+## OpenRouter in full backups
+
+**Data → Export YAML → Full backup** always writes `settings.aiModel`, even for the default model. Older backups can omit it. To choose a model, open **Settings → OpenRouter**, paste a key and tap **Find models** or pick a built-in option. Check it with **Test connection** and tap **Connect**.
+
+Only a full backup can include `settings.openRouterApiKey`. Glog keeps the key out of the local log and partial exports.
+
+- **Export** while connected to see **Include OpenRouter API key**. It starts checked for passphrase-protected backups and unchecked for plain YAML. Review it after choosing protection.
+- **Plain YAML** with a key requires extra confirmation before downloading, sharing, creating a journal or using **Copy YAML**. Anyone with access to the file or clipboard can use your credits. Leave the key out of anything you send to a converter or chat app.
+- **Import** from a trusted file. **Use this key in this tab** or **Replace this tab’s key** starts unchecked, even when you select **Use file settings**. Check it only if you want the key, then choose **Confirm import** or **Use key**. Import sends nothing to OpenRouter. Changing models without accepting a key disconnects the current connection. If photo support is unverified after import, open **Settings → OpenRouter → Find models**, choose a **Photos + text** model and tap **Done** or **Apply model**.
+- **Disconnect**, leave or reload to end the connection. A key saved in a file stays there. To make a copy without it, export a fresh backup with **Include OpenRouter API key** unchecked.
 
 ## Saved gyms
 
@@ -359,7 +370,8 @@ If **Open journal** appears in **Data**, your browser can update a full YAML bac
 
 - To start a new file, use **Export YAML → Full backup → Create journal file**. Choose a fresh name in a private folder. Cancel any prompt to replace an existing file. A system save dialog may clear that file before Glog can check it.
 - For an existing `.yaml` or `.yml` file, use **Open journal** and review the merge. Opening reads the file. Confirming applies the selected records and settings to this browser.
-- Tap **Save to file** after finishing your changes. This writes the entire combined log and settings. **Any versions you skipped during review will be overwritten in the file.** An encrypted file stays encrypted with its file passphrase.
+- Tap **Save to file** after finishing your changes. This writes the entire combined log and settings. **Any record versions you skipped during review will be overwritten in the file.** An encrypted file stays encrypted with its file passphrase.
+- **Save to file** preserves the file’s original OpenRouter key, even if you declined to use it. If the file had no key, it stays key-free. To change this, [export a new full backup](#openrouter-in-full-backups) and link the new file.
 - On supported browsers, select **Remember this file** to save the name and link in this browser. Next time, open **Data → Reconnect**, allow access if the browser asks, unlock an encrypted file again and review changes. If you saved a newer backup under another name, use **Open journal** on the new copy and select **Remember this file** again. **Choose a file** imports a backup without changing the file targeted by **Save to file**.
 - **Disconnect** ends the current link and forgets its shortcut. To remove the shortcut without reconnecting, tap **Forget**. Both leave the file in place. The shortcut and file passphrase stay out of YAML exports. Glog keeps the passphrase in memory only while the file is open.
 
@@ -375,7 +387,7 @@ Full backups include deletion markers for cleared records. The undo copy stays i
 
 ## Backups and privacy
 
-**Merge with my log** keeps local settings unless **Use file settings** is selected. This checkbox appears when a full backup has different settings. It starts checked on a fresh log with default settings. Checking it replaces the whole settings section, including your display name, model, saved gyms, units, goals, private display preferences and pinned routine. Changing the selected model through an import disconnects the current key. Glog drops a pin if the routine is missing after merging. A routine-only import can also change your pin when you choose that option.
+**Merge with my log** keeps local settings unless **Use file settings** is selected. This checkbox appears when a full backup has different settings. It starts checked on a fresh log with default settings. Checking it replaces your preferences, including your display name, model, saved gyms, units, goals, private display preferences and pinned routine. [Using a file’s OpenRouter key](#openrouter-in-full-backups) is a separate choice. Glog drops a pin if the routine is missing after merging. A routine-only import can also change your pin when you choose that option.
 
 Optional settings include `skipSquats`, `experience` and `focus`. Both `exclude` and `prefer` are lists of exercise names. The optional `weeklyGoal` is 1–7 training days per week. The optional `pinnedRoutine` is a saved routine ID. Height and weight travel with your daily entries.
 

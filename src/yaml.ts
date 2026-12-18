@@ -1,5 +1,6 @@
 import { isAlias, isMap, isScalar, isSeq, Lexer, parseDocument } from 'yaml'
-import { containsApiKey, models } from './aiRequest'
+import { models } from './aiRequest'
+import { containsApiKey, validApiKey, validModelId } from './openRouterModels'
 import { equipmentGroups } from './equipment'
 import { loadFor } from './exercises'
 import { publicWorkouts } from './sample'
@@ -28,7 +29,8 @@ type Dict = Record<string, unknown>
 type Reader<T> = (input: unknown, path: string, date?: string) => T
 
 function bad(path: string, explanation: string): never {
-  throw new Error((path ? path + ' — ' : '') + explanation)
+  const message = (path ? path + ' — ' : '') + explanation
+  throw new Error(message.replace(/sk-or-[a-zA-Z0-9_-]+/g, '[redacted]'))
 }
 function size(text: string) {
   if (text.length > MAX_BYTES || new TextEncoder().encode(text).length > MAX_BYTES) {
@@ -375,9 +377,7 @@ const displayName: Reader<string> = (value, path) => {
 const aiModel: Reader<string | undefined> = (value, path) => {
   const model = text(128, true)(value, path)
   if (containsApiKey(model)) bad(path, 'Remove the API key from the model ID.')
-  if (models.some((m) => m.id === model)) return model
-  // A retired model must never lock someone out of an older journal.
-  if (/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/i.test(model)) return undefined
+  if (validModelId(model)) return model
   bad(path, 'Use a model ID in provider/model format.')
 }
 const defaults = blank().settings
@@ -617,6 +617,23 @@ export function parse(
   onFullBackup?: (full: boolean) => void,
   onDocument?: (input: Readonly<Dict>) => void,
 ): Log {
+  const { incoming, full } = readJournal(text, false, onDocument)
+  onFullBackup?.(full)
+  return incoming
+}
+
+function backupKey(value: unknown) {
+  if (typeof value !== 'string' || !validApiKey(value))
+    bad('settings.openRouterApiKey', 'Use a valid OpenRouter API key or omit this field.')
+  return value
+}
+
+// Transfer credentials stay outside the log, including when replacing all data.
+export function parseBackup(text: string, onDocument?: (input: Readonly<Dict>) => void) {
+  return readJournal(text, true, onDocument)
+}
+
+function readJournal(text: string, allowKey: boolean, onDocument?: (input: Readonly<Dict>) => void) {
   let input: Dict
   try {
     preflight(text)
@@ -629,7 +646,12 @@ export function parse(
       stringKeys: true,
     })
     const issue = doc.errors[0] || doc.warnings[0]
-    if (issue) bad('YAML', issue.message.slice(0, 400))
+    if (issue) {
+      // Syntax errors normally quote nearby source lines.
+      if (text.includes('openRouterApiKey') || text.includes('sk-or-'))
+        bad('YAML', 'Invalid YAML. Check the formatting of your backup.')
+      bad('YAML', issue.message.slice(0, 400))
+    }
     if (doc.directives.yaml.version !== '1.2') bad('YAML', 'Use YAML 1.2.')
     input = object(readNode(doc.contents), 'YAML')
   } catch (error) {
@@ -637,18 +659,24 @@ export function parse(
       bad('YAML', 'File is too complex. Use the structure shown in the example.')
     throw error
   }
+  const controls = input.settings as Dict | undefined
+  let apiKey: string | undefined
+  if (controls && Object.hasOwn(controls, 'openRouterApiKey')) {
+    if (!allowKey) bad('settings.openRouterApiKey', 'Open the backup in Data to review this key.')
+    apiKey = backupKey(controls.openRouterApiKey)
+    delete controls.openRouterApiKey
+  }
   onDocument?.(input)
   const complete = completeImport(input)
   const log = validate(input)
   if (Object.hasOwn(input, 'workouts') && Object.keys(input).length === 2) workoutTransfers.add(log)
-  const controls = input.settings as Dict | undefined
-  onFullBackup?.(
+  const full =
     complete &&
-      [...sections, 'deleted'].every((k) => Object.hasOwn(input, k)) &&
-      !!controls &&
-      Object.keys(defaults).every((k) => Object.hasOwn(controls, k)),
-  )
-  return log
+    [...sections, 'deleted'].every((k) => Object.hasOwn(input, k)) &&
+    !!controls &&
+    Object.keys(defaults).every((k) => Object.hasOwn(controls, k))
+  if (apiKey && !full) bad('settings.openRouterApiKey', 'Only full backups may include an API key.')
+  return { incoming: log, full, ...(apiKey ? { apiKey } : {}) }
 }
 
 // Glog stores only block mappings, lists and JSON-compatible scalars. A small
@@ -671,7 +699,20 @@ function emit(value: unknown, depth: number, quoteKeys = false): string {
   return JSON.stringify(value)
 }
 export function stringify(log: Log): string {
-  const text = emit(validate(log), 0) + '\n'
+  return serialize(validate(log))
+}
+
+export function stringifyBackup(log: Log, key?: string): string {
+  const data = validate(log)
+  if (data.settings.aiModel === undefined)
+    data.settings = normalizedSettings({ ...data.settings, aiModel: models[0].id })
+  if (key === undefined) return serialize(data)
+  const settings = { ...data.settings, openRouterApiKey: backupKey(key) }
+  return serialize({ ...data, settings })
+}
+
+function serialize(log: Log) {
+  const text = emit(log, 0) + '\n'
   // Large, unusually dense documents must remain readable by our importer.
   // Smaller exports cannot exhaust the token budget of the emitted subset.
   if (text.length > MAX_TOKENS) preflight(text)

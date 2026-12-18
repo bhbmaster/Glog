@@ -1,14 +1,26 @@
+import { containsApiKey, validApiKey, validModelId, type RouterModel } from './openRouterModels'
+export { containsApiKey, validApiKey } from './openRouterModels'
+
 // This transport never stores keys or content. Callers validate and preview
 // the returned text with the appropriate importer before applying changes.
-export const models = [
-  { id: 'openai/gpt-5-mini', name: 'GPT-5 Mini' },
-  { id: 'google/gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite' },
-  { id: 'anthropic/claude-haiku-4.5', name: 'Claude Haiku 4.5' },
+export const models: RouterModel[] = [
+  { id: 'openai/gpt-5-mini', name: 'GPT-5 Mini', vision: true },
+  { id: 'google/gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', vision: true },
+  { id: 'anthropic/claude-haiku-4.5', name: 'Claude Haiku 4.5', vision: true },
 ]
+
+export type Model = Pick<RouterModel, 'id' | 'name'> & Partial<RouterModel>
+
+// A backup only carries a model ID, never account-specific catalogue data.
+export function configuredModel(id?: string): Model {
+  if (!id || !validModelId(id)) return models[0]
+  return models.find((m) => m.id === id) ?? { id, name: id }
+}
 
 type Connection = {
   key: string
   model: string
+  maxOutput?: number
   signal: AbortSignal
 }
 
@@ -20,8 +32,6 @@ type Source = {
 
 const endpoint = 'https://openrouter.ai/api/v1/chat/completions'
 const jpeg = 'data:image/jpeg;base64,'
-export const containsApiKey = (value: string) => /sk-or-[a-zA-Z0-9_-]{8,}/.test(value)
-export const validApiKey = (value: string) => /^sk-or-[a-zA-Z0-9_-]{8,256}$/.test(value)
 const cancelled = () => new DOMException('Request cancelled.', 'AbortError')
 
 // Imported journals and backup envelopes always use the local reader.
@@ -82,8 +92,14 @@ function draftMessages({ prompt, text = '', image = '' }: Source) {
   ]
 }
 
-export function requestDraft({ key, model, signal, ...source }: Connection & Source): Promise<string> {
-  return request({ key, model, signal }, source)
+export function requestDraft({
+  key,
+  model,
+  signal,
+  maxOutput,
+  ...source
+}: Connection & Source): Promise<string> {
+  return request({ key, model, signal, maxOutput }, source)
 }
 
 export async function testConnection(connection: Connection): Promise<void> {
@@ -91,11 +107,14 @@ export async function testConnection(connection: Connection): Promise<void> {
   if (result !== 'OK') throw Error('The model replied without the expected OK. Try again or switch models.')
 }
 
-async function request({ key, model, signal }: Connection, source: Source | 'test'): Promise<string> {
+async function request(
+  { key, model, signal, maxOutput = 16_384 }: Connection,
+  source: Source | 'test',
+): Promise<string> {
   if (signal.aborted) throw cancelled()
   const token = key.trim()
   if (!validApiKey(token)) throw Error('Enter a valid OpenRouter key.')
-  if (!models.some((m) => m.id === model)) throw Error('Choose a supported model.')
+  if (!validModelId(model)) throw Error('Choose a supported model.')
   const testing = source === 'test'
   const messages = testing ? [{ role: 'user', content: 'Reply only with OK' }] : draftMessages(source)
   let response: Response, reply
@@ -115,7 +134,7 @@ async function request({ key, model, signal }: Connection, source: Source | 'tes
         store: false,
         stream: false,
         // The test needs a few tokens for the reply plus room for reasoning.
-        max_tokens: testing ? 256 : 16_384,
+        max_tokens: testing ? 256 : Math.min(maxOutput, 16_384),
       }),
     })
     if (response.ok && !response.redirected && !signal.aborted) reply = await response.json()
