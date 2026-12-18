@@ -40,6 +40,7 @@ import {
   backupStamp,
   reviewOverlaps,
   importSettings,
+  settingsEqual,
   readTransfer,
   transferFile,
   partialYaml,
@@ -608,8 +609,8 @@ function ReadableLogWarning() {
   return (
     <p className="gd-note">
       <b>Your browser log is unencrypted.</b> This file is encrypted, but Glog will save imported records as
-      readable YAML in this browser. For local encryption, close this window and choose Settings → Encrypt
-      local log before importing.
+      readable YAML in this browser. For local encryption, close this window and choose Settings → Privacy
+      &amp; storage → Encrypt local log before importing.
     </p>
   )
 }
@@ -633,10 +634,10 @@ function Preview({
   done: (pin?: boolean, replacing?: boolean, fileChanged?: boolean) => void
 } & Props) {
   const { incoming, full, name } = review
-  const differentSettings = full && JSON.stringify(log.settings) !== JSON.stringify(incoming.settings)
+  const differentSettings = full && !settingsEqual(log.settings, incoming.settings)
   const [useSettings, takeSettings] = useState(
     differentSettings &&
-      JSON.stringify(log.settings) === JSON.stringify(blank().settings) &&
+      settingsEqual(log.settings, blank().settings) &&
       !log.workouts.length &&
       !log.entries.length &&
       !log.routines.length &&
@@ -800,8 +801,9 @@ function Preview({
               <span>
                 <b>Use file settings</b>
                 <br />
-                Replace your preferences, units, goals, pinned routine and saved gyms. File has{' '}
-                {count(incoming.settings.gyms?.length ?? 0, 'gym')} and uses {incoming.settings.unit}.
+                Replace your name, units, goals, pinned routine, gyms, privacy and AI model. No API key is
+                imported. File has {count(incoming.settings.gyms?.length ?? 0, 'gym')} and uses{' '}
+                {incoming.settings.unit}.
               </span>
             </label>
           )}

@@ -10,6 +10,8 @@ Made by **Kostia (bhbmaster)** · [GitHub](https://github.com/bhbmaster/Glog)
 
 **[Quick start](docs/quick-start.md)** is also in **? Help → Quick start**. Open [Glog](https://bhbmaster.github.io/Glog/) in Chrome on iPhone or Mac. No sign-in or API key is needed to log.
 
+**Settings** is at the top right on every tab. Choose **Profile** for your name, weight and height. Open **Workout defaults** for lb or kg, rest, empty bar weights and the pinned routine. **Goals & suggestions** sets training days, weekly goal, time, focus, experience, favorites and exclusions. **Default gym** sets your equipment. [OpenRouter](https://bhbmaster.github.io/Glog/#openrouter) is optional.
+
 **Log each workout once.** Use your phone at the gym and your computer for charts. Before editing on a second device, transfer a full backup through Dropbox. If you only view charts, you can skip the return transfer.
 
 [iPhone → Mac or PC](docs/quick-start.md#iphone-to-mac-or-pc) · [Mac or PC → iPhone](docs/quick-start.md#mac-or-pc-to-iphone) · [Avoid duplicates](docs/quick-start.md#merge-without-double-entries) · [Optional AI setup](#optional-ai-imports)
@@ -24,7 +26,7 @@ On **Train**, the four exercises belong to a starter routine. Tap **Browse all 2
 | A simple gym visit | **Log a visit → Save visit**. Exercise names, set counts, duration and notes are optional. |
 | Cardio or sports | Pick an activity or search for “basketball practice”. Tap **Save activity**. Add any readings you have. |
 
-**Start workout** starts the timer. Logging your first individual set also starts it. **Finish** ends the session. **Undo** reverses the last shortcut. You can also edit saved records in **Progress → History**. Each confirmed batch adds only the remaining working sets. Batch sets use the confirmed measurements and have no individual timestamps.
+**Start** starts the workout timer. Logging your first individual set also starts it. **Finish** ends the session. **Undo** reverses the last shortcut. You can also edit saved records in **Progress → History**. Each confirmed batch adds only the remaining working sets. Batch sets use the confirmed measurements and have no individual timestamps.
 
 ## Your usual routine
 
@@ -83,13 +85,13 @@ The catalog draws on [StrengthLog’s exercise directory](https://www.strengthlo
 
 ## Body profile
 
-Open **Settings → Body profile**. Enter either weight or height, or both. Use lb or kg and feet/inches or cm. Glog stores dated readings alongside other daily entries. **Daily → Weight** is a shortcut for weigh-ins. Edit a measurement on its date in **Daily**. Apple Health file import can bring in weight and height independently.
+Open **Settings → Profile**. Add a display name if you want. You can enter weight or height independently. Use lb or kg and feet/inches or cm. Glog stores dated readings alongside other daily entries. **Daily → Weight** is a shortcut for weigh-ins. Edit a measurement on its date in **Daily**. Apple Health file import can bring in weight and height independently.
 
 **Progress → Timeline** shows the latest readings and weight change. **Progress → Training** compares your top external load with your latest recorded weight as of that workout. For a pair of dumbbells it uses both weights. A later weigh-in does not change a past ratio. Private mode hides body stats and ratios. Workout-only exports omit body entries.
 
 ## Daily records
 
-Choose a date in **Daily**. Tap **Weight** for one weigh-in, **Meal** for food, or **Add entry** for supplements, sleep, labs, cycles and notes. Reuse a recent supplement with **Log** or **Skip**.
+Choose a date in **Daily**. Use **Meal**, **Supplement** or **Weight** at the top. A name is enough for a meal or supplement. If you add a supplement amount, include the unit. Tap a recent meal to repeat it or use **Log** or **Skip** on a supplement. For sleep, labs, cycles and notes, tap **Add entry**.
 
 - For **food**, enter the totals you know, or tap **Meal → Photo or ingredients**. Add ingredients and grams, enter a label, or review a photo. For an AI draft without a picture, choose **Describe a meal** and type or dictate the foods and portions. Each nutrient can use its own [source](docs/yaml.md#meal-nutrition), including a label, the built-in USDA list, a manual value or an estimate. Check portions, tap **Use values** or **Use estimate** if shown, then **Save meal**. Unknown values can stay blank.
 - For **lab panels and scale history**, open **Import labs** or **Import weight** under **Daily** or **Data**. Paste or load [CSV, TSV or YAML](docs/yaml.md#import-labs-and-weight), or turn a photo into a draft with an optional AI tool. Under **Review readings**, check dates, numbers, units and duplicates, then tap **Add** with the selected count.
@@ -98,7 +100,9 @@ Choose a date in **Daily**. Tap **Weight** for one weigh-in, **Meal** for food, 
 
 **[Already use ChatGPT, Claude or Gemini?](docs/quick-start.md#use-chatgpt-claude-or-gemini-without-a-key)** Sign in to that app, copy the matching prompt from Glog and include your photo or text. Paste the full YAML reply into the same Glog form. Check it and save once. No API key needed.
 
-**[Prefer to stay in Glog?](docs/quick-start.md#use-ai-inside-glog-with-openrouter)** Open **Settings → AI imports → How to get a key**. OpenRouter connects Glog to a model for meals, labs and weight. Its [credits](https://openrouter.ai/settings/credits) are separate from chat subscriptions. Use a [dedicated key with a small limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key) and a trusted browser. Page scripts can access it. Glog keeps it in tab memory until disconnect, exit or reload. It stays out of backups.
+**[Prefer to stay in Glog?](docs/quick-start.md#use-ai-inside-glog-with-openrouter)** Open **Settings → OpenRouter → How to get a key**. OpenRouter connects Glog to a model for meals, labs and weight. Its [credits](https://openrouter.ai/settings/credits) are separate from chat subscriptions. Use a [dedicated key with a small limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key) and a trusted browser. Page scripts can access it. Glog keeps it in tab memory until disconnect, exit or reload. Only the selected model goes into your AI preferences in YAML. Credential fields are rejected on import.
+
+Paste the key in [OpenRouter settings](https://bhbmaster.github.io/Glog/#openrouter), select your model and tap **Test connection**. This optional test sends a fixed request for “OK” and may use credits. It never includes your log. Tap **Connect** to use the key, or **Replace key** to explicitly change an existing one. Testing alone leaves the current key in place.
 
 Remove identifying details before sharing. Each **Send** shares the selected input and prompt with OpenRouter and the provider serving the model. [Data policies](https://openrouter.ai/docs/guides/privacy/data-collection) apply. Check values, dates, units and portions before saving.
 
@@ -115,7 +119,7 @@ Remove identifying details before sharing. Each **Send** shares the selected inp
 Dropbox syncs files. Glog saves in this browser. The [step-by-step guide](docs/quick-start.md#set-up-dropbox-once) covers Chrome on iPhone, Mac and Windows, plus Safari on iPhone.
 
 1. Finish the workout on the device you used. In **Data → Export YAML → Full backup**, protect private records with a passphrase and save a fresh copy to Dropbox. Wait for the upload.
-2. On the receiving device, open **Data → Choose a file** and pick that exact backup. Keep **Merge with my log**. Choose **Use file settings** when offered to bring over gyms, units, goals and the pinned routine.
+2. On the receiving device, open **Data → Choose a file** and pick that exact backup. Keep **Merge with my log**. Choose **Use file settings** when offered to bring over your name, model, gyms, units, goals, visibility and pinned routine.
 3. [Review differences](docs/quick-start.md#if-copies-disagree) and **Confirm import**. Verify the latest record under **Progress → History** or **Daily**. Identical records keep the same ID. Re-entering a workout on the other device creates a second ID.
 
 Desktop Chrome can [remember one journal file](docs/yaml.md#linked-journal-files). **Reconnect** follows that particular file. **Choose a file** imports without changing the linked save destination. Use **Open journal** to switch the link to a newer backup.
@@ -124,13 +128,13 @@ For another gym app, use **Data → Workouts → Copy AI prompt**, provide the o
 
 ## Clear or restore workout history
 
-Export a full backup first. **Settings → Workout history → Clear workout history** removes finished workouts, visits and completed activities from this browser. It keeps your current workout, routines, gyms, settings, rest days, plans, imported year reports and other daily entries.
+Export a full backup first. **Settings → Privacy & storage → Workout history → Clear workout history** removes finished workouts, visits and completed activities from this browser. It keeps your current workout, routines, gyms, settings, rest days, plans, imported year reports and other daily entries.
 
 **Restore history** adds back missing records from the last clear while preserving current edits. You can restore once in this browser. Clearing again, changing local encryption or clearing site data removes the previous undo copy. [Deletion markers travel with full backups](docs/yaml.md#clearing-and-restoring-history).
 
 ## Privacy
 
-Browser storage can be cleared. Keep regular backups and verify that you can open them. By default, local records and readable YAML exports are plain text. Enable **Settings → Encrypt local log** to require a passphrase on reload. **Lock now** closes an unlocked log. Export encryption is a separate choice. There is no password recovery. Unlocking exposes the data to the running application. Hiding entries only changes their visibility.
+Browser storage can be cleared. Keep regular backups and verify that you can open them. By default, local records and readable YAML exports are plain text. Enable **Settings → Privacy & storage → Encrypt local log** to require a passphrase on reload. **Lock now** closes an unlocked log. Export encryption is a separate choice. There is no password recovery. Unlocking exposes the data to the running application. Hiding entries only changes their visibility.
 
 This public repository contains code and invented examples. Keep personal records, backups, reports and screenshots outside it. GitHub Pages projects on the same hostname share a browser storage boundary. Use a dedicated trusted hostname for stronger isolation. See [browser storage and origins](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria). Only share files or images with external AI services if you intend to disclose their contents.
 

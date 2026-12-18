@@ -1,19 +1,10 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, ChevronDown, Minus, Plus, Search, X } from 'lucide-react'
-import {
-  day,
-  iso,
-  match,
-  newestSession,
-  uid,
-  type Log,
-  type Movement,
-  type Props,
-  type Session,
-} from './model'
+import { day, iso, match, uid, type Movement, type Props, type Session } from './model'
 import { catalog, loadFor } from './exercises'
 import { loadNames } from './picker'
-import { movementKey, reportedExercises } from './stats'
+import { movementKey } from './stats'
+import { visitPicks } from './training'
 import ExercisePicker from './ExercisePicker'
 import Modal from './Modal'
 import './quicklog.css'
@@ -24,35 +15,6 @@ type QuickLogProps = Props & { initialDate?: string; onClose: () => void }
 // Keep the identity only. A quick visit never implies those sets were done.
 function movementOnly({ name, unit, load }: Movement): Movement {
   return { name: name.trim(), unit, load: load ?? 'total', sets: [] }
-}
-
-function suggestions(log: Log) {
-  const unit = log.settings.unit
-  const items: Movement[] = []
-  const add = (name: string, load = loadFor(name)) => {
-    if (items.some((m) => m.name.toLowerCase() === name.trim().toLowerCase())) return
-    items.push(movementOnly({ name, load, unit, sets: [] }))
-  }
-  add('Bench press')
-  add('Dumbbell curl')
-  // Include previous visits with just exercise names. In a detailed workout,
-  // skip planned movements with no completed sets.
-  const history = log.workouts
-    .filter((w) => !w.active)
-    .reverse()
-    .sort(newestSession)
-  for (const w of history) {
-    for (const m of reportedExercises(w)) {
-      if (m.targetSeconds) continue
-      if (log.settings.skipSquats && /squat/i.test(m.name)) continue
-      add(m.name, m.load ?? 'total')
-      if (items.length === 4) return items
-    }
-  }
-  for (const name of ['Pull-up', 'Leg press']) {
-    if (items.length < 4) add(name)
-  }
-  return items
 }
 
 function visit(date: string, exercises: Movement[], name: string, minutes: string, note: string): Session {
@@ -79,7 +41,8 @@ export default function QuickLog({ log, update, toast, initialDate, onClose }: Q
   const [selected, setSelected] = useState<Movement[]>([])
   const [error, setError] = useState('')
   const saved = useRef(false)
-  const common = useMemo(() => suggestions(log), [log])
+  const through = date && date < day() ? date : day()
+  const common = useMemo(() => visitPicks(log, through), [log, through])
 
   function pick(m: Movement) {
     setSelected((previous) => (previous.some((s) => match(s, m)) ? previous : [...previous, movementOnly(m)]))

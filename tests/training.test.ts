@@ -1,7 +1,72 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { blank, volume } from '../src/model'
-import { session, starter, sum, addSet, elapsed, sample } from '../src/training'
+import { session, starter, sum, addSet, elapsed, sample, visitPicks } from '../src/training'
+import { batchPlan, applyBatch, reviewRows, selectBatch } from '../src/batch'
+import { parse } from '../src/yaml'
+
+test('starter loads are blank until the user sets or records them', () => {
+  for (const unit of ['lb', 'kg'] as const) {
+    const log = blank()
+    const first = session(starter(unit), log)
+    assert.ok(first.exercises.every((m) => m.weight == null))
+    const plan = batchPlan(first, 'day')
+    assert.ok(plan.rows.every((r) => r.error && r.weight == null))
+    assert.throws(() => applyBatch(first, plan))
+    addSet(first, 0, { id: 'bench', reps: 8, weight: 50 })
+    delete first.active
+    log.workouts.push(first)
+    const next = session(starter(unit), log)
+    assert.deepEqual(
+      next.exercises.map((m) => m.weight),
+      [50, undefined, undefined, undefined],
+    )
+    const counted = selectBatch(reviewRows(batchPlan(next, 'day')), [], true)
+    applyBatch(next, counted)
+    assert.equal(next.exercises[0].sets.length, 3)
+    assert.ok(next.exercises.slice(1).every((m) => m.unmeasured === 3 && !m.sets.length))
+  }
+})
+
+test('quick visit picks show actual lifts and preferences before generic suggestions', () => {
+  const log = parse(`glog: 1
+settings:
+  unit: kg
+  skipSquats: true
+  prefer: [Squat, Wide-grip pull-up, Hammer curl]
+  exclude: [wide grip pull up, Bench press]
+  pinnedRoutine: mine
+routines:
+  - id: mine
+    name: Favorites
+    exercises: [{name: Stairs, targetSeconds: 300}, {name: Incline bench press, unit: kg, weight: 60}]
+workouts:
+  - date: 2025-01-02
+    exercises: [{name: Dip}, {name: Squat}]
+  - date: 2025-01-03
+    exercises:
+      - {name: Leg press, unit: kg, sets: [{weight: 175, reps: 7}]}
+      - {name: Bench press, unmeasured: 3}
+      - {name: Barbell row, target: 3}
+  - date: 2025-01-04
+    active: true
+    exercises: [{name: Shrug, unmeasured: 1}]
+  - date: 2025-01-05
+    exercises: [{name: Deadlift}]
+`)
+  const picks = visitPicks(log, '2025-01-04')
+  assert.deepEqual(
+    picks.map((m) => m.name),
+    ['Leg press', 'Dip', 'Hammer curl', 'Incline bench press'],
+  )
+  assert.ok(picks.every((m) => !m.sets.length && !m.weight && !m.unmeasured && !m.target && m.unit === 'kg'))
+  assert.equal(picks[2].load, 'each')
+  assert.ok(visitPicks(log, '2025-01-01').every((m) => m.name !== 'Bench press'))
+  assert.deepEqual(
+    visitPicks(blank()).map((m) => m.name),
+    ['Bench press', 'Dumbbell curl', 'Pull-up', 'Leg press'],
+  )
+})
 test('logging is explicit and volume respects per hand and assistance', () => {
   const w = session(starter('lb'), blank())
   assert.equal(sum(w, 'lb'), 0)

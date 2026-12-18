@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { models, requestDraft } from '../src/aiRequest'
+import { models, requestDraft, testConnection } from '../src/aiRequest'
 
 // All fetches in this test file are mocked. No account or live request is needed.
 const key = ['sk', 'or', 'v1', 'example-for-mock-tests'].join('-')
@@ -79,6 +79,78 @@ test('vision requests use a local JPEG with an optional caption on each supporte
     }
   }
   assert.equal(calls.length, models.length * 2)
+})
+
+const ok = { finish_reason: 'stop', message: { role: 'assistant', content: ' OK\n' } }
+const testReply = () => Response.json({ choices: [ok] })
+
+test('connection test sends a single fixed, bounded message without draft inputs or a photo', async (t) => {
+  const calls = intercept(t, testReply)
+  for (const { id } of models) {
+    const withExtras = { ...input, model: id, image }
+    assert.equal(await testConnection(withExtras), undefined)
+    const { url, init } = calls.at(-1)!
+    assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions')
+    assert.equal(init.signal, input.signal)
+    assert.equal(init.redirect, 'error')
+    assert.equal(init.referrerPolicy, 'no-referrer')
+    assert.equal(init.cache, 'no-store')
+    assert.equal(init.credentials, 'omit')
+    assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer ' + key)
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      model: id,
+      messages: [{ role: 'user', content: 'Reply only with OK' }],
+      provider: { data_collection: 'deny', zdr: true, allow_fallbacks: false },
+      store: false,
+      stream: false,
+      max_tokens: 256,
+    })
+  }
+  assert.equal(calls.length, models.length)
+})
+
+test('connection test requires a complete OK and reports sanitized errors without retries', async (t) => {
+  let next: Response
+  const calls = intercept(t, () => next)
+  const sensitive = 'sensitive error ' + key + ' ' + input.text
+  const cases: [Response, RegExp][] = [
+    [new Response(sensitive, { status: 401 }), /rejected this key/],
+    [new Response(sensitive, { status: 402 }), /credits/],
+    [new Response(sensitive, { status: 429 }), /rate limiting/],
+    [Response.json({ error: { code: 402, message: sensitive } }), /credits/],
+    [Response.json({ choices: [{ ...ok, finish_reason: 'length' }] }), /cut short/],
+    [Response.json({ choices: [{ ...ok, message: { content: 'OK!' } }] }), /expected OK/],
+    [Response.json({ choices: [{ ...ok, message: { content: sensitive } }] }), /test reply/],
+    [Response.json({ choices: [{ ...ok, message: { content: 'OK', refusal: sensitive } }] }), /declined/],
+  ]
+  for (const [response, hint] of cases) {
+    next = response
+    await assert.rejects(testConnection(input), (error) => {
+      assert.ok(error instanceof Error)
+      assert.match(error.message, hint)
+      return sanitized(error)
+    })
+  }
+  assert.equal(calls.length, cases.length)
+})
+
+test('connection test rejects invalid credentials or model locally and never accepts a stale OK', async (t) => {
+  const controller = new AbortController()
+  const calls = intercept(t, () => {
+    controller.abort(Error(key))
+    return testReply()
+  })
+  await assert.rejects(testConnection({ ...input, key: '' }), /valid OpenRouter key/)
+  await assert.rejects(testConnection({ ...input, model: 'openrouter/auto' }), /supported model/)
+  assert.equal(calls.length, 0)
+  // Abort during the first request, then before dispatch of the second.
+  for (let n = 0; n < 2; n++) {
+    await assert.rejects(testConnection({ ...input, signal: controller.signal }), (error) => {
+      assert.ok(error instanceof DOMException && error.name === 'AbortError')
+      return sanitized(error)
+    })
+  }
+  assert.equal(calls.length, 1)
 })
 
 test('invalid requests fail locally before any network access', async (t) => {

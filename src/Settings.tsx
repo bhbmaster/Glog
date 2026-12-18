@@ -1,16 +1,31 @@
 import { useState, type FormEvent } from 'react'
-import { ChevronRight, FlaskConical, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react'
+import {
+  ArrowLeftRight,
+  ChevronRight,
+  Dumbbell,
+  FlaskConical,
+  Landmark,
+  LockKeyhole,
+  ShieldCheck,
+  Target,
+  UserRound,
+} from 'lucide-react'
 import Modal from './Modal'
 import { AiSettings } from './AiAction'
 import GymPicker from './GymPicker'
 import ClearHistory from './ClearHistory'
-import type { Props, Unit } from './model'
+import type { Props } from './model'
+import { Goals, Units } from './TrainingSettings'
+import { todayDefaults } from './todayPlan'
+import './settings.css'
 
 type Options = Props & {
   hasArchive: boolean
   onClear: () => Promise<void>
   onRestore: () => Promise<void>
   openProfile: () => void
+  openData: () => void
+  startAtUnits: boolean
   close: () => void
   lock: () => void
   protect: (password: string) => Promise<void>
@@ -20,60 +35,150 @@ type Options = Props & {
   isDemo: boolean
 }
 
-export default function Settings({
+type Panel = 'units' | 'goals' | 'gym' | 'privacy'
+
+export default function Settings(options: Options) {
+  const { log, update, toast, openProfile, openData, close, encrypted, busy, demo, isDemo, startAtUnits } =
+    options
+  const [panel, open] = useState<Panel>()
+  const initial = log.settings
+  const prefs = todayDefaults(log)
+  const gym = initial.gyms?.find((g) => g.id === prefs.gymId)?.name ?? prefs.equipment
+  const back = () => open(undefined)
+  const sectionProps = { log, update, toast, close: back }
+  const goal = initial.weeklyGoal ?? initial.days ?? 3
+
+  if (startAtUnits) return <Units {...sectionProps} close={close} />
+  return (
+    <Modal title={isDemo ? 'Demo settings' : 'Settings'} onClose={close}>
+      <div className="gs-menu">
+        <section aria-label="Personal settings">
+          <button type="button" className="btn gl-profile" onClick={openProfile}>
+            <UserRound size={21} />
+            <span>
+              Profile
+              <small>
+                {initial.hidePrivate
+                  ? 'Private · Name, weight & height'
+                  : (initial.displayName || 'Name') + ' · Weight & height'}
+              </small>
+            </span>
+            <ChevronRight size={17} />
+          </button>
+          <AiSettings />
+        </section>
+        <section aria-label="Training settings">
+          <button type="button" className="btn gl-profile" onClick={() => open('units')}>
+            <Dumbbell size={21} />
+            <span>
+              Workout defaults
+              <small>
+                {initial.unit} · {initial.rest}s rest · Bar & pinned routine
+              </small>
+            </span>
+            <ChevronRight size={17} />
+          </button>
+          <button type="button" className="btn gl-profile" onClick={() => open('gym')}>
+            <Landmark size={21} />
+            <span>
+              Default gym<small>{gym} · Equipment</small>
+            </span>
+            <ChevronRight size={17} />
+          </button>
+          <button type="button" className="btn gl-profile" onClick={() => open('goals')}>
+            <Target size={21} />
+            <span>
+              Goals &amp; suggestions
+              <small>
+                {prefs.goal} · {goal} {goal === 1 ? 'day' : 'days'}/week · {prefs.minutes} min
+              </small>
+            </span>
+            <ChevronRight size={17} />
+          </button>
+        </section>
+        <section aria-label="Data settings">
+          <button type="button" className="btn gl-profile" onClick={() => open('privacy')}>
+            <ShieldCheck size={21} />
+            <span>
+              Privacy &amp; storage
+              <small>
+                {initial.hidePrivate ? 'Private entries hidden' : 'Private entries visible'}
+                {!isDemo && (encrypted ? ' · Encrypted' : ' · Local log')}
+              </small>
+            </span>
+            <ChevronRight size={17} />
+          </button>
+          <button type="button" className="btn gl-profile" onClick={openData}>
+            <ArrowLeftRight size={21} />
+            <span>
+              Backups &amp; transfers<small>Open Data to import or export YAML</small>
+            </span>
+            <ChevronRight size={17} />
+          </button>
+        </section>
+        <button
+          type="button"
+          className="gl-link"
+          disabled={busy}
+          onClick={() => {
+            close()
+            demo()
+          }}
+        >
+          <FlaskConical size={16} />
+          {isDemo ? 'Return to my log' : 'Explore a year of sample workouts'}
+        </button>
+        {isDemo && <p className="muted">Changes stay separate and disappear when you leave the demo.</p>}
+      </div>
+      {panel === 'units' && <Units {...sectionProps} />}
+      {panel === 'goals' && <Goals {...sectionProps} />}
+      {panel === 'gym' && (
+        <Modal title="Default gym" onClose={back}>
+          <div className="stack">
+            <GymPicker
+              log={log}
+              update={update}
+              toast={toast}
+              equipment={prefs.equipment}
+              gymId={prefs.gymId}
+              onChange={(equipment, gymId) =>
+                update(({ settings }) => {
+                  settings.equipment = equipment
+                  settings.gymId = gymId
+                })
+              }
+            />
+            <p className="muted" style={{ fontSize: 13 }}>
+              Gym changes save immediately. Suggestions and new plans use this equipment.
+            </p>
+            <button type="button" className="btn primary" onClick={back}>
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
+      {panel === 'privacy' && <Privacy {...options} close={back} />}
+    </Modal>
+  )
+}
+
+function Privacy({
   log,
   update,
   toast,
   hasArchive,
   onClear,
   onRestore,
-  openProfile,
   close,
   lock,
   protect,
   encrypted,
   busy,
-  demo,
   isDemo,
 }: Options) {
-  const initial = log.settings
-  const [unit, setUnit] = useState(initial.unit)
-  const [rest, setRest] = useState(String(initial.rest))
-  const [lb, setLb] = useState(String(initial.barLb))
-  const [kg, setKg] = useState(String(initial.barKg))
-  const [hide, setHide] = useState(!!initial.hidePrivate)
   const [action, setAction] = useState<'enable' | 'remove' | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const dirty =
-    unit !== initial.unit ||
-    rest !== String(initial.rest) ||
-    lb !== String(initial.barLb) ||
-    kg !== String(initial.barKg) ||
-    hide !== !!initial.hidePrivate
-
-  function save(event: FormEvent) {
-    event.preventDefault()
-    if (dirty) {
-      if (
-        !update((draft) => {
-          draft.settings = {
-            ...draft.settings,
-            unit,
-            rest: Number(rest),
-            barLb: Number(lb),
-            barKg: Number(kg),
-            hidePrivate: hide,
-          }
-        })
-      ) {
-        setError('Could not save settings. Your edits are still here.')
-        return
-      }
-    }
-    close()
-  }
-
   async function changeProtection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (saving || busy || isDemo || !action) return
@@ -175,92 +280,22 @@ export default function Settings({
   }
 
   return (
-    <Modal title={isDemo ? 'Demo settings' : 'Settings'} onClose={close}>
-      <form className="stack" onSubmit={save}>
-        <button type="button" className="btn gl-profile" onClick={openProfile}>
-          <UserRound size={21} />
-          <span>
-            Body profile<small>Height and weight</small>
-          </span>
-          <ChevronRight size={17} />
-        </button>
-        <AiSettings />
-        <section className="stack" style={{ gap: 8 }}>
-          <h3>Default gym</h3>
-          <GymPicker
-            log={log}
-            update={update}
-            toast={toast}
-            equipment={initial.equipment ?? 'Full gym'}
-            gymId={initial.gymId}
-            onChange={(equipment, gymId) =>
-              update(({ settings }) => {
-                settings.equipment = equipment
-                settings.gymId = gymId
-              })
-            }
-          />
-          <p className="muted" style={{ fontSize: 13 }}>
-            Gym changes save immediately. Suggestions and new plans use this equipment.
-          </p>
-        </section>
-        <div className="gl-grid2">
-          <label className="field">
-            Default unit
-            <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-              <option value="lb">Pounds (lb)</option>
-              <option value="kg">Kilograms (kg)</option>
-            </select>
-          </label>
-          <label className="field">
-            Rest (seconds)
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={86400}
-              step="any"
-              required
-              value={rest}
-              onChange={(e) => setRest(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            Empty bar (lb)
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={100000}
-              step="any"
-              required
-              value={lb}
-              onChange={(e) => setLb(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            Empty bar (kg)
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={100000}
-              step="any"
-              required
-              value={kg}
-              onChange={(e) => setKg(e.target.value)}
-            />
-          </label>
-        </div>
-        <label className="row" style={{ flexWrap: 'nowrap', cursor: 'pointer' }}>
+    <Modal title="Privacy & storage" onClose={close}>
+      <div className="stack gs-form">
+        <label className="tdy-check">
           <input
             type="checkbox"
-            checked={hide}
-            onChange={(e) => setHide(e.target.checked)}
-            style={{ width: 19, height: 19, flexShrink: 0 }}
+            checked={!!log.settings.hidePrivate}
+            onChange={(e) => {
+              const checked = e.target.checked
+              update((d) => {
+                d.settings.hidePrivate = checked
+              })
+            }}
           />
-          <span>Hide private entries in Daily and Progress</span>
+          Hide private entries in Daily and Progress
         </label>
+        <p className="muted">This changes what you see. The entries stay in your log and full backups.</p>
         {!isDemo && (
           <section className="stack" style={{ borderTop: '1px solid var(--line)', paddingTop: 16, gap: 10 }}>
             <div className="between">
@@ -286,7 +321,7 @@ export default function Settings({
                 <button
                   type="button"
                   className="btn"
-                  disabled={busy || dirty}
+                  disabled={busy}
                   onClick={() => {
                     close()
                     lock()
@@ -299,7 +334,7 @@ export default function Settings({
               <button
                 type="button"
                 className="btn"
-                disabled={busy || dirty}
+                disabled={busy}
                 onClick={() => setAction(encrypted ? 'remove' : 'enable')}
               >
                 {encrypted ? (
@@ -314,43 +349,20 @@ export default function Settings({
             </div>
           </section>
         )}
-        <div style={{ borderTop: '1px solid var(--line)', paddingTop: 16 }}>
-          <button
-            type="button"
-            className="gl-link"
-            disabled={busy || dirty}
-            onClick={() => {
-              close()
-              demo()
-            }}
-          >
-            <FlaskConical size={16} />
-            {isDemo ? 'Return to my log' : 'Explore a year of sample workouts'}
-          </button>
-          <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>
-            {dirty
-              ? 'Save changes before switching logs or changing protection.'
-              : 'Demo changes stay separate and disappear when you leave the demo.'}
-          </p>
-        </div>
+
         {!isDemo && (
           <ClearHistory
             log={log}
-            busy={busy || dirty}
+            busy={busy}
             hasArchive={hasArchive}
             onClear={onClear}
             onRestore={onRestore}
           />
         )}
-        {error && (
-          <p role="alert" style={{ color: 'var(--red)' }}>
-            {error}
-          </p>
-        )}
-        <button className="btn primary" type="submit" disabled={busy && dirty}>
-          {dirty ? 'Save settings' : 'Done'}
+        <button type="button" className="btn" onClick={close}>
+          Done
         </button>
-      </form>
+      </div>
     </Modal>
   )
 }

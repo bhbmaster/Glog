@@ -10,12 +10,10 @@ import {
   X,
 } from 'lucide-react'
 import type { Props as Shared, Movement, Routine } from './model'
-import { names } from './exercises'
-import { goals } from './planner'
+import { Choice, ExercisePreferences, withoutExercise } from './ExercisePreferences'
 import GymPicker from './GymPicker'
 import Recovery from './RecoveryMap'
 import {
-  experienceLevels,
   exerciseKey,
   focuses,
   replacementOptions,
@@ -31,35 +29,11 @@ type Props = Shared & {
   close: () => void
   useRoutine: (r: Routine, prefs: TodayPrefs, remember: boolean) => void
 }
-const exercises = [...names].sort((a, b) => a.localeCompare(b))
 const label = (m: Movement) => {
   if (m.load === 'bodyweight') return 'Bodyweight'
   if (m.weight == null) return 'Choose weight'
   const suffix = { total: '', each: ' each', assisted: ' assist', added: ' added' }[m.load ?? 'total']
   return m.weight + ' ' + m.unit + suffix
-}
-
-function Choice({
-  title,
-  value,
-  options,
-  change,
-}: {
-  title: string
-  value: string
-  options: string[]
-  change: (value: string) => void
-}) {
-  return (
-    <label className="field">
-      {title}
-      <select value={value} onChange={(e) => change(e.target.value)}>
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-    </label>
-  )
 }
 
 type Recent = ReturnType<typeof suggestToday>['recent']
@@ -147,13 +121,6 @@ export default function Today({ log, update, toast, close, useRoutine }: Props) 
     setOpen(undefined)
     setSwaps(new Map())
   }
-  function exclude(name: string) {
-    if (name && !excluded.has(exerciseKey(name)))
-      change({
-        exclude: [...prefs.exclude, name],
-        prefer: prefs.prefer.filter((n) => exerciseKey(n) !== exerciseKey(name)),
-      })
-  }
   function swap(index: number, next: Movement) {
     const updated = new Map(swaps)
     if (next.name === plan.routine.exercises[index].name) updated.delete(index)
@@ -218,64 +185,7 @@ export default function Today({ log, update, toast, close, useRoutine }: Props) 
               </span>
               <ChevronDown size={16} />
             </summary>
-            <div className="tdy-grid">
-              <Choice title="Goal" value={prefs.goal} options={goals} change={(goal) => change({ goal })} />
-              <Choice
-                title="Experience"
-                value={prefs.experience}
-                options={experienceLevels}
-                change={(experience) => change({ experience })}
-              />
-            </div>
-            <label className="tdy-check">
-              <input
-                type="checkbox"
-                checked={prefs.skipSquats}
-                onChange={(e) => change({ skipSquats: e.target.checked })}
-              />
-              Skip squats
-            </label>
-            {(['prefer', 'exclude'] as const).map((kind) => {
-              const favor = kind === 'prefer'
-              return (
-                <div key={kind} className="tdy-preference">
-                  <label className="field">
-                    {favor ? 'Preferred exercises' : 'Excluded exercises'}
-                    <select
-                      value=""
-                      onChange={(e) => {
-                        const n = e.target.value
-                        if (!favor) exclude(n)
-                        else if (n) change({ prefer: [...prefs.prefer, n] })
-                      }}
-                    >
-                      <option value="">{favor ? 'Choose a favorite…' : 'Add an exclusion…'}</option>
-                      {exercises
-                        .filter(
-                          (n) => !excluded.has(exerciseKey(n)) && !(favor && preferred.has(exerciseKey(n))),
-                        )
-                        .map((n) => (
-                          <option key={n}>{n}</option>
-                        ))}
-                    </select>
-                  </label>
-                  {!!prefs[kind].length && (
-                    <div className="tdy-exclusions">
-                      {prefs[kind].map((n, i) => (
-                        <button
-                          key={i}
-                          aria-label={(favor ? 'Stop preferring ' : 'Allow ') + n}
-                          onClick={() => change({ [kind]: prefs[kind].filter((x) => x !== n) })}
-                        >
-                          {n}
-                          <X size={14} />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
+            <ExercisePreferences prefs={prefs} change={change} />
             <p className="tdy-hint">
               Favorites get priority when they fit your workout and equipment. Turn on{' '}
               <b>Remember settings</b> to keep these choices.
@@ -379,7 +289,7 @@ export default function Today({ log, update, toast, close, useRoutine }: Props) 
                               ))}
                             </select>
                           )}
-                          <button className="tdy-omit" onClick={() => exclude(m.name)}>
+                          <button className="tdy-omit" onClick={() => change(withoutExercise(prefs, m.name))}>
                             <X size={15} />
                             Exclude {m.name}
                           </button>

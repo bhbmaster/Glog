@@ -392,9 +392,6 @@ svg.lucide {
 .gl-status.warn i {
   background: var(--amber);
 }
-.gl-account > .icon-btn {
-  margin-right: -8px;
-}
 .gl-main {
   padding-top: 31px;
   padding-bottom: 65px;

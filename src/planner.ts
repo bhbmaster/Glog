@@ -19,6 +19,28 @@ export type PlanPrefs = {
 export const equipmentTypes = ['Full gym', 'Dumbbells', 'Bodyweight']
 export const goals = ['Strength', 'Muscle', 'Consistency']
 
+// A block can stay open while Settings changes. Apply only the changed
+// defaults, preserving a draft's name, other choices and local exclusions.
+export function refreshPlanDefaults(draft: PlanPrefs, previous: PlanPrefs, next: PlanPrefs) {
+  const changed: Partial<PlanPrefs> = {}
+  if (previous.goal !== next.goal) changed.goal = next.goal
+  if (previous.days !== next.days) changed.days = next.days
+  if (previous.minutes !== next.minutes) changed.minutes = next.minutes
+  if (previous.skipSquats !== next.skipSquats) changed.skipSquats = next.skipSquats
+  if (previous.gymId !== next.gymId || previous.equipment !== next.equipment) {
+    changed.gymId = next.gymId
+    changed.equipment = next.equipment
+  }
+  const before = new Set(previous.exclude)
+  const after = new Set(next.exclude)
+  const added = next.exclude.filter((name) => !before.has(name))
+  if (added.length || previous.exclude.some((name) => !after.has(name))) {
+    const kept = draft.exclude.filter((name) => !before.has(name) || after.has(name))
+    changed.exclude = [...new Set([...kept, ...added])]
+  }
+  return Object.keys(changed).length ? { ...draft, ...changed } : draft
+}
+
 const squatAlternatives: Record<string, string[]> = {
   'Full gym': ['Leg press', 'Leg extension', 'Dumbbell lunge'],
   Dumbbells: ['Dumbbell lunge', 'Glute bridge'],

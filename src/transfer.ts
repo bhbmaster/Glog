@@ -1,8 +1,8 @@
 import { stringify as yaml } from 'yaml'
-import { parse } from './yaml'
+import { normalizedSettings, parse } from './yaml'
 import { findOverlaps } from './overlap'
 import { MAX_SEALED_BYTES } from './protect'
-import { blank, day, type Log } from './model'
+import { blank, day, type Log, type Settings } from './model'
 import { publicWorkouts } from './sample'
 import { isFitbodCsv, parseFitbod } from './fitbod'
 import { isFlex, parseFlex } from './flex'
@@ -144,8 +144,14 @@ export function reviewOverlaps(local: Log, review: Review) {
   return review.full ? matches.filter((m) => m.local.id === m.incoming.id) : matches
 }
 
+// The YAML reader normalizes field order, including nested gym profiles.
+// Editing preferences in a different order must not cause an import conflict.
+export function settingsEqual(a: Settings, b: Settings) {
+  return JSON.stringify(normalizedSettings(a)) === JSON.stringify(normalizedSettings(b))
+}
+
 export function importSettings(result: Log, from: Log) {
-  result.settings = structuredClone(from.settings)
+  result.settings = normalizedSettings(from.settings)
   if (!result.routines.some((r) => r.id === result.settings.pinnedRoutine))
     delete result.settings.pinnedRoutine
 }

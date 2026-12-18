@@ -110,6 +110,8 @@ export type Settings = {
   rest: number
   barLb: number
   barKg: number
+  displayName?: string
+  aiModel?: string
   goal?: string
   days?: number
   minutes?: number

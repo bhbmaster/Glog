@@ -72,6 +72,16 @@
 .dj .dj-date-row > .btn {
   color: var(--blue);
 }
+.dj-shortcuts {
+  display: flex;
+  gap: 8px;
+}
+.dj-shortcuts .btn {
+  flex: 1 1 auto;
+}
+.dj-shortcuts svg {
+  color: var(--blue);
+}
 .dj-columns {
   display: grid;
   gap: 16px;
@@ -411,6 +421,20 @@
   width: 17px;
   accent-color: var(--blue);
 }
+.dj-footer {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  margin-bottom: -12px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.dj-footer > p {
+  margin-bottom: 8px;
+}
+.dj-form :is(input, textarea, select, button) {
+  scroll-margin-block: 80px;
+}
 .dj-submit,
 .dj-delete {
   display: flex;
@@ -418,8 +442,6 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
 }
 .dj-delete {
   justify-content: space-between;
@@ -448,11 +470,14 @@
   .dj .dj-side {
     display: contents;
   }
-  .dj .dj-timeline {
+  .dj .mi-actions {
     order: 1;
   }
-  .dj .dj-side > section:not(:first-child) {
+  .dj .dj-timeline {
     order: 2;
+  }
+  .dj .dj-side > section:not(:first-child) {
+    order: 3;
   }
   .dj-total strong {
     font-size: 22px;
@@ -464,6 +489,21 @@
 @media (max-width: 740px) {
   .dj .dj-undo {
     bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .dj .dj-date-row,
+  .dj-shortcuts {
+    width: 100%;
+  }
+  .dj .dj-date-row {
+    justify-content: space-between;
+  }
+  .dj-shortcuts {
+    gap: 6px;
+  }
+  .dj-shortcuts .btn {
+    padding-inline: 6px;
+    gap: 5px;
+    font-size: 13px;
   }
 }
 @media (max-width: 540px) {
@@ -481,7 +521,6 @@
     padding: 0 12px;
   }
   .dj .dj-date-row {
-    justify-content: space-between;
     gap: 4px;
   }
   .dj .dj-date-row > .btn {
@@ -526,8 +565,14 @@
     font-size: 16px;
   }
 }
+@media (max-width: 380px) {
+  .dj-form .dj-dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 365px) {
-  .dj-date svg {
+  .dj-date svg,
+  .dj-shortcuts svg {
     display: none;
   }
   .dj .dj-date {

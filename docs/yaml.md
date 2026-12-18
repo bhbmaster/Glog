@@ -88,7 +88,7 @@ For a food photo, use **Analyze on this device** if offered or an [optional AI d
 
 ## Height and weight
 
-**Settings → Body profile** writes dated `body` entries. You can import measurements independently, including just one weigh-in. Use `cm` or `in` for height and `kg` or `lb` for weight. Include the measurement time when available to distinguish readings before and after a workout. Readings with only a date sort before timed readings that day.
+**Settings → Profile** writes dated `body` entries. You can import measurements independently, including just one weigh-in. Use `cm` or `in` for height and `kg` or `lb` for weight. Include the measurement time when available to distinguish readings before and after a workout. Readings with only a date sort before timed readings that day.
 
 ```yaml
 glog: 1
@@ -292,6 +292,12 @@ Rows with the same timestamp form a workout. Timestamps with a zone use the devi
 3. **Keep existing** skips the incoming match. **Merge details** fills gaps while keeping saved values. Matching sets are compared in order and counted only once. A count-only set can become a measured set. Review the merged preview. **Replace existing** substitutes the incoming record, losing fields it omits. **Keep both** is for separate sessions with different IDs. Ambiguous matches and ongoing workouts have fewer choices.
 4. Check other conflicts such as routines, reports in full backups and deletion markers under **Resolve conflicts**. **Keep this device’s version** preserves local records. **Use the file’s version** applies the incoming versions in full, including removals. Confirm any replacement or removal.
 
+## Personal settings
+
+A full backup carries your preferences. Optional `settings.displayName` stores a single line of up to 60 characters. Height and weight stay in dated entries. Optional `settings.aiModel` stores the selected OpenRouter model ID. A retired model ID is ignored. **Never add an API key to a journal.** Key fields are rejected even in encrypted backups. Enter the key in **Settings → OpenRouter** for each tab.
+
+Use **Settings → Workout defaults** to choose the unit, bar weights, rest timer and pinned routine. **Goals & suggestions** controls plan days, weekly goal, session length, focus, experience and exercise preferences. Leave `weeklyGoal` unset to follow the plan’s training days.
+
 ## Saved gyms
 
 Use **Settings → Default gym → New gym** to create a profile. Changes to the default gym save immediately. You can also choose a profile in **Train → Suggest** or **Plan**. Select **Remember settings** before **Use workout** to keep today's selection for next time. Saving a new plan also remembers the gym.
@@ -310,6 +316,8 @@ settings:
   rest: 120
   barLb: 45
   barKg: 20
+  displayName: "Taylor"
+  aiModel: "openai/gpt-5-mini"
   equipment: Bodyweight
   gymId: "home"
   gyms:
@@ -359,7 +367,7 @@ Glog checks the file for changes during a save. If it changed, reopen it and rev
 
 ## Clearing and restoring history
 
-Export a full backup before using **Settings → Workout history → Clear workout history**. This clears completed workouts, visits, sports, cardio and completed Daily activity records. It keeps the active workout, routines, settings, gyms, imported year reports, rest days, planned and skipped Daily activities, and all other daily entries.
+Export a full backup before using **Settings → Privacy & storage → Workout history → Clear workout history**. This clears completed workouts, visits, sports, cardio and completed Daily activity records. It keeps the active workout, routines, settings, gyms, imported year reports, rest days, planned and skipped Daily activities, and all other daily entries.
 
 The browser keeps one local undo copy. **Restore history** brings back missing records from that copy and retains current records with matching IDs. Restoring consumes the copy. Clearing again replaces it. Changing local encryption or clearing site data removes it.
 
@@ -367,7 +375,7 @@ Full backups include deletion markers for cleared records. The undo copy stays i
 
 ## Backups and privacy
 
-**Merge with my log** keeps local settings unless **Use file settings** is selected. This checkbox appears when a full backup has different settings. It starts checked on a fresh log with default settings. Checking it replaces the whole settings section, including saved gyms, units, goals, private display preferences and the pinned routine. Glog drops a pin if the routine is missing after merging. A routine-only import can also change your pin when you choose that option.
+**Merge with my log** keeps local settings unless **Use file settings** is selected. This checkbox appears when a full backup has different settings. It starts checked on a fresh log with default settings. Checking it replaces the whole settings section, including your display name, model, saved gyms, units, goals, private display preferences and pinned routine. Changing the selected model through an import disconnects the current key. Glog drops a pin if the routine is missing after merging. A routine-only import can also change your pin when you choose that option.
 
 Optional settings include `skipSquats`, `experience` and `focus`. Both `exclude` and `prefer` are lists of exercise names. The optional `weeklyGoal` is 1–7 training days per week. The optional `pinnedRoutine` is a saved routine ID. Height and weight travel with your daily entries.
 

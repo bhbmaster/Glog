@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blank, type Movement, type Routine, type Session } from '../src/model'
-import { buildPlan, estimate, progress, shortVersion } from '../src/planner'
+import { buildPlan, estimate, progress, refreshPlanDefaults, shortVersion } from '../src/planner'
 import { parse, stringify } from '../src/yaml'
 
 const bench: Movement = {
@@ -277,4 +277,37 @@ test('personal bests require a previous matching working set, not warmups or fir
   assert.match(recordHint(log, m, m.sets[1])!, /best/)
   m.sets[1].reps = 5
   assert.equal(recordHint(log, m, m.sets[1]), undefined)
+})
+
+test('settings apply to an open plan without discarding unrelated edits', () => {
+  const prefs = {
+    goal: 'Strength',
+    days: 3,
+    minutes: 45,
+    equipment: 'Full gym',
+    gymId: 'home',
+    block: 'Block 1',
+    exclude: ['Dip', 'Pull-up'],
+  }
+  const draft = { ...prefs, goal: 'Muscle', block: 'My week', exclude: ['Dip', 'Deadlift'] }
+  assert.equal(refreshPlanDefaults(draft, prefs, structuredClone(prefs)), draft)
+  const updated = refreshPlanDefaults(draft, prefs, {
+    ...prefs,
+    gymId: undefined,
+    equipment: 'Bodyweight',
+    days: 4,
+    skipSquats: true,
+    exclude: ['Pull-up', 'Barbell row'],
+  })
+  assert.deepEqual(updated, {
+    ...draft,
+    gymId: undefined,
+    equipment: 'Bodyweight',
+    days: 4,
+    skipSquats: true,
+    exclude: ['Deadlift', 'Barbell row'],
+  })
+  const plan = buildPlan(blank(), updated)
+  assert.equal(plan.length, 4)
+  assert.ok(plan.every((d) => !d.exercises.some((m) => /squat|barbell/i.test(m.name))))
 })

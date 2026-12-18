@@ -42,7 +42,6 @@ import { MeasurementActions, type OpenMeasurements } from './MeasurementDialog'
 import './daily.css'
 
 type Kind = Entry['kind']
-type Creator = (kind: Kind) => void
 type JournalProps = Props & {
   openMeasurements: OpenMeasurements
   openVisit: (date: string) => void
@@ -76,6 +75,7 @@ const originLabels = {
   mixed: 'Mixed sources',
 }
 const publicKinds: Kind[] = ['meal', 'activity']
+const shortcuts: Kind[] = ['meal', 'supplement', 'body']
 const listFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 const pretty = (n: number) => listFormat.format(n)
 const localDate = (date: string) => new Date(date + 'T12:00:00')
@@ -178,24 +178,17 @@ function workoutDetails(s: Session, unit: Unit) {
 function Nutrition({
   meals,
   previous,
-  create,
   repeat,
 }: {
   meals: Entry[]
   previous: Entry[]
-  create: Creator
   repeat: (e: Entry) => void
 }) {
   const [more, setMore] = useState(false)
   const incomplete = meals.some((e) => nutrients.some((n) => e[n] === undefined))
   return (
     <section className="panel dj-nutrition">
-      <div className="between">
-        <h2>Nutrition</h2>
-        <button className="btn" onClick={() => create('meal')}>
-          <Plus size={17} /> Meal
-        </button>
-      </div>
+      <h2>Nutrition</h2>
       <div className="dj-totals">
         {nutrients.map((n) => {
           const values = meals.flatMap((e) => (e[n] === undefined ? [] : [e[n]!]))
@@ -227,7 +220,7 @@ function Nutrition({
           <div className="between">
             <span className="eyebrow">Repeat a meal</span>
             {previous.length > 3 && (
-              <button className="dj-text" onClick={() => setMore(!more)}>
+              <button className="dj-text" aria-expanded={more} onClick={() => setMore(!more)}>
                 {more ? 'Show less' : 'Show all'}
               </button>
             )}
@@ -251,7 +244,7 @@ function Nutrition({
         </div>
       ) : (
         <p className="dj-foot muted">
-          Add a meal by photo, ingredients or macros. Recent meals appear here for one-tap repeats.
+          Tap <b>Meal</b> to add a name, photo or nutrition details. Tap a recent meal here to repeat it.
         </p>
       )}
     </section>
@@ -261,28 +254,21 @@ function Nutrition({
 function Supplements({
   items,
   date,
-  create,
   edit,
   quick,
 }: {
   items: Entry[]
   date: string
-  create: Creator
   edit: (e: Entry) => void
   quick: (e: Entry, status: 'taken' | 'skipped') => void
 }) {
   const [more, setMore] = useState(false)
   return (
     <section className="panel">
-      <div className="between">
-        <h2>Supplements</h2>
-        <button className="btn" onClick={() => create('supplement')}>
-          <Plus size={17} /> Item
-        </button>
-      </div>
+      <h2>Supplements</h2>
       {!items.length ? (
         <p className="dj-foot muted">
-          Log an item and its amount once. Next time you can record it here with a tap.
+          Tap <b>Supplement</b> to add an item. Next time, tap <b>Log</b> or <b>Skip</b> here.
         </p>
       ) : (
         <>
@@ -344,7 +330,7 @@ function Supplements({
                     <button
                       className="btn"
                       onClick={() =>
-                        e.amount === undefined || !e.unit
+                        e.amount !== undefined && !e.unit
                           ? edit({
                               ...e,
                               id: e.date === date ? e.id : uid(),
@@ -364,7 +350,7 @@ function Supplements({
             )
           })}
           {items.length > 5 && (
-            <button className="dj-text" onClick={() => setMore(!more)}>
+            <button className="dj-text" aria-expanded={more} onClick={() => setMore(!more)}>
               {more ? 'Show less' : 'Show all ' + items.length}
             </button>
           )}
@@ -543,44 +529,59 @@ export default function Daily({
           </button>
         </div>
       </div>
-      <div className="between dj-date-row">
-        <div className="dj-date-nav">
-          <button className="icon-btn" aria-label="Previous day" onClick={() => go(move(date, -1))}>
-            <ChevronLeft size={19} />
-          </button>
-          <label className="dj-date">
-            <CalendarDays size={17} />
-            <span>
-              {localDate(date).toLocaleDateString(undefined, {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })}
-            </span>
-            <input
-              type="date"
-              aria-label="Select date"
-              value={date}
-              min="0001-01-01"
-              max="9999-12-31"
-              onClick={(event) => {
-                try {
-                  event.currentTarget.showPicker()
-                } catch {
-                  /* Native date control fallback */
-                }
-              }}
-              onChange={(event) => go(event.target.value)}
-            />
-          </label>
-          <button className="icon-btn" aria-label="Next day" onClick={() => go(move(date, 1))}>
-            <ChevronRight size={19} />
+      <div className="between dj-tools">
+        <div className="between dj-date-row">
+          <div className="dj-date-nav">
+            <button className="icon-btn" aria-label="Previous day" onClick={() => go(move(date, -1))}>
+              <ChevronLeft size={19} />
+            </button>
+            <label className="dj-date">
+              <CalendarDays size={17} />
+              <span>
+                {localDate(date).toLocaleDateString(undefined, {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+              </span>
+              <input
+                type="date"
+                aria-label="Select date"
+                value={date}
+                min="0001-01-01"
+                max="9999-12-31"
+                onClick={(event) => {
+                  try {
+                    event.currentTarget.showPicker()
+                  } catch {
+                    /* Native date control fallback */
+                  }
+                }}
+                onChange={(event) => go(event.target.value)}
+              />
+            </label>
+            <button className="icon-btn" aria-label="Next day" onClick={() => go(move(date, 1))}>
+              <ChevronRight size={19} />
+            </button>
+          </div>
+          <button className="btn ghost" disabled={date === day()} onClick={() => go(day())}>
+            Today
           </button>
         </div>
-        <button className="btn ghost" disabled={date === day()} onClick={() => go(day())}>
-          Today
-        </button>
+        <div className="dj-shortcuts" role="group" aria-label={'Log for ' + dateTitle(date)}>
+          {shortcuts
+            .filter((kind) => addKinds.includes(kind))
+            .map((kind) => {
+              const Icon = kinds[kind].icon
+              return (
+                <button className="btn" key={kind} onClick={() => create(kind)}>
+                  <Icon size={17} />
+                  {kind === 'body' ? 'Weight' : kinds[kind].label}
+                </button>
+              )
+            })}
+        </div>
       </div>
       {hidden && (
         <div className="dj-privacy">
@@ -602,7 +603,7 @@ export default function Daily({
       )}
       <div className="dj-columns">
         <div className="dj-stream stack">
-          <Nutrition meals={meals} previous={previous} create={create} repeat={quick} />
+          <Nutrition meals={meals} previous={previous} repeat={quick} />
           {!hidden && <MeasurementActions open={openMeasurements} date={date} />}
           <section className="panel dj-timeline">
             <div className="between">
@@ -661,15 +662,13 @@ export default function Daily({
           </section>
         </div>
         <div className="stack dj-side">
-          {!hidden && (
-            <Supplements items={items} date={date} create={create} edit={setEditing} quick={quick} />
-          )}
+          {!hidden && <Supplements items={items} date={date} edit={setEditing} quick={quick} />}
           <section className="panel">
             <div className="between">
               <h2>Quick log</h2>
               {!hidden && (
                 <button className="gl-link" onClick={() => openProfile(date)}>
-                  Body profile <ChevronRight size={15} />
+                  Profile <ChevronRight size={15} />
                 </button>
               )}
             </div>
@@ -682,13 +681,13 @@ export default function Daily({
                 Cardio / sports
               </button>
               {addKinds
-                .filter((k) => k !== 'meal' && k !== 'supplement')
+                .filter((k) => !shortcuts.includes(k))
                 .map((k) => {
                   const Icon = kinds[k].icon
                   return (
                     <button className="btn" key={k} onClick={() => create(k)}>
                       <Icon size={17} />
-                      {k === 'body' ? 'Weight' : kinds[k].label}
+                      {kinds[k].label}
                     </button>
                   )
                 })}
@@ -823,6 +822,8 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
   const { kind } = e
   const exists = entries.some((x) => x.id === initial.id)
   const meta = kinds[kind]
+  const label =
+    kind === 'body' ? (e.name === 'Body weight' ? 'weight' : 'measurement') : meta.label.toLowerCase()
   function patch(partial: Partial<Entry>) {
     if (kind === 'meal' && !('date' in partial)) hasMealInput.current = true
     set((old) => ({ ...old, ...partial }))
@@ -948,7 +949,7 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
     commit({ ...e, name: e.name.trim() || 'Meal', unit: e.unit?.trim() || undefined, time: dtime })
   }
   return (
-    <Modal title={(exists ? 'Edit ' : 'Add ') + meta.label.toLowerCase()} onClose={onClose}>
+    <Modal title={(exists ? 'Edit ' : 'Add ') + label} onClose={onClose}>
       {kind === 'meal' && (
         <div className="dj-food">
           <FoodPhoto
@@ -1036,11 +1037,17 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
           <div className="dj-field-grid">
             {number(
               'amount',
-              kind === 'sleep' ? 'Duration' : kind === 'body' ? 'Value' : 'Amount',
-              kind === 'body' || kind === 'sleep' || (kind === 'supplement' && e.status !== 'skipped'),
+              kind === 'sleep'
+                ? 'Duration'
+                : kind === 'body'
+                  ? 'Value'
+                  : kind === 'supplement'
+                    ? 'Amount (optional)'
+                    : 'Amount',
+              kind === 'body' || kind === 'sleep',
               kind === 'sleep' ? '7.5' : '',
             )}
-            {text('unit', 'Unit', kind === 'supplement' ? 'g, mg or serving' : '', e.amount !== undefined)}
+            {text('unit', 'Unit', kind === 'supplement' ? 'g, mg, etc.' : '', e.amount !== undefined)}
           </div>
         )}
         {kind === 'lab' && (
@@ -1071,7 +1078,7 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
           </>
         )}
         {kind === 'note' && note}
-        <div className="dj-field-grid">
+        <div className="dj-field-grid dj-dates">
           <label className="field">
             {kind === 'cycle'
               ? 'Start date'
@@ -1115,52 +1122,50 @@ function EntryForm({ initial, entries, onClose, save }: FormProps) {
           )}
         </div>
         {kind !== 'note' && note}
-        {error && (
-          <p className="dj-error" role="alert">
-            {error}
-          </p>
-        )}
-        {confirm === 'duplicate' && (
-          <p className="dj-warning" role="alert">
-            Already recorded as taken on this day. Save a separate entry?
-          </p>
-        )}
-        {confirm === 'delete' ? (
-          <div className="dj-delete">
-            <p>Delete this entry?</p>
-            <div className="row">
-              <button type="button" className="btn" onClick={() => setConfirm(undefined)}>
+        <div className="dj-footer">
+          {error && (
+            <p className="dj-error" role="alert">
+              {error}
+            </p>
+          )}
+          {confirm === 'duplicate' && (
+            <p className="dj-warning" role="alert">
+              Already recorded as taken on this day. Save a separate entry?
+            </p>
+          )}
+          {confirm === 'delete' ? (
+            <div className="dj-delete">
+              <p>Delete this entry?</p>
+              <div className="row">
+                <button type="button" className="btn" onClick={() => setConfirm(undefined)}>
+                  Cancel
+                </button>
+                <button type="button" className="btn danger" onClick={() => commit(initial, true)}>
+                  Delete entry
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="dj-submit">
+              {exists && (
+                <button
+                  className="icon-btn dj-trash"
+                  aria-label="Delete entry"
+                  type="button"
+                  onClick={() => setConfirm('delete')}
+                >
+                  <Trash2 size={18} />
+                </button>
+              )}
+              <button className="btn ghost" type="button" onClick={onClose}>
                 Cancel
               </button>
-              <button type="button" className="btn danger" onClick={() => commit(initial, true)}>
-                Delete entry
+              <button className="btn primary" type="submit">
+                {confirm === 'duplicate' ? 'Save another' : exists ? 'Save changes' : 'Save ' + label}
               </button>
             </div>
-          </div>
-        ) : (
-          <div className="dj-submit">
-            {exists && (
-              <button
-                className="icon-btn dj-trash"
-                aria-label="Delete entry"
-                type="button"
-                onClick={() => setConfirm('delete')}
-              >
-                <Trash2 size={18} />
-              </button>
-            )}
-            <button className="btn ghost" type="button" onClick={onClose}>
-              Cancel
-            </button>
-            <button className="btn primary" type="submit">
-              {confirm === 'duplicate'
-                ? 'Save another'
-                : exists
-                  ? 'Save changes'
-                  : 'Save ' + meta.label.toLowerCase()}
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </form>
     </Modal>
   )

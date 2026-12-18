@@ -24,6 +24,7 @@ test('the saved demo opens as the original 181-workout YAML journal', () => {
 test('a counted set followed by confirmed sets repeats with the right target and no completed sets', () => {
   const log = blank()
   const w = session(starter('lb'), log)
+  w.exercises[0].weight = 135
   w.exercises[0].unmeasured = 1
   applyBatch(w, batchPlan(w, 0))
   delete w.active
@@ -47,6 +48,9 @@ test('a counted set followed by confirmed sets repeats with the right target and
 
 test('a skipped movement remains absent from frequency, volume and measured records', () => {
   const w = session(starter('lb'), blank())
+  w.exercises[1].weight = 95
+  w.exercises[2].weight = 65
+  w.exercises[3].weight = 85
   const rows = batchPlan(w, 'day').rows.filter((row) => row.index !== 0)
   applyBatch(w, { rows, total: 9 })
   delete w.active

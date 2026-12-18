@@ -33,6 +33,7 @@ import Daily from './Daily'
 import Plan from './Plan'
 import Data from './Data'
 import Settings from './Settings'
+import { AiProvider, OpenRouterSetup } from './AiAction'
 import Profile from './Profile'
 import QuickLog from './QuickLog'
 import SessionDetail from './SessionDetail'
@@ -86,7 +87,9 @@ function App() {
     [hasArchive, setArchive] = useState(false),
     [suggestOnOpen, openSuggestion] = useState(false),
     [linked, setLinked] = useState<LinkedFile & { dirty?: boolean }>(),
-    [show, setShow] = useState(false),
+    [show, setShow] = useState<'home' | 'units' | 'openrouter' | undefined>(
+      location.hash === '#openrouter' ? 'openrouter' : undefined,
+    ),
     [help, setHelp] = useState(false),
     [profile, setProfile] = useState(''),
     [view, setView] = useState(''),
@@ -156,6 +159,11 @@ function App() {
         })
         .catch((e) => problem(message(e)))
     const navigate = () => {
+      if (location.hash === '#openrouter') {
+        setShow('openrouter')
+        return
+      }
+      setShow(undefined)
       openSuggestion(false)
       setPage(getPage())
       window.scrollTo(0, 0)
@@ -362,9 +370,20 @@ function App() {
     )
   const active = log.workouts.find((s) => s.active)
   const props = { log, update, toast }
+  const storage = demo
+    ? 'Demo'
+    : status === 'error'
+      ? 'Unsaved'
+      : status === 'busy'
+        ? 'Saving…'
+        : linked?.dirty
+          ? 'Local changes'
+          : linked
+            ? 'File linked'
+            : 'On this device'
   const openProfile = () => setProfile(day())
   return (
-    <>
+    <AiProvider selected={log.settings.aiModel} update={update}>
       <header className="gl-top">
         <div className="gl-width gl-header">
           <button onClick={() => go('Train')} aria-label="Glog home">
@@ -381,30 +400,25 @@ function App() {
           <div className="gl-account">
             <button
               onClick={() => go('Data')}
+              aria-label={'Data · ' + storage}
+              title={storage}
               className={'gl-status ' + (status === 'ready' && !linked?.dirty ? '' : 'warn')}
             >
               <i />
               {safe && !demo && <LockKeyhole size={13} />}
-              <span>
-                {demo
-                  ? 'Demo'
-                  : status === 'error'
-                    ? 'Unsaved'
-                    : status === 'busy'
-                      ? 'Saving…'
-                      : linked?.dirty
-                        ? 'Local changes'
-                        : linked
-                          ? 'File linked'
-                          : 'On this device'}
-              </span>
+              <span>{storage}</span>
             </button>
             <button className="help-open" aria-label="Help" title="Help" onClick={() => setHelp(true)}>
               <CircleHelp size={20} />
               <span>Help</span>
             </button>
-            <button className="icon-btn" aria-label="Settings" onClick={() => setShow(true)}>
-              <Settings2 size={21} />
+            <button
+              className="gl-settings-open"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => setShow('home')}
+            >
+              <Settings2 size={19} /> Settings
             </button>
           </div>
         </div>
@@ -456,7 +470,7 @@ function App() {
             openSession={setView}
             openPlan={() => go('Plan')}
             openData={() => go('Data')}
-            openSettings={() => setShow(true)}
+            openSettings={() => setShow('units')}
             demo={demo ? undefined : swap}
           />
         )}
@@ -530,23 +544,37 @@ function App() {
         />
       )}
       {help && <Help page={page} close={() => setHelp(false)} />}
-      {show && (
-        <Settings
-          {...props}
-          openProfile={openProfile}
-          close={() => setShow(false)}
-          lock={() => {
-            if (status === 'ready') location.reload()
+      {show === 'openrouter' ? (
+        <OpenRouterSetup
+          close={() => {
+            setShow(undefined)
+            history.replaceState(history.state, '', '#' + page.toLowerCase())
           }}
-          hasArchive={hasArchive}
-          onClear={() => changeHistory('clear')}
-          onRestore={() => changeHistory('restore')}
-          protect={protect}
-          encrypted={safe}
-          busy={status !== 'ready'}
-          demo={swap}
-          isDemo={demo}
         />
+      ) : (
+        show && (
+          <Settings
+            {...props}
+            openProfile={openProfile}
+            startAtUnits={show === 'units'}
+            openData={() => {
+              setShow(undefined)
+              go('Data')
+            }}
+            close={() => setShow(undefined)}
+            lock={() => {
+              if (status === 'ready') location.reload()
+            }}
+            hasArchive={hasArchive}
+            onClear={() => changeHistory('clear')}
+            onRestore={() => changeHistory('restore')}
+            protect={protect}
+            encrypted={safe}
+            busy={status !== 'ready'}
+            demo={swap}
+            isDemo={demo}
+          />
+        )
       )}
       {view && <SessionDetail {...props} id={view} start={start} onClose={() => setView('')} />}
       {visitDate && <QuickLog {...props} initialDate={visitDate} onClose={() => setVisitDate('')} />}
@@ -554,7 +582,7 @@ function App() {
       <div role="status" aria-live="polite" className={msg ? 'gl-toast' : ''}>
         {msg}
       </div>
-    </>
+    </AiProvider>
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)

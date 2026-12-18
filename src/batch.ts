@@ -19,6 +19,8 @@ type TimedRow = {
 
 type Plan = { rows: Row[]; total: number; timed?: TimedRow[] }
 
+export type SetInput = { weight?: number; reps?: number }
+
 function remaining(m: Movement) {
   const target = m.target ?? 3
   const counted = m.unmeasured ?? 0
@@ -40,11 +42,7 @@ function issue(m: Movement, reps: number, weight?: number) {
 }
 
 /** Preview only the work still due. A single exercise can use the current steppers. */
-export function batchPlan(
-  w: Session,
-  index: number | 'day',
-  override?: { weight: number; reps: number },
-): Plan {
+export function batchPlan(w: Session, index: number | 'day', override?: SetInput): Plan {
   const rows: Row[] = []
   const timed: TimedRow[] = []
   let total = 0
@@ -57,9 +55,9 @@ export function batchPlan(
     }
     const count = remaining(m)
     if (count === 0) return
-    const values = index !== 'day' && override ? override : m
-    const reps = values.reps ?? 8
-    const weight = m.load === 'bodyweight' ? 0 : values.weight
+    const current = index !== 'day' ? override : undefined
+    const reps = current ? (current.reps ?? NaN) : (m.reps ?? 8)
+    const weight = m.load === 'bodyweight' ? 0 : (current ?? m).weight
     const error = count == null ? 'Check the number of sets.' : issue(m, reps, weight)
     rows.push({ index: i, name: m.name, count: count ?? 0, reps, weight, ...(error ? { error } : {}) })
     total += count ?? 0

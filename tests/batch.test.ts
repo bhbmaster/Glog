@@ -84,6 +84,21 @@ test('log exercise respects the stepper without changing prescribed targets or o
   assert.equal(batchPlan(w, 1, { weight: 42, reps: 12 }).rows[0].weight, 0)
 })
 
+test('cleared inputs cannot reuse a previous weight or reps in Log exercise', () => {
+  const w = session()
+  const before = structuredClone(w)
+  for (const input of [
+    { weight: undefined, reps: 8 },
+    { weight: 80, reps: undefined },
+  ]) {
+    const plan = batchPlan(w, 0, input)
+    assert.ok(plan.rows[0].error)
+    assert.throws(() => applyBatch(w, plan))
+  }
+  assert.equal(batchPlan(w, 1, { reps: 9 }).rows[0].weight, 0)
+  assert.deepEqual(w, before)
+})
+
 test('missing weight and invalid numbers block the full confirmation before any mutations', () => {
   for (const change of [
     { weight: undefined },

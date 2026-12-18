@@ -1,4 +1,4 @@
-import { loggedSeconds, movementKey } from './stats'
+import { loggedSeconds, movementKey, reportedExercises } from './stats'
 import {
   convert,
   newestSession,
@@ -14,7 +14,7 @@ import {
   type Unit,
   type LiftSet,
 } from './model'
-import { loadFor } from './exercises'
+import { catalog, loadFor } from './exercises'
 export function lift(name: string, unit: Unit): Movement {
   const load = loadFor(name)
   return {
@@ -35,7 +35,7 @@ export function starter(unit: Unit): Routine {
     id: 'starter',
     exercises: list.map((name, i) => ({
       ...lift(name, unit),
-      weight: (unit === 'lb' ? [135, 95, 65, 85] : [60, 40, 30, 40])[i],
+      weight: undefined,
       reps: [8, 8, 10, 10][i],
     })),
   }
@@ -43,6 +43,38 @@ export function starter(unit: Unit): Routine {
 // Imported dates use the workout's calendar day, even across time zones.
 export function completedWorkouts(workouts: Session[], through = day()) {
   return workouts.filter((w) => !w.active && w.date <= through)
+}
+
+// Only suggest names for a visit. No load amounts, targets or sets carry over.
+export function visitPicks(log: Log, through = day()) {
+  const { unit, prefer, exclude, skipSquats, pinnedRoutine } = log.settings
+  const key = (name: string) =>
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, ' ')
+  const omit = new Set(exclude?.map(key))
+  const items: Movement[] = []
+  function add(name: string, load = loadFor(name)) {
+    const id = key(name)
+    if (!omit.has(id) && !(skipSquats && /squat/i.test(name))) {
+      items.push({ name: name.trim(), load, unit, sets: [] })
+      omit.add(id)
+    }
+    return items.length === 4
+  }
+  for (const workout of completedWorkouts(log.workouts, through).reverse().sort(newestSession)) {
+    for (const m of reportedExercises(workout)) {
+      if (!m.targetSeconds && add(m.name, m.load ?? 'total')) return items
+    }
+  }
+  for (const name of prefer ?? []) if (add(name)) return items
+  const pinned = log.routines.find((r) => r.id === pinnedRoutine)
+  for (const m of pinned?.exercises ?? []) {
+    if (!m.targetSeconds && add(m.name, m.load ?? 'total')) return items
+  }
+  for (const m of catalog) if (add(m.name, m.load)) break
+  return items
 }
 export function history(log: Log, m: Movement, omit = '') {
   return completedWorkouts(log.workouts)

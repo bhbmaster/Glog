@@ -30,6 +30,7 @@ import {
   estimate,
   goals,
   plannedSets,
+  refreshPlanDefaults,
   routineProgress,
   shortVersion,
 } from './planner'
@@ -136,6 +137,14 @@ function ExerciseList({
 function Generator({ log, update, toast, done }: { done: (id: string) => void } & Props) {
   const [prefs, setPrefs] = useState(() => defaultPrefs(log))
   const [index, setIndex] = useState(0)
+  const defaults = useRef(prefs)
+  useLayoutEffect(() => {
+    const previous = defaults.current
+    const next = defaultPrefs(log)
+    defaults.current = next
+    setPrefs((draft) => refreshPlanDefaults(draft, previous, next))
+    if (previous.days !== next.days) setIndex(0)
+  }, [log])
   const routines = useMemo(() => buildPlan(log, prefs), [log, prefs])
   const pick = Math.min(index, routines.length - 1)
   const r = routines[pick]

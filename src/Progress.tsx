@@ -1023,7 +1023,7 @@ function BodySummary({
       <div className="between">
         <h2>Body stats</h2>
         <button className="pg-link" onClick={openProfile}>
-          {weight || height ? 'Body profile' : 'Add measurements'} <ArrowUpRight size={15} />
+          {weight || height ? 'Profile' : 'Add measurements'} <ArrowUpRight size={15} />
         </button>
       </div>
       {weight || height ? (

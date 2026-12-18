@@ -134,12 +134,12 @@ const tabs: Guide[] = [
       ],
       [
         'Track supplements and cycles',
-        'Choose **Supplement**, enter the item, amount and unit, then select **Taken**, **Skipped** or **Planned**. Repeat recent items with a tap. Use **Cycle** to name a phase with start and optional end dates. Tap a phase to edit it. In **Progress → Timeline**, turn on the phase overlay to compare dates.',
+        'Choose **Supplement** and enter a name. The amount is optional. Add a unit if you enter an amount. Select **Taken**, **Skipped** or **Planned**. Repeat recent items with a tap. Use **Cycle** to name a phase with start and optional end dates. Tap a phase to edit it. In **Progress → Timeline**, turn on the phase overlay to compare dates.',
         'supplements reminders protocol phases',
       ],
       [
         'Track weight, height and sleep',
-        'Use **Quick log → Weight** for one weigh-in. Open **Body profile** in Daily or Settings for height and weight. A dated weight lets Training compare eligible lifts to your weight at the time. For **Sleep**, enter duration and choose the date you woke up.',
+        'Use **Daily → Weight** for one weigh-in. Open **Profile** in Daily or Settings for height and weight. A dated weight lets Training compare eligible lifts to your weight at the time. For **Sleep**, enter duration and choose the date you woke up.',
         'body stats lb kg cm feet inches measurements',
       ],
       [
@@ -245,7 +245,7 @@ const tabs: Guide[] = [
           'Finish your workout. Choose **Data → Export YAML → Full backup**. This includes private entries, so use **Protect with a passphrase**.',
           'Download or share the backup to a private Dropbox, Google Drive or iCloud Drive folder. Wait for the upload.',
           'On the other device, tap **Data → Choose a file**. Pick the latest backup, even if its name ends in .yaml.txt. Unlock it if asked.',
-          'Keep **Merge with my log**. Select **Use file settings** if you want the file’s gyms, goals and pinned routine. Review changes, then tap **Confirm import**.',
+          'Keep **Merge with my log**. Select **Use file settings** to bring over your name, AI model, gyms, goals, visibility and pinned routine. No API key is imported. Review changes, then tap **Confirm import**.',
           'After editing, save a fresh backup before switching back. Glog has no automatic cloud sync.',
         ],
         'sync share transfer move export import PC Android iPhone browser laptop desktop file journal save results devices',
@@ -312,19 +312,25 @@ const settings: Guide = {
   topics: [
     [
       'Save a gym and its equipment',
-      'Open the sliders at the top of Glog. Under **Default gym**, tap **New gym**. Name the location, start from a preset and check the equipment available. Tap **Save gym**. Pick that gym in **Suggest** or **Plan** to tailor exercises. Select it and tap **Edit gym** to update or delete it. Floor exercises are always available.',
+      'Tap **Settings** at the top right. Under **Default gym**, tap **New gym**. Name the location, start from a preset and check the equipment available. Tap **Save gym**. Pick that gym in **Suggest** or **Plan** to tailor exercises. Select it and tap **Edit gym** to update or delete it. Floor exercises are always available.',
       'home hotel gear profile checklist',
     ],
     [
       'Set weight units, bar weight and rest',
-      'Choose lb or kg, enter the empty bar weight for each unit and set rest in seconds. Tap **Save settings**. Existing exercises keep their units. Use **Body profile** for your weight and height.',
+      'In **Settings → Workout defaults**, choose lb or kg, enter empty bar weights, set rest in seconds and pin a saved routine. Tap **Save settings**. Existing exercises keep their units. Use **Profile** for your name, weight and height.',
       'pounds kilograms plate timer default',
     ],
     [
-      'Connect an AI tool for optional imports',
+      'Set goals and favorite exercises',
+      'Open **Settings → Goals & suggestions**. Pick days per week for new plans. The weekly goal follows those days unless you set a separate target for Progress. Choose session length, focus, experience and preferred or excluded lifts. Tap **Save settings**. These choices guide suggestions and leave past workouts alone.',
+      'default time minutes skip squats goals plan exclusions preferences',
+    ],
+    [
+      'Enter and test your OpenRouter API key',
       [
         'Already use ChatGPT, Claude or Gemini? **Quick start** explains how to use those apps without a key. For direct imports, OpenRouter charges separately from your chat plan.',
-        'Open **Settings → AI imports → How to get a key** for sign-up and spending limits. Choose a model, paste your OpenRouter key and tap **Connect**. The key stays in this tab’s memory until you disconnect, leave or reload.',
+        'Tap **Settings → OpenRouter** at the top right. Open **How to get a key** for sign-up and spending limits. Paste the key and choose a model.',
+        'Tap **Test connection** to ask the model for “OK”. The test can use credits and sends no log data. Choose **Connect** or **Replace key** to use the key. Full backups save the model. Your key stays in this tab until you disconnect, leave or reload.',
         'For meals, labs or weight, remove names and identifiers first. Only tap **Send** if you agree to share the selected text or photo and prompt with OpenRouter and the provider serving your model (GPT, Gemini or Claude).',
         'Check the draft against your source before saving. **Copy AI prompt** lets you use another service manually. Copying alone sends nothing.',
       ],
@@ -338,12 +344,12 @@ const settings: Guide = {
     ],
     [
       'Hide private entries or encrypt the log',
-      '**Hide private entries** limits what appears in Daily and Progress. The records remain in your log and full backups. To protect this browser’s copy, choose **Encrypt local log** and save a passphrase of at least 12 characters. Tap **Lock now** or reload to lock. Protect exported files separately. Glog cannot recover lost passphrases.',
+      'Under **Settings → Privacy & storage**, **Hide private entries** limits what appears in Daily and Progress. The records remain in your log and full backups. To protect this browser’s copy, choose **Encrypt local log** and save a passphrase of at least 12 characters. Tap **Lock now** or reload to lock. Protect exported files separately. Glog cannot recover lost passphrases.',
       'private mode privacy password security unlock encryption',
     ],
     [
       'Clear workout history and undo it',
-      'Export a full backup first. **Clear workout history** removes completed workouts, visits and logged activities. Your active workout, routines, health records, settings and imported recaps stay. **Restore history** adds back missing records once on this device and keeps newer edits. Clearing again or changing local encryption removes the undo copy.',
+      'Export a full backup first. In **Settings → Privacy & storage**, **Clear workout history** removes completed workouts, visits and logged activities. Your active workout, routines, health records, settings and imported recaps stay. **Restore history** adds back missing records once on this device and keeps newer edits. Clearing again or changing local encryption removes the undo copy.',
       'delete erase reset start over recover',
     ],
   ],

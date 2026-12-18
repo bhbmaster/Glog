@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { useState, useRef, useEffect, useMemo, type Ref } from 'react'
 import {
   ArrowRight,
   Check,
@@ -67,7 +67,7 @@ import BatchLog, { type Confirmation } from './BatchLog'
 import QueueList from './QueueList'
 import TimedCard from './TimedCard'
 import { complete, nextExercise, saveRoutine, type Queue } from './queue'
-import { applyBatch, batchSummary } from './batch'
+import { applyBatch, batchSummary, type SetInput } from './batch'
 import Today from './Today'
 import LiftGuide from './LiftGuide'
 import { recordHint } from './lastSet'
@@ -117,13 +117,15 @@ function NumberStep({
   name,
   value,
   onChange,
+  inputRef,
   step,
   min = 0,
   max = 100000,
 }: {
   name: string
-  value: number
-  onChange: (n: number) => void
+  value: number | undefined
+  onChange: (n: number | undefined) => void
+  inputRef: Ref<HTMLInputElement>
   step: number
   min?: number
   max?: number
@@ -137,18 +139,20 @@ function NumberStep({
         <button
           type="button"
           aria-label={'Decrease ' + name}
-          onClick={() => apply(value - step)}
-          disabled={value <= min}
+          onClick={() => apply((value ?? min) - step)}
+          disabled={value == null || value <= min}
         >
           <Minus size={22} />
         </button>
         <input
+          ref={inputRef}
           aria-label={name}
           type="text"
           inputMode={min === 1 ? 'numeric' : 'decimal'}
-          value={raw ?? value}
+          placeholder="—"
+          value={raw ?? value ?? ''}
           onFocus={(e) => {
-            input(String(value))
+            input(e.target.value)
             e.target.select()
           }}
           onClick={(e) => e.currentTarget.select()}
@@ -156,7 +160,8 @@ function NumberStep({
             const str = e.target.value.replace(',', '.')
             if (/^[0-9]{0,6}(\.[0-9]{0,3})?$/.test(str)) {
               input(str)
-              if (str && Number.isFinite(+str)) apply(min === 1 ? Math.floor(+str) : +str)
+              if (!str || str === '.') onChange(undefined)
+              else apply(min === 1 ? Math.floor(+str) : +str)
             }
           }}
           onBlur={() => input(null)}
@@ -164,8 +169,8 @@ function NumberStep({
         <button
           type="button"
           aria-label={'Increase ' + name}
-          onClick={() => apply(value + step)}
-          disabled={value >= max}
+          onClick={() => apply((value ?? 0) + step)}
+          disabled={value != null && value >= max}
         >
           <Plus size={22} />
         </button>
@@ -395,18 +400,32 @@ export default function Train({
   function lastReps(exercise?: Movement) {
     return exercise?.sets.findLast((s) => s.type !== 'warmup')?.reps ?? exercise?.reps ?? 8
   }
-  const [weight, weigh] = useState(m?.weight ?? 0),
-    [reps, count] = useState(lastReps(m)),
+  const [weight, weigh] = useState(m?.weight),
+    [reps, count] = useState<number | undefined>(lastReps(m)),
     [warmup, warm] = useState(false),
     [details, extra] = useState<Details>({}),
     [editing, edit] = useState<LiftSet>()
   const [undo, revert] = useState<{ before: Session; id: string; set: LiftSet; name: string }>()
   const guard = useRef(0)
-  const key = [w.id, idx, m?.name, m?.load, m?.unit, m?.reps, m?.weight, m?.sets.length, lastReps(m)].join(
+  const weightField = useRef<HTMLInputElement>(null)
+  const repsField = useRef<HTMLInputElement>(null)
+  const setWeight = m?.load === 'bodyweight' ? 0 : weight
+  const needsWeight = setWeight == null || (m?.load !== 'bodyweight' && m?.weight !== 0 && setWeight === 0)
+  const missing = needsWeight ? 'weight' : reps == null ? 'reps' : undefined
+  const setLabel =
+    !m || needsWeight || reps == null
+      ? ''
+      : m.load === 'bodyweight'
+        ? reps + ' reps'
+        : nfmt(setWeight) + ' ' + m.unit + ' × ' + reps
+  // Settings updates rebuild a preview with a fresh session ID. Keep the
+  // values typed for this lift unless the actual workout or targets change.
+  const source = active ? 'workout/' + active.id : 'preview/' + (base?.id ?? 'starter')
+  const key = [source, idx, m?.name, m?.load, m?.unit, m?.reps, m?.weight, m?.sets.length, lastReps(m)].join(
     '/',
   )
   const reset = () => {
-    weigh(m?.weight ?? 0)
+    weigh(m?.weight)
     count(lastReps(m))
     warm(false)
     extra({})
@@ -606,14 +625,16 @@ export default function Train({
   }
   const submit = () => {
     if (!m || w.pausedAt || Date.now() - guard.current < 630) return
-    if (weight === 0 && m.load !== 'bodyweight' && m.weight == null) {
-      toast('Enter a starting weight or choose Bodyweight')
+    if (needsWeight || reps == null) {
+      const input = needsWeight ? weightField.current : repsField.current
+      input?.focus()
+      input?.select()
       return
     }
     guard.current = Date.now()
     const set: LiftSet = {
       id: uid(),
-      weight: m.load === 'bodyweight' ? 0 : weight,
+      weight: setWeight,
       reps,
       time: iso(),
       type: warmup ? 'warmup' : 'work',
@@ -745,7 +766,7 @@ export default function Train({
     edit(s)
     modal('details')
   }
-  const onWeight = (n: number) => {
+  const onWeight = (n: number | undefined) => {
     if (details.watts != null) extra({ ...details, watts: undefined, note: cleanNote(details.note) })
     weigh(n)
   }
@@ -754,10 +775,11 @@ export default function Train({
     if (active) openSession(active.id)
   }
   const beginCurrent = () => {
-    restoring.current = !!m && m.weight !== weight && (m.weight != null || !!weight)
-    change((x) => {
+    const weighted = !!m && !m.targetSeconds && m.load !== 'bodyweight'
+    const startWeight = needsWeight ? undefined : weight
+    restoring.current = change((x) => {
       x.current = idx
-      if (m && !m.targetSeconds && (m.weight != null || weight)) x.exercises[idx].weight = weight
+      if (weighted) x.exercises[idx].weight = startWeight
     })
   }
   const begin = (r: Routine | Session) => {
@@ -844,8 +866,8 @@ export default function Train({
               <button className="btn t-suggest" aria-label="Suggest workout" onClick={() => modal('today')}>
                 <WandSparkles size={16} /> Suggest<span> workout</span>
               </button>
-              <button className="btn primary t-start" aria-label="Start workout" onClick={beginCurrent}>
-                <Play size={16} fill="currentColor" /> Start<span> workout</span>
+              <button className="btn primary t-start" aria-label="Start workout timer" onClick={beginCurrent}>
+                <Timer size={16} /> Start<span> timer</span>
               </button>
             </>
           )}
@@ -892,7 +914,7 @@ export default function Train({
         <div className="t-focus">
           {m?.targetSeconds ? (
             <TimedCard
-              key={[w.id, idx, m.name, m.targetSeconds, m.completedSeconds].join('/')}
+              key={[source, idx, m.name, m.targetSeconds, m.completedSeconds].join('/')}
               movement={m}
               paused={!!w.pausedAt}
               resume={pause}
@@ -938,18 +960,23 @@ export default function Train({
                   </button>
                 </div>
               </div>
-              {m.weight == null && weight === 0 && m.load !== 'bodyweight' ? (
-                <div className="t-line">
-                  {m.load === 'each'
-                    ? 'Enter weight per dumbbell and reps per arm'
-                    : m.load === 'assisted'
-                      ? 'Enter the assistance shown on the machine'
-                      : m.load === 'added'
-                        ? 'Enter only the added weight'
-                        : 'Choose your starting weight below'}
+              {needsWeight ? (
+                <div className="t-line t-first">
+                  <span>
+                    {m.load === 'each'
+                      ? 'Enter weight per dumbbell and reps per arm'
+                      : m.load === 'assisted'
+                        ? 'Enter the assistance shown on the machine'
+                        : m.load === 'added'
+                          ? 'Enter only the added weight'
+                          : warmup || w.pausedAt
+                            ? 'Enter the weight you lifted'
+                            : 'Enter the weight you lifted or tap Count only'}
+                  </span>
+                  {!active && <small>The first set starts the timer automatically.</small>}
                 </div>
               ) : barbell(m) ? (
-                <Bar move={m} weight={weight} settings={log.settings} />
+                <Bar move={m} weight={setWeight} settings={log.settings} />
               ) : (
                 <div className="t-line">
                   <Dumbbell size={25} />
@@ -963,9 +990,10 @@ export default function Train({
                   submit()
                 }}
               >
-                <div className={'t-inputs ' + (m.load === 'bodyweight' ? 'single' : '')}>
+                <div key={key} className={'t-inputs ' + (m.load === 'bodyweight' ? 'single' : '')}>
                   {m.load !== 'bodyweight' && (
                     <NumberStep
+                      inputRef={weightField}
                       name={
                         (m.load === 'each'
                           ? 'Each'
@@ -983,7 +1011,15 @@ export default function Train({
                       step={m.step || (m.unit === 'kg' ? 2.5 : 5)}
                     />
                   )}
-                  <NumberStep name="Reps" step={1} min={1} max={10000} value={reps} onChange={count} />
+                  <NumberStep
+                    inputRef={repsField}
+                    name="Reps"
+                    step={1}
+                    min={1}
+                    max={10000}
+                    value={reps}
+                    onChange={count}
+                  />
                 </div>
                 <div className="between t-options">
                   <button
@@ -1020,19 +1056,18 @@ export default function Train({
                       )}
                     </button>
                     <button className="tq-extra" type="submit">
-                      <Plus size={16} /> Log extra set ·{' '}
-                      {m.load !== 'bodyweight' && nfmt(weight) + ' ' + m.unit + ' × '}
-                      {reps}
-                      {m.load === 'bodyweight' && ' reps'}
+                      <Plus size={16} />{' '}
+                      {missing ? 'Enter ' + missing + ' for extra set' : 'Log extra set · ' + setLabel}
                     </button>
                   </>
+                ) : missing ? (
+                  <button className="btn primary t-submit" type="submit">
+                    <PencilLine size={19} /> Enter {missing}
+                  </button>
                 ) : (
                   <button className="btn primary t-submit">
                     <Check size={21} strokeWidth={2.5} /> Log {warmup ? 'warm-up' : 'set'} <span>·</span>{' '}
-                    {m.load !== 'bodyweight' &&
-                      (m.weight == null && weight === 0 ? '—' : nfmt(weight)) + ' ' + m.unit + ' × '}
-                    {reps}
-                    {m.load === 'bodyweight' ? ' reps' : ''}
+                    {setLabel}
                   </button>
                 )}
               </form>
@@ -1094,7 +1129,7 @@ export default function Train({
                     </span>
                     <Undo2 size={15} /> Undo
                   </button>
-                ) : (
+                ) : active || !needsWeight ? (
                   <span>
                     {active
                       ? n
@@ -1102,7 +1137,7 @@ export default function Train({
                         : 'Ready for set 1'
                       : 'First set starts the clock'}
                   </span>
-                )}
+                ) : null}
               </div>
               {rest > 0 && (
                 <div className="t-restline">
@@ -1442,7 +1477,9 @@ export default function Train({
       )}
       {dialog === 'details' && (
         <SetForm
-          initial={editing || { id: 'draft', weight, reps, ...details, type: warmup ? 'warmup' : 'work' }}
+          initial={
+            editing || { id: 'draft', weight: setWeight, reps, ...details, type: warmup ? 'warmup' : 'work' }
+          }
           move={m}
           editing={!!editing}
           close={close}
@@ -1572,7 +1609,7 @@ function SetForm({
   close,
   save,
 }: {
-  initial: LiftSet
+  initial: Omit<LiftSet, keyof SetInput> & SetInput
   move: Movement
   editing: boolean
   close: () => void
@@ -1586,12 +1623,15 @@ function SetForm({
         className="stack"
         onSubmit={(e) => {
           e.preventDefault()
+          const weight = move.load === 'bodyweight' ? 0 : s.weight
+          if (weight == null || s.reps == null) return
           save({
             ...s,
+            weight,
+            reps: s.reps,
             ...(editing && (initial.weight !== s.weight || initial.reps !== s.reps || initial.type !== s.type)
               ? { planned: undefined }
               : {}),
-            ...(move.load === 'bodyweight' ? { weight: 0 } : {}),
           })
         }}
       >

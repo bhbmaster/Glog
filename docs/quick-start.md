@@ -10,9 +10,9 @@
 
 **No Glog login needed.** Use Chrome on both devices. Tabs are at the bottom on iPhone and at the top on a computer. Already logging elsewhere? Import your latest backup first.
 
-1. Check lb or kg in **Settings** (sliders at the top). In **Train**, select a lift or tap **Browse all**.
-2. Set your own weight and reps. Tap **Log set** after each set, then **Next** when it appears or pick another lift. End with **Finish → Finish workout**. For attendance alone, use **Log a visit → Save visit**.
-3. In **Daily**, pick a date and tap **Meal**, **Weight** or **Add entry**. See charts in **Progress → Training** or **Timeline**.
+1. Open **Settings** at the top right. Check lb or kg in **Workout defaults**. **Profile** lets you add your name, weight and height. You can skip setup.
+2. In **Train**, use the lift shown or tap **Browse all**. Enter weight and reps, then tap **Log set**. The first set starts the timer. Tap **Count only** to skip numbers. End with **Finish → Finish workout**. For attendance alone, use **Log a visit → Save visit**.
+3. In **Daily**, tap **Meal**, **Supplement** or **Weight**. You can save a meal or supplement by name alone. Next time, tap a recent meal or tap **Log** beside a supplement. Check your charts in **Progress**.
 
 ## Set up Dropbox once
 
@@ -42,7 +42,7 @@ After computer edits, send a fresh backup before logging on your phone.
 
 **Log each event once.** A full backup skips identical records by ID. Logging the same workout separately creates two IDs and counts twice.
 
-1. Choose **Unlock and preview** if asked. Keep **Merge with my log**. Select **Use file settings** if offered to match gyms, units, goals and the pinned routine.
+1. Choose **Unlock and preview** if asked. Keep **Merge with my log**. Select **Use file settings** if offered to match your name, AI model, units, gyms, goals, privacy and pinned routine. This never imports a key.
 2. Check counts and changes. If both devices changed, first save separate backups, then reopen the import. See **If copies disagree** below.
 3. Tick any required confirmation and tap **Confirm import**. Check **Progress → History** or **Daily** before logging again. If you see **No changes to import**, check for skipped edits.
 
@@ -78,5 +78,6 @@ Optional. OpenRouter connects Glog to GPT, Claude or Gemini. An **API key** is a
 1. On [OpenRouter](https://openrouter.ai/), choose **Sign up** or **Sign in**. Use the same sign-in method next time. Check [Credits](https://openrouter.ai/settings/credits) and add funds if needed.
 2. Open [API keys](https://openrouter.ai/settings/keys) → **Create**. Name it **Glog**. Keep **Owner → Me**. Set a small [credit limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key), such as $1, with reset **N/A** for a one-time allowance. A running request can exceed the limit.
 3. Tap **Create**. Save the **sk-or-** key in a password manager immediately. It’s shown once. Never share it in chat.
-4. In Glog, open **Settings → AI imports**. Choose a model, paste the key into **OpenRouter API key** and tap **Connect**. The key stays in this tab only. Paste it again after a reload or on another device.
-5. For a test, open **Daily → Meal → Photo or ingredients → Describe a meal**. Type “one banana”. **Send text** shares it with OpenRouter and a model provider and uses credits. Check the draft. Close without saving to skip logging the test.
+4. In Glog, tap **Settings → OpenRouter** at the top right. Paste the key into **OpenRouter API key** and choose a model. **Test connection** asks for “OK” and may use credits. It sends no journal data.
+5. Tap **Connect** or **Replace key**. Glog saves the model in your full backup. The key stays in this tab until you disconnect, leave or reload. Paste it again on your other device.
+6. Try **Daily → Meal → Photo or ingredients → Describe a meal**. Enter “one banana” and tap **Send text**. This shares the description and prompt with OpenRouter and a model provider and uses credits. Review before saving.

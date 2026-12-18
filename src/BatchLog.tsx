@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { day, type Session } from './model'
-import { batchPlan, batchSummary, reviewRows, selectBatch } from './batch'
+import { batchPlan, batchSummary, reviewRows, selectBatch, type SetInput } from './batch'
 import Modal from './Modal'
 import { loadNames } from './picker'
 import './batch.css'
@@ -16,7 +16,7 @@ type Options = {
   workout: Session
   running: boolean
   target: number | 'day'
-  override?: { weight: number; reps: number }
+  override?: SetInput
   duplicate: (date: string) => boolean
   onSave: (data: Confirmation) => boolean
   close: () => void

@@ -53,3 +53,27 @@
   margin: 0 0 12px;
   color: var(--muted);
 }
+
+.ai-setup {
+  gap: 13px;
+}
+.ai-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.ai-check [role='status']:empty {
+  display: none;
+}
+.ai-check [role='status'] {
+  color: var(--blue);
+}
+.ai-success {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--green);
+}
+.ai-check .btn {
+  padding-inline: 10px;
+}

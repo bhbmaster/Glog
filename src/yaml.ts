@@ -1,4 +1,5 @@
 import { isAlias, isMap, isScalar, isSeq, Lexer, parseDocument } from 'yaml'
+import { containsApiKey, models } from './aiRequest'
 import { equipmentGroups } from './equipment'
 import { loadFor } from './exercises'
 import { publicWorkouts } from './sample'
@@ -365,12 +366,28 @@ const report: Reader<AnnualReport> = (v, p) => {
 }
 const gearItem = choices(...equipmentGroups.flatMap((g) => g.items))
 const gym = fields<GymProfile>({ id, name: text(60, true), gear: list(gearItem) })
+const displayName: Reader<string> = (value, path) => {
+  const name = text(60, true)(typeof value === 'string' ? value.trim() : value, path)
+  if (/[\x00-\x1f\x7f]/.test(name)) bad(path, 'Use a single line for the name.')
+  if (containsApiKey(name)) bad(path, 'Remove the API key from your display name.')
+  return name
+}
+const aiModel: Reader<string | undefined> = (value, path) => {
+  const model = text(128, true)(value, path)
+  if (containsApiKey(model)) bad(path, 'Remove the API key from the model ID.')
+  if (models.some((m) => m.id === model)) return model
+  // A retired model must never lock someone out of an older journal.
+  if (/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/i.test(model)) return undefined
+  bad(path, 'Use a model ID in provider/model format.')
+}
 const defaults = blank().settings
 const settings = fields<Settings>({
   unit: fallback(unit, defaults.unit),
   rest: fallback(number(0, 86400), defaults.rest),
   barLb: fallback(weight, defaults.barLb),
   barKg: fallback(weight, defaults.barKg),
+  displayName: opt(displayName),
+  aiModel: opt(aiModel),
   goal: info,
   days: opt(number(1, 7, true)),
   minutes: opt(number(1, 1440)),
@@ -386,6 +403,9 @@ const settings = fields<Settings>({
   pinnedRoutine: opt(id),
   weeklyGoal: opt(number(1, 7, true)),
 })
+export function normalizedSettings(input: Settings) {
+  return settings(input, 'settings')
+}
 const deleted: Reader<Log['deleted']> = (v, p) => {
   const out: Log['deleted'] = {}
   const items = Object.entries(object(v === undefined ? {} : v, p))

@@ -99,6 +99,13 @@
   color: var(--muted);
   padding: 24px 0;
 }
+.t-line.t-first {
+  flex-direction: column;
+  text-align: center;
+  gap: 4px;
+  padding: 16px 0;
+  font-size: 14px;
+}
 .t-inputs {
   display: grid;
   grid-template-columns: 1fr 1fr;

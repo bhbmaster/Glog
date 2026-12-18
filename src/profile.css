@@ -71,6 +71,11 @@
 .pf-form [role='alert'] {
   color: var(--red);
 }
+@media (max-width: 355px) {
+  .pf-date {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 380px) {
   .pf-latest > div {
     padding: 10px;

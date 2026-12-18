@@ -1,0 +1,137 @@
+.gl-settings-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+}
+.gl-settings-open svg,
+.gl-settings-open:hover {
+  color: var(--blue);
+}
+.gl-account .gl-status {
+  min-height: 44px;
+  min-width: 30px;
+  justify-content: center;
+}
+.gl-account .help-open {
+  min-width: 40px;
+  justify-content: center;
+}
+@media (min-width: 741px) and (max-width: 1030px), (max-width: 405px) {
+  .gl-header .gl-status span,
+  .gl-header .help-open span {
+    display: none;
+  }
+  .gl-header .gl-account {
+    gap: 4px;
+  }
+}
+@media (max-width: 785px) and (min-width: 741px) {
+  .gl-header .gl-nav {
+    gap: 6px;
+  }
+  .gl-header .gl-nav button {
+    padding-inline: 1px;
+    gap: 4px;
+  }
+}
+@media (max-width: 330px) {
+  .gl-header .gl-account {
+    gap: 0;
+  }
+}
+@media (min-width: 365px) and (max-width: 405px) {
+  .gl-header .gl-status.warn span {
+    display: inline;
+  }
+}
+.gl-header .gl-status span {
+  max-width: 103px;
+}
+.gs-menu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.gs-menu section {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  overflow: hidden;
+}
+.gs-menu .gl-profile {
+  display: flex;
+  width: 100%;
+  min-height: 62px;
+  padding: 10px 13px;
+  font-size: 15px;
+  font-weight: 600;
+  border: 0;
+  border-radius: 0;
+}
+.gs-menu .gl-profile + .gl-profile {
+  border-top: 1px solid #303b4b;
+}
+.gs-menu .gl-profile:focus-visible {
+  outline-offset: -3px;
+}
+.gs-menu .gl-profile span {
+  min-width: 0;
+}
+.gs-menu .gl-profile small {
+  margin-top: 1px;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+.gs-menu .gl-profile svg:last-child {
+  color: var(--muted);
+}
+.gs-menu > .gl-link {
+  min-height: 44px;
+  justify-self: center;
+}
+.gs-form .muted {
+  font-size: 13px;
+}
+.gs-goals .gl-grid2,
+.gs-goals .tdy-grid {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+.gs-form .tdy-grid {
+  margin-top: 0;
+  gap: 12px;
+}
+.gs-form .tdy-check {
+  font-size: 14px;
+}
+.gs-form .tdy-check input {
+  height: 19px;
+  width: 19px;
+}
+.gs-save {
+  display: grid;
+  gap: 8px;
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding-block: 10px;
+  margin-bottom: -10px;
+  border-top: 1px solid var(--line);
+}
+.gs-save [role='alert'] {
+  color: var(--red);
+}
+@media (max-width: 370px) {
+  .gs-menu .gl-profile {
+    gap: 9px;
+    padding: 9px 11px;
+  }
+  .gs-form .gl-grid2,
+  .gs-form .tdy-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
