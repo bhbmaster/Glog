@@ -1,4 +1,5 @@
 import { convert, day, type Entry, type Movement, type Session, type Unit } from './model'
+import { shift } from './stats'
 
 function reading(e: Entry): e is Entry & { amount: number } {
   return (
@@ -67,6 +68,37 @@ export function latestBody(entries: Entry[], onDate = day(), throughTime?: strin
     }
   }
   return latest
+}
+
+type WeightWeek = { days: number; mean?: number }
+
+// End on the latest weigh-in, even if it was weeks ago. Match the timeline's
+// last reading per day so repeated readings never give one date extra weight.
+export function weightWeeks(entries: Entry[], unit: Unit): { current: WeightWeek; previous: WeightWeek } {
+  const end = latestBody(entries).weight?.date
+  if (!end) return { current: { days: 0 }, previous: { days: 0 } }
+  const start = shift(end, -13)
+  const split = shift(end, -6)
+  const byDay = new Map<string, Entry[]>()
+  for (const entry of entries) {
+    if (entry.kind !== 'body' || entry.date < start || entry.date > end) continue
+    const readings = byDay.get(entry.date)
+    if (readings) readings.push(entry)
+    else byDay.set(entry.date, [entry])
+  }
+  const current: number[] = []
+  const previous: number[] = []
+  for (const [date, readings] of byDay) {
+    const last = latestBody(readings).weight
+    if (!last) continue
+    const week = date >= split ? current : previous
+    week.push(weightIn(last, unit)!)
+  }
+  const summary = (values: number[]): WeightWeek =>
+    values.length
+      ? { days: values.length, mean: values.reduce((sum, n) => sum + n, 0) / values.length }
+      : { days: 0 }
+  return { current: summary(current), previous: summary(previous) }
 }
 
 /** Compare only external total or paired loads with a weigh-in known at the workout. */

@@ -18,8 +18,18 @@ Choose **Settings → Open 3-year demo** for a separate tab with fictional worko
 **No Glog login needed.** Use Chrome on both devices. Tabs are at the bottom on iPhone and at the top on a computer. Already logging elsewhere? Import your latest backup first.
 
 1. Open **Settings** at the top right. Check lb or kg in **Workout defaults**. **Profile** lets you add your name, weight and height. You can skip setup.
-2. In **Train**, use the lift shown or tap **Browse all**. Enter weight and reps, then tap **Log set**. The first set starts the timer. Tap **Count only** to skip numbers. End with **Finish → Finish workout**. For attendance alone, use **Log a visit → Save visit**.
+2. In **Train**, use the lift shown or tap **Browse all 221** and search by name or muscle, such as **quads**. Enter weight and reps, then tap **Log set**. The first set starts the timer. Tap **Count only** to skip numbers. End with **Finish → Finish workout**. For attendance alone, use **Log a visit → Save visit**.
 3. In **Daily**, tap **Meal**, **Supplement** or **Weight**. You can save a meal or supplement by name alone. Next time, tap a recent meal or tap **Log** beside a supplement. Check your charts in **Progress**.
+
+## Read your charts
+
+Open **Progress**. Charts appear as you log data. Try the 3-year demo to see them filled in.
+
+1. Under **Year → Year over year**, pick a metric and tap a month to compare the same dates across years. **All changes** shows the differences in one list.
+2. Under **Recovery**, choose **Volume** or **Sets**. Tap a muscle to see its estimated workload and top exercises.
+3. In **Timeline → Trends**, pick two measures and tap a date to line them up. Scroll to **Body stats** for your 7-day average weight.
+4. In **Timeline**, check **Food**, **Supplements** or **Labs** for details. In **Supplements**, pick an item marked **Taken** and tap **Compare with training**.
+5. To mark a phase, use **Daily → Add entry → Cycle** and name it, for example **PCT**. Select **Highlight → Cycles & phases** in **Training**, **Timeline → Trends** or **Timeline → Labs**. Matching dates alone can’t explain a change.
 
 ## Set up Dropbox once
 

@@ -1,8 +1,20 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { ChevronRight, Info } from 'lucide-react'
-import { day, type Log } from './model'
-import { dateText } from './Plot'
+import { day, type Log, type Movement } from './model'
+import Plot, { dateText, number } from './Plot'
+import LiftGuide from './LiftGuide'
+import {
+  loadRanges,
+  muscleLoad,
+  muscleTrend,
+  muscleExercises,
+  type MuscleLoad,
+  type LoadReport,
+  type LoadMetric,
+  type LoadRange,
+} from './muscleLoad'
 import { recovery, type Muscle, type RecoveryRow } from './recovery'
+import { movementKey } from './stats'
 import './recovery.css'
 
 type Props = { log: Log; today?: string; compact?: boolean; suggest?: () => void }
@@ -121,17 +133,32 @@ const back: Region[] = [
   ],
 ]
 
-function Figure({
-  rear,
-  rows,
-  selected,
-  select,
-}: {
-  rear: boolean
-  rows: Map<Muscle, RecoveryRow>
+type AtlasProps = {
+  rows: Map<Muscle, { level: number; label: string }>
+  bands: typeof bands
   selected?: Muscle
   select: (muscle: Muscle) => void
-}) {
+}
+function Atlas(props: AtlasProps) {
+  return (
+    <div className="rm-atlas">
+      <div className="rm-figures">
+        <Figure rear={false} {...props} />
+        <Figure rear {...props} />
+      </div>
+      <div className="rm-key">
+        {props.bands.map((b) => (
+          <span key={b.name}>
+            <i style={{ background: b.color }} />
+            {b.name}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Figure({ rear, rows, selected, select, bands }: AtlasProps & { rear: boolean }) {
   const prefix = useId().replace(/:/g, '') + '-muscle'
   return (
     <div className="rm-figure">
@@ -171,10 +198,10 @@ function Figure({
                   key={name}
                   className={'rm-muscle' + (selected === name ? ' rm-chosen' : '')}
                   d={d}
-                  fill={'url(#' + prefix + level(row) + ')'}
+                  fill={'url(#' + prefix + row.level + ')'}
                   onClick={() => select(name)}
                 >
-                  <title>{label(row)}</title>
+                  <title>{row.label}</title>
                 </path>
               )
             })}
@@ -272,6 +299,8 @@ export default function Recovery({ log, today = day(), compact = false, suggest 
   const rows = useMemo(() => recovery(log, today), [log, today])
   const lookup = new Map(rows.map((r) => [r.muscle, r]))
   const [picked, select] = useState<Muscle>()
+  const [mode, setMode] = useState<'recovery' | LoadMetric>('recovery')
+  const [range, setRange] = useState<LoadRange>('4wk')
   const trained = rows.filter((r) => r.daysAgo != null)
   const selected = picked ? lookup.get(picked) : trained.sort((a, b) => a.score - b.score)[0]
   const side = useRef<HTMLDivElement>(null)
@@ -280,91 +309,358 @@ export default function Recovery({ log, today = day(), compact = false, suggest 
     // On a phone the details can sit below the bottom navigation.
     requestAnimationFrame(() => side.current?.firstElementChild?.scrollIntoView({ block: 'nearest' }))
   }
-  const props = { rows: lookup, selected: selected?.muscle, select: inspect }
+  const atlas = new Map(rows.map((r) => [r.muscle, { level: level(r), label: label(r) }]))
   return (
-    <section aria-label="Muscle recovery estimate" className={compact ? 'rm-map rm-compact' : 'rm-map panel'}>
+    <section
+      aria-label={mode === 'recovery' ? 'Muscle recovery estimate' : 'Muscle ' + mode}
+      className={compact ? 'rm-map rm-compact' : 'rm-map panel'}
+    >
       {!compact && (
-        <div className="between rm-head">
-          <div>
-            <h2>Muscle recovery</h2>
-            <p>
-              {today === day() ? 'Last 7 days' : '7 days through ' + dateText(today, true)} · Tap a muscle for
-              details
-            </p>
-          </div>
-          {suggest && (
-            <button type="button" className="btn" onClick={suggest}>
-              Suggest workout <ChevronRight size={16} />
+        <div className="rm-toggle" role="group" aria-label="Muscle map">
+          {(['recovery', 'volume', 'sets'] as const).map((m) => (
+            <button type="button" key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
+              {{ recovery: 'Recovery', volume: 'Volume', sets: 'Sets' }[m]}
             </button>
-          )}
+          ))}
         </div>
       )}
-      <div className="rm-layout">
-        <div className="rm-atlas">
-          <div className="rm-figures">
-            <Figure rear={false} {...props} />
-            <Figure rear {...props} />
-          </div>
-          <div className="rm-key">
-            {bands.map((b) => (
-              <span key={b.name}>
-                <i style={{ background: b.color }} />
-                {b.name}
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="rm-side" ref={side}>
-          {selected ? (
-            <Details row={selected} rows={rows} select={select} compact={compact} />
-          ) : (
-            <div className="rm-detail">
-              <h3>No recent muscle data</h3>
-              <p className="rm-sources">
-                Log an exercise or activity by name to start the map. A visit alone still counts toward
-                attendance.
-              </p>
+      {mode !== 'recovery' ? (
+        <LoadView
+          log={log}
+          today={today}
+          metric={mode}
+          range={range}
+          setRange={setRange}
+          picked={picked}
+          select={inspect}
+          side={side}
+        />
+      ) : (
+        <>
+          {!compact && (
+            <div className="between rm-head">
+              <div>
+                <h2>Muscle recovery</h2>
+                <p>
+                  {today === day() ? 'Last 7 days' : '7 days through ' + dateText(today, true)} · Tap a muscle
+                  for details
+                </p>
+              </div>
+              {suggest && (
+                <button type="button" className="btn" onClick={suggest}>
+                  Suggest workout <ChevronRight size={16} />
+                </button>
+              )}
             </div>
           )}
-          {!compact && (
-            <div role="group" aria-label="Recovery by muscle" className="rm-list">
-              {rows.map((r) => (
+          <div className="rm-layout">
+            <Atlas rows={atlas} bands={bands} selected={selected?.muscle} select={inspect} />
+            <div className="rm-side" ref={side}>
+              {selected ? (
+                <Details row={selected} rows={rows} select={select} compact={compact} />
+              ) : (
+                <div className="rm-detail">
+                  <h3>No recent muscle data</h3>
+                  <p className="rm-sources">
+                    Log an exercise or activity by name to start the map. A visit alone still counts toward
+                    attendance.
+                  </p>
+                </div>
+              )}
+              {!compact && (
+                <div role="group" aria-label="Recovery by muscle" className="rm-list">
+                  {rows.map((r) => (
+                    <button
+                      type="button"
+                      key={r.muscle}
+                      aria-label={label(r)}
+                      aria-pressed={r === selected}
+                      style={{ '--tint': bands[level(r)].color } as React.CSSProperties}
+                      onClick={() => inspect(r.muscle)}
+                    >
+                      <i />
+                      {r.muscle}
+                      <span>{r.daysAgo == null ? '—' : r.score}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <details className="rm-help">
+            <summary>
+              <Info size={15} /> How recovery is estimated
+            </summary>
+            <p>
+              Higher scores mean less recent work. Scores below 50 indicate high load, 50–79 moderate and
+              80–100 light.
+            </p>
+            <p>
+              A working set lowers the score by about 12 points for a main muscle and half that for a
+              supporting muscle. Reps in reserve adjust the estimate. Each day, the effect fades by 35%.
+            </p>
+            <p>
+              Count-only sets count in full. Exercise names and timed activities affect the estimate without
+              adding sets. A set can appear for several muscles. Gray means no matching work was logged in the
+              last week.
+            </p>
+            <p>Use this as a planning aid. The score cannot measure soreness, sleep or injury.</p>
+          </details>
+        </>
+      )}
+    </section>
+  )
+}
+
+const loadBands = [
+  { name: 'Highest', color: '#ffbd70', shade: '#cd8038' },
+  { name: 'Middle', color: '#62e0ce', shade: '#2d9c9f' },
+  { name: 'Lower', color: '#7994e9', shade: '#415aa1' },
+  { name: 'No data', color: '#68788a', shade: '#394b5f' },
+]
+const amount = (value: number) => (value ? number(value, value < 10 ? 2 : 0) : '—')
+const compactAmount = (value: number) =>
+  value >= 1e6 ? number(value / 1e6, 2) + 'm' : value >= 1e4 ? number(value / 1e3, 1) + 'k' : amount(value)
+const setCount = (n: number) => number(n) + (n === 1 ? ' set' : ' sets')
+
+function LoadView({
+  log,
+  today,
+  metric,
+  range,
+  setRange,
+  picked,
+  select,
+  side,
+}: {
+  log: Log
+  today: string
+  metric: LoadMetric
+  range: LoadRange
+  setRange: (r: LoadRange) => void
+  picked?: Muscle
+  select: (muscle: Muscle) => void
+  side: React.RefObject<HTMLDivElement | null>
+}) {
+  const report = useMemo(() => {
+    const lastWorkout = log.workouts.reduce(
+      (latest, w) => (!w.active && w.date <= today && w.date > latest ? w.date : latest),
+      '',
+    )
+    return muscleLoad(log, lastWorkout || today, range)
+  }, [log, today, range])
+  const rows = [...report.rows].sort((a, b) => b[metric] - a[metric] || b.sets - a.sets)
+  const chosen = rows.find((r) => r.muscle === picked) ?? rows[0]
+  const unit = metric === 'volume' ? log.settings.unit : 'sets'
+  const top = rows[0][metric]
+  const atlas = new Map(
+    rows.map((r) => {
+      const value = r[metric]
+      const level = !value ? 3 : value >= (top * 2) / 3 ? 0 : value >= top / 3 ? 1 : 2
+      const label = r.muscle + ' · ' + (value ? amount(value) + ' ' + unit : 'No ' + metric + ' recorded')
+      return [r.muscle, { label, level }]
+    }),
+  )
+  return (
+    <>
+      <div className="rm-head">
+        <h2>{metric === 'volume' ? 'Estimated volume (' + unit + ')' : 'Working sets'} by muscle</h2>
+        <p>
+          {dateText(report.start, true)} – {dateText(report.end, true)}
+        </p>
+        <div className="rm-toggle rm-range" role="group" aria-label="Muscle history range">
+          {loadRanges.map((r) => (
+            <button type="button" key={r} aria-pressed={r === range} onClick={() => setRange(r)}>
+              {r}
+            </button>
+          ))}
+        </div>
+        <p>
+          {metric === 'volume'
+            ? 'Weight × reps, split across primary muscles.'
+            : 'Each primary muscle gets one count per set.'}{' '}
+          Tap a muscle for its trend.
+        </p>
+      </div>
+      <div className="rm-layout rm-load">
+        <Atlas rows={atlas} bands={loadBands} selected={chosen.muscle} select={select} />
+        <div className="rm-side" ref={side}>
+          <LoadDetails
+            log={log}
+            row={chosen}
+            metric={metric}
+            report={report}
+            key={chosen.muscle + metric + range}
+          />
+          <div
+            role="group"
+            aria-label={metric === 'volume' ? 'Estimated muscle volume in ' + unit : 'Working sets by muscle'}
+            className="rm-list"
+          >
+            {rows.map((r) => {
+              const { label, level } = atlas.get(r.muscle)!
+              return (
                 <button
                   type="button"
                   key={r.muscle}
-                  aria-label={label(r)}
-                  aria-pressed={r === selected}
-                  style={{ '--tint': bands[level(r)].color } as React.CSSProperties}
-                  onClick={() => inspect(r.muscle)}
+                  aria-label={label}
+                  aria-pressed={r === chosen}
+                  style={{ '--tint': loadBands[level].color } as React.CSSProperties}
+                  onClick={() => select(r.muscle)}
                 >
                   <i />
                   {r.muscle}
-                  <span>{r.daysAgo == null ? '—' : r.score}</span>
+                  <span>{compactAmount(r[metric])}</span>
                 </button>
-              ))}
-            </div>
-          )}
+              )
+            })}
+          </div>
         </div>
       </div>
+      {!!report.unmapped.sets && (
+        <p className="rm-sources">
+          Unmapped exercises excluded · {setCount(report.unmapped.sets)}
+          {report.unmapped.volume ? ' · ' + amount(report.unmapped.volume) + ' ' + log.settings.unit : ''}
+        </p>
+      )}
       <details className="rm-help">
         <summary>
-          <Info size={15} /> How recovery is estimated
+          <Info size={15} /> How volume and sets work
         </summary>
         <p>
-          Higher scores mean less recent work. Scores below 50 indicate high load, 50–79 moderate and 80–100
-          light.
+          Volume estimates external weight lifted. It cannot measure muscle force. A squat with two primary
+          muscles splits its volume equally between quads and glutes. Supporting muscles affect Recovery only.
         </p>
         <p>
-          A working set lowers the score by about 12 points for a main muscle and half that for a supporting
-          muscle. Reps in reserve adjust the estimate. Each day, the effect fades by 35%.
+          Per-hand weights count twice. For weighted bodyweight moves, only added weight counts. Bodyweight,
+          assisted and count-only sets add sets without adding volume. Each primary muscle counts the full
+          set, so set counts can overlap.
         </p>
         <p>
-          Count-only sets count in full. Exercise names and timed activities affect the estimate without
-          adding sets. A set can appear for several muscles. Gray means no matching work was logged in the
-          last week.
+          Ranges end on the latest finished workout. Warm-ups, timed activities and exercise names without
+          sets are excluded. Gaps show missing values. Colors compare each muscle with the highest in this
+          view, in thirds.
         </p>
-        <p>Use this as a planning aid. The score cannot measure soreness, sleep or injury.</p>
       </details>
-    </section>
+    </>
+  )
+}
+
+function LoadDetails({
+  log,
+  row,
+  metric,
+  report,
+}: {
+  log: Log
+  row: MuscleLoad
+  metric: LoadMetric
+  report: LoadReport
+}) {
+  const [guide, open] = useState<Movement>()
+  const detailMetric = row.volume ? metric : 'sets'
+  const sources = [...row.sources.values()]
+    .filter((s) => s[detailMetric] > 0)
+    .sort((a, b) => b[detailMetric] - a[detailMetric])
+  const unit = log.settings.unit
+  const { gym, exercises } = useMemo(() => muscleExercises(log, row.muscle), [log, row.muscle])
+  return (
+    <div className="rm-detail">
+      <div className="rm-title">
+        <h3>{row.muscle}</h3>
+        {!!row.sets && (
+          <span>
+            {number(row.days.size)} {row.days.size === 1 ? 'day' : 'days'}
+          </span>
+        )}
+      </div>
+      {row.sets ? (
+        <>
+          <div className="rm-total">
+            <strong>{metric === 'volume' ? amount(row.volume) + ' ' + unit : setCount(row.sets)}</strong>
+            <span>{metric === 'volume' ? setCount(row.sets) : amount(row.volume) + ' ' + unit}</span>
+          </div>
+          {metric === 'volume' && !row.volume && (
+            <p className="rm-sources">No external weight recorded. Showing sets below.</p>
+          )}
+          <LoadTrend report={report} metric={detailMetric} row={row} unit={unit} />
+          <div className="rm-contributors">
+            <p>Top exercises</p>
+            {sources.slice(0, 3).map(({ movement, sets, volume }) => (
+              <button
+                key={movementKey(movement)}
+                type="button"
+                onClick={() => open({ name: movement.name, load: movement.load, unit, sets: [] })}
+              >
+                <span>{movement.name}</span>
+                <strong>{detailMetric === 'volume' ? amount(volume) + ' ' + unit : setCount(sets)}</strong>
+                <ChevronRight size={15} />
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="rm-sources">No primary sets recorded for this muscle in this period.</p>
+      )}
+      <details className="rm-ideas">
+        <summary>
+          Exercise guides · {gym} ({exercises.length})
+        </summary>
+        {exercises.length ? (
+          exercises.map(({ name, load }) => (
+            <button key={name} type="button" onClick={() => open({ name, load, unit, sets: [] })}>
+              {name}
+              <ChevronRight size={15} />
+            </button>
+          ))
+        ) : (
+          <p className="rm-sources">No matches with your current equipment and preferences.</p>
+        )}
+      </details>
+      {guide && <LiftGuide log={log} m={guide} close={() => open(undefined)} />}
+    </div>
+  )
+}
+
+function LoadTrend({
+  row,
+  metric,
+  report,
+  unit,
+}: {
+  row: MuscleLoad
+  metric: LoadMetric
+  report: LoadReport
+  unit: string
+}) {
+  const { span, points } = useMemo(() => muscleTrend(row, metric, report), [row, metric, report])
+  const [index, pick] = useState<number>()
+  const at = Math.min(index ?? points.findLastIndex((p) => p.val != null), points.length - 1)
+  const point = points[at]
+  if (!point) return null
+  const caption = (span === 1 ? 'Daily' : span === 7 ? 'Weekly' : '4-week') + ' ' + metric
+  return (
+    <div className="rm-trend">
+      <p>{caption}</p>
+      <Plot
+        points={points}
+        at={at}
+        pick={pick}
+        title={row.muscle + ' ' + caption}
+        short
+        gap={span === 1 ? 7 : span}
+        precision={0}
+      />
+      <p>
+        {point.from !== point.date &&
+          dateText(point.from, point.from.slice(0, 4) !== point.date.slice(0, 4)) + ' – '}
+        {dateText(point.date, true)} ·{' '}
+        {point.val == null
+          ? 'No data'
+          : metric === 'volume'
+            ? amount(point.val) + ' ' + unit
+            : setCount(point.val)}
+      </p>
+    </div>
   )
 }

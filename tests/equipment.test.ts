@@ -22,12 +22,13 @@ test('no gear or an unknown preset allows only floor work, even among bodyweight
   assert.deepEqual(floor, [])
   assert.deepEqual(presetGear('Unknown'), floor)
   assert.ok(availableAt('Push-up', floor))
+  assert.ok(availableAt('Side-lying hip adduction', floor))
   assert.ok(availableAt('  Sit up  ', floor))
   for (const name of ['Pull-up', 'Dip', 'Decline push-up', 'Decline sit-up', 'Ab wheel rollout']) {
     assert.equal(availableAt(name, floor), false, name)
   }
   const exercises = catalog.filter((e) => availableAt(e.name, floor))
-  assert.equal(exercises.length, 18)
+  assert.equal(exercises.length, 19)
   assert.ok(exercises.every((e) => e.load === 'bodyweight'))
 })
 
@@ -56,6 +57,13 @@ test('dumbbell-only and home setups respect the required bench angle and rack', 
 })
 
 test('single stations and weighted variations require their own gear', () => {
+  assert.equal(availableAt('Weighted back extension', ['Back extension']), false)
+  assert.ok(availableAt('Weighted back extension', ['Back extension', 'Weight plates']))
+  assert.ok(availableAt('Weighted back extension', ['Back extension', 'Dumbbells']))
+  assert.ok(availableAt('Cable hip adduction', ['Cable machine']))
+  assert.equal(availableAt('Cable hip adduction', ['Hip adduction']), false)
+  assert.equal(availableAt('Dumbbell wrist curl', ['Dumbbells']), false)
+  assert.ok(availableAt('Reverse dumbbell wrist curl', ['Dumbbells', 'Flat bench']))
   assert.ok(availableAt('Narrow-grip pull-up', ['Pull-up bar']))
   assert.equal(availableAt('Weighted pull-up', ['Pull-up bar']), false)
   assert.ok(availableAt('Weighted pull-up', ['Pull-up bar', 'Weighted vest']))

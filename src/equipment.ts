@@ -91,6 +91,7 @@ requires(
   'Reverse lunge',
   'Split squat',
   'Glute bridge',
+  'Side-lying hip adduction',
   'Bodyweight calf raise',
   'Prone Y raise',
   'Dead bug',
@@ -164,6 +165,8 @@ requires(
   ['Dumbbells', 'Flat bench'],
   'Dumbbell bench press',
   'Seated dumbbell curl',
+  'Dumbbell wrist curl',
+  'Reverse dumbbell wrist curl',
   'Concentration curl',
   'Dumbbell skull crusher',
   'Dumbbell kickback',
@@ -187,6 +190,8 @@ requires(['Dumbbells', 'Preacher bench'], 'Dumbbell preacher curl')
 requires(['Dumbbells', 'Decline bench'], 'Decline dumbbell press')
 requires(['Decline bench'], 'Decline crunch', 'Decline sit-up', 'Decline bicycle crunch')
 requires(['Back extension'], 'Back extension')
+requires(['Back extension', 'Weight plates'], 'Weighted back extension')
+requires(['Back extension', 'Dumbbells'], 'Weighted back extension')
 requires(['Ab wheel'], 'Ab wheel rollout')
 requires(
   ['Pull-up bar'],
@@ -223,6 +228,7 @@ requires(
   'Cable upright row',
   'Face pull',
   'Cable crunch',
+  'Cable hip adduction',
 )
 requires(['Smith machine'], 'Smith machine squat', 'Inverted row')
 requires(['Smith machine', 'Flat bench'], 'Smith machine bench press', 'Smith machine shoulder press')

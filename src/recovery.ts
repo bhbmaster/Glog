@@ -106,10 +106,7 @@ lift(
   ['Shoulders'],
 )
 lift(['Upright row', 'Dumbbell upright row', 'Cable upright row'], ['Shoulders'], ['Upper back', 'Biceps'])
-lift(
-  ['Face pull', 'Dumbbell reverse fly', 'Reverse pec deck', 'Prone Y raise'],
-  ['Shoulders', 'Upper back'],
-)
+lift(['Face pull', 'Dumbbell reverse fly', 'Reverse pec deck', 'Prone Y raise'], ['Shoulders', 'Upper back'])
 
 lift(
   [
@@ -132,6 +129,7 @@ lift(
 )
 lift(['Hammer curl', 'Rope hammer curl'], ['Biceps', 'Forearms'])
 lift(['Reverse curl'], ['Forearms'], ['Biceps'])
+lift(['Dumbbell wrist curl', 'Reverse dumbbell wrist curl'], ['Forearms'])
 lift(
   [
     'Triceps pushdown',
@@ -191,17 +189,10 @@ lift(
 )
 lift(['Barbell row', 'Dumbbell row', 'T-bar row'], ['Upper back', 'Lats'], ['Biceps', 'Lower back'])
 lift(['Dumbbell shrug', 'Barbell shrug'], ['Upper back'], ['Forearms'])
-lift(['Back extension'], ['Lower back'], ['Glutes', 'Hamstrings'])
+lift(['Back extension', 'Weighted back extension'], ['Lower back'], ['Glutes', 'Hamstrings'])
 
 lift(
-  [
-    'Leg press',
-    '45° leg press',
-    'Seated leg press',
-    'Vertical leg press',
-    'Single-leg press',
-    'Hack squat',
-  ],
+  ['Leg press', '45° leg press', 'Seated leg press', 'Vertical leg press', 'Single-leg press', 'Hack squat'],
   ['Quads'],
   ['Glutes'],
 )
@@ -242,7 +233,7 @@ lift(['Trap bar deadlift'], ['Glutes', 'Quads'], ['Hamstrings', 'Lower back', 'F
 lift(['Sumo deadlift'], ['Glutes', 'Quads'], ['Adductors', 'Hamstrings', 'Lower back'])
 lift(['Hip thrust', 'Glute bridge'], ['Glutes'], ['Hamstrings'])
 lift(['Hip abduction'], ['Glutes'])
-lift(['Hip adduction'], ['Adductors'])
+lift(['Hip adduction', 'Side-lying hip adduction', 'Cable hip adduction'], ['Adductors'])
 lift(['Calf raise', 'Seated calf raise', 'Dumbbell calf raise', 'Bodyweight calf raise'], ['Calves'])
 
 lift(
@@ -271,18 +262,10 @@ lift(['Bird dog'], ['Abs', 'Lower back'], ['Glutes'])
 
 // An activity can contribute recent work without adding any lifting sets.
 // General sports practice and other broad labels lack a clear muscle focus.
-activity(
-  ['Running', 'Jogging', 'Trail running', 'Treadmill'],
-  ['Quads', 'Calves'],
-  ['Hamstrings', 'Glutes'],
-)
+activity(['Running', 'Jogging', 'Trail running', 'Treadmill'], ['Quads', 'Calves'], ['Hamstrings', 'Glutes'])
 activity(['Walking'], ['Calves'], ['Glutes', 'Quads'])
 activity(['Hiking', 'Rucking', 'Stair machine'], ['Quads', 'Glutes'], ['Hamstrings', 'Calves'])
-activity(
-  ['Cycling', 'Stationary bike', 'Mountain biking', 'Elliptical'],
-  ['Quads'],
-  ['Glutes', 'Hamstrings'],
-)
+activity(['Cycling', 'Stationary bike', 'Mountain biking', 'Elliptical'], ['Quads'], ['Glutes', 'Hamstrings'])
 activity(['Air bike'], ['Quads'], ['Glutes', 'Shoulders', 'Upper back'])
 activity(['Sprinting'], ['Hamstrings', 'Glutes'], ['Quads', 'Calves'])
 activity(['Rowing'], ['Quads', 'Upper back'], ['Lats', 'Glutes', 'Biceps'])
@@ -324,6 +307,12 @@ aliases(lifts, 'Dumbbell curl', [
   'Dumbbell biceps curl',
 ])
 aliases(lifts, 'Hammer curl', ['Hammer curls'])
+aliases(lifts, 'Dumbbell wrist curl', ['Wrist curl', 'Seated dumbbell wrist curl'])
+aliases(lifts, 'Reverse dumbbell wrist curl', ['Reverse wrist curl', 'Dumbbell wrist extension'])
+aliases(lifts, 'Back extension', ['Hyperextension'])
+aliases(lifts, 'Weighted back extension', ['Weighted hyperextension'])
+aliases(lifts, 'Hip adduction', ['Hip adduction machine', 'Seated hip adduction'])
+aliases(lifts, 'Cable hip adduction', ['Standing cable hip adduction'])
 aliases(lifts, 'Dip', ['Dips'])
 aliases(lifts, 'Pull-up', ['Pullups', 'Pull ups', 'Pullup'])
 aliases(lifts, 'Chin-up', ['Chinups', 'Chin ups', 'Chinup'])

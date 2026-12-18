@@ -1,7 +1,12 @@
+import { blockRuns, setValue } from './trainingComparison'
 import { useMemo, useState } from 'react'
 import type { Props, Entry, Session, Unit, Movement } from './model'
 import { day, match, newestSession, iso } from './model'
-import { formatHeight, heightCm, latestBody, relativeLoad, weightIn } from './body'
+import { Highlight, useHighlight } from './Highlight'
+import { timelineDates, logged, trendPoints } from './overlays'
+import NutritionTrends from './NutritionTrends'
+import SupplementTrends from './SupplementTrends'
+import { weightWeeks, formatHeight, heightCm, latestBody, relativeLoad, weightIn } from './body'
 import {
   compare,
   dayNumber,
@@ -289,6 +294,7 @@ function Training({
   years,
   initialChoice,
 }: ViewProps & { onMonth: (month: string) => void; isDemo: boolean; initialChoice: string }) {
+  const highlight = useHighlight(entries, isDemo)
   const [choice, choose] = useState(initialChoice)
   const [metric, setMetric] = useState(isDemo || initialChoice ? 'load' : '')
   const [scope, setScope] = useState<TimeSpan>(years === 3 ? '3y' : isDemo || initialChoice ? 365 : 0)
@@ -462,7 +468,17 @@ function Training({
               30). Easy sets can understate it. This trend never sets a target or awards a record.
             </details>
           )}
-          <Plot title={title + ' by workout'} points={points} at={idx} pick={selectRow} />
+          <Highlight model={highlight} date={row.date} first={history[0].date} end={history.at(-1)!.date} />
+          <Plot
+            bands={highlight.bands}
+            title={title + ' by workout'}
+            points={points}
+            at={idx}
+            pick={selectRow}
+          />
+          {highlight.selected && (
+            <p className="pg-info">Shading shows timing only. It can’t tell you what caused a change.</p>
+          )}
           <button className="pg-sourcerow" onClick={() => openSession(row.session.id)}>
             <span>
               {niceDate(row.session)} · {row.session.name}
@@ -553,45 +569,26 @@ function Training({
               ) : (
                 <div className="pg-setgrid">
                   <span>Set</span>
-                  <span>{dateText(baseline.date)}</span>
-                  <span>{dateText(row.date)}</span>
-                  <span>
-                    {active === 'watts'
-                      ? 'Δ W'
-                      : active === 'load'
-                        ? 'Δ ' + unit
-                        : body || active === 'reps' || assist
-                          ? 'Δ reps'
-                          : 'Δ vol.'}
-                  </span>
+                  <span>{shortWorkoutDate(baseline.date)}</span>
+                  <span>{shortWorkoutDate(row.date)}</span>
+                  <span>Δ {active === 'volume' ? 'vol.' : active === 'rir' ? 'reps left' : suffix}</span>
                   {Array.from({ length: Math.max(row.rows.length, baseline.rows.length) }, (_, i) => {
                     const a = row.rows[i],
                       b = baseline.rows[i]
-                    const diff =
-                      a && b
-                        ? active === 'watts'
-                          ? a.set.watts != null && b.set.watts != null
-                            ? a.set.watts - b.set.watts
-                            : undefined
-                          : active === 'load'
-                            ? a.weight - b.weight
-                            : active === 'volume'
-                              ? a.volume - b.volume
-                              : a.set.reps - b.set.reps
-                        : undefined
-                    const cell = (r: typeof a) =>
-                      !r
-                        ? '—'
-                        : active === 'watts'
-                          ? r.set.watts != null
-                            ? number(r.set.watts) + ' W'
-                            : '—'
-                          : liftString(r.weight, r.set.reps)
+                    const current = setValue(a, m, active)
+                    const prior = setValue(b, m, active)
+                    const diff = current != null && prior != null ? current - prior : undefined
+                    const cell = (r: typeof a, value?: number) => {
+                      if (value == null) return '—'
+                      if (active === 'rir') return number(value) + ' left'
+                      if (active === 'watts' || active === 'estimate') return number(value) + ' ' + suffix
+                      return liftString(r.weight, r.set.reps)
+                    }
                     return (
                       <div key={i}>
                         <span>{i + 1}</span>
-                        <span>{cell(b)}</span>
-                        <span>{cell(a)}</span>
+                        <span>{cell(b, prior)}</span>
+                        <span>{cell(a, current)}</span>
                         <span>{diff == null ? '—' : Math.abs(diff) < 0.05 ? '0' : delta(diff)}</span>
                       </div>
                     )
@@ -599,7 +596,7 @@ function Training({
                 </div>
               )}
               <button className="pg-link" onClick={() => openSession(baseline.session.id)}>
-                View {dateText(baseline.date)} workout <ArrowUpRight size={15} />
+                View {dateText(baseline.date, true)} workout <ArrowUpRight size={15} />
               </button>
             </>
           ) : (
@@ -649,27 +646,21 @@ function Training({
   )
 }
 
+const shortWorkoutDate = (date: string) => dateText(date) + ' ’' + date.slice(2, 4)
+
 function Blocks({ sessions, unit, m }: { sessions: Session[]; unit: Unit; m: Movement }) {
-  const blocks = [
-    ...new Set(
-      sessions
-        .slice()
-        .reverse()
-        .map((s) => s.block)
-        .filter((n): n is string => !!n),
-    ),
-  ]
+  const blocks = useMemo(() => blockRuns(sessions), [sessions])
   const [current, setCurrent] = useState('')
   const [before, setBefore] = useState('')
   const [period, toggle] = useState(false)
   const named = blocks.length > 1 && !period
-  const a = blocks.includes(current) ? current : blocks[0]
-  const b = blocks.includes(before) && before !== a ? before : blocks.find((n) => n !== a)!
+  const a = blocks.find((run) => run.id === current) ?? blocks[0]
+  const b = blocks.find((run) => run.id === before && run !== a) ?? blocks.find((run) => run !== a)
   const top = sessions.at(-1)!.date
-  const group = (block: string, prev: boolean) => {
+  const group = (block: (typeof blocks)[number] | undefined, prev: boolean) => {
     const end = prev ? shift(top, -28) : top
     const start = shift(end, -27)
-    const subset = sessions.filter((s) => (named ? s.block === block : s.date >= start && s.date <= end))
+    const subset = named && block ? block.sessions : sessions.filter((s) => s.date >= start && s.date <= end)
     const first = named ? subset[0].date : start
     const last = named ? subset[subset.length - 1].date : end
     const byWeek = new Map<number, number>()
@@ -709,9 +700,15 @@ function Blocks({ sessions, unit, m }: { sessions: Session[]; unit: Unit; m: Mov
           : 'No sets logged'}
       </span>
       <span className="pg-info">
-        {dateText(g.first)} – {dateText(g.last)}
+        {dateText(g.first, g.first.slice(0, 4) !== g.last.slice(0, 4))} – {dateText(g.last, true)}
       </span>
     </div>
+  )
+  const option = (block: (typeof blocks)[number]) => (
+    <option key={block.id} value={block.id}>
+      {block.repeated && shortWorkoutDate(block.sessions[0].date) + ' · '}
+      {block.name}
+    </option>
   )
   return (
     <section className="panel pg-card">
@@ -727,25 +724,19 @@ function Blocks({ sessions, unit, m }: { sessions: Session[]; unit: Unit; m: Mov
         {m.name} · working sets per week
         {l.simple + r.simple > 0 && '. Only detailed sets contribute reps and volume.'}
       </p>
-      {named && (
+      {named && b && (
         <div className="pg-halves">
-          <select aria-label="Earlier block" value={b} onChange={(e) => setBefore(e.target.value)}>
-            {blocks
-              .filter((block) => block !== a)
-              .map((block) => (
-                <option key={block}>{block}</option>
-              ))}
+          <select aria-label="Earlier block" value={b.id} onChange={(e) => setBefore(e.target.value)}>
+            {blocks.filter((block) => block !== a).map(option)}
           </select>
-          <select aria-label="Main block" value={a} onChange={(e) => setCurrent(e.target.value)}>
-            {blocks.map((block) => (
-              <option key={block}>{block}</option>
-            ))}
+          <select aria-label="Main block" value={a.id} onChange={(e) => setCurrent(e.target.value)}>
+            {blocks.map(option)}
           </select>
         </div>
       )}
       <div className="pg-halves">
-        {summary(l, named ? b : 'Prior 28 days', 'var(--muted)')}
-        {summary(r, named ? a : 'Latest 28 days', 'var(--blue)')}
+        {summary(l, named && b ? b.name : 'Prior 28 days', 'var(--muted)')}
+        {summary(r, named ? a.name : 'Latest 28 days', 'var(--blue)')}
       </div>
       {weeks.map((w) => {
         const x = l.byWeek.get(w),
@@ -1024,8 +1015,8 @@ function BodySummary({
   const { weight, height } = latestBody(entries)
   const current = weight && weightIn(weight, unit)
   const cm = height && heightCm(height)
-  const prior = weight && latestBody(entries, shift(weight.date, -1)).weight
-  const change = prior && current != null ? current - weightIn(prior, unit)! : undefined
+  const { current: week, previous } = weightWeeks(entries, unit)
+  const change = week.mean != null && previous.mean != null ? week.mean - previous.mean : undefined
   return (
     <section className="panel pg-card pg-body">
       <div className="between">
@@ -1046,10 +1037,20 @@ function BodySummary({
             <b>{cm != null ? formatHeight(cm, unit) : '—'}</b>
             {height && <span className="pg-info">{dateText(height.date, true)}</span>}
           </div>
-          {prior && change != null && (
+          {week.mean != null && (
             <p className="pg-info">
-              Weight change · {delta(change)}
-              {Math.abs(change) >= 0.05 ? ' ' + unit : ''} since {dateText(prior.date, true)}
+              7-day average ·{' '}
+              <strong>
+                {number(week.mean, 2)} {unit}
+              </strong>{' '}
+              ({week.days}/7 days)
+              {change != null && (
+                <>
+                  <br />
+                  {delta(change)}
+                  {Math.abs(change) >= 0.05 ? ' ' + unit : ''} vs prior week ({previous.days}/7 days)
+                </>
+              )}
             </p>
           )}
         </div>
@@ -1062,25 +1063,31 @@ function BodySummary({
   )
 }
 
-function Timeline({ entries, sessions, openDay, openSession, unit, years }: ViewProps) {
+function Timeline({
+  entries,
+  sessions,
+  openDay,
+  openSession,
+  unit,
+  years,
+  isDemo,
+}: ViewProps & { isDemo: boolean }) {
+  const [panel, setPanel] = useState('Trends')
+  const [windowSize, setWindowSize] = useState<number>()
+  const [preferred, prefer] = useState<string[]>([])
+  const highlight = useHighlight(entries, isDemo)
+  const today = day()
   const [lab, setLab] = useState('')
   const [scope, setScope] = useState<TimeSpan>(years === 3 ? '3y' : 0)
   const [cursor, point] = useState('')
-  const [phases, setPhases] = useState(false)
   const [showDetail, toggle] = useState(false)
-  const allDates = useMemo(
-    () =>
-      [...new Set([...entries.map((e) => e.date), ...sessions.map((s) => s.date)])]
-        .sort()
-        .map((date) => ({ date })),
-    [sessions, entries],
-  )
-  const dates = range(allDates, scope)
+  const allDates = useMemo(() => timelineDates(entries, sessions, today), [entries, sessions, today])
+  const dates = useMemo(() => range(allDates, scope), [allDates, scope])
   const found = dates.findIndex((d) => d.date === cursor)
   const at = found === -1 ? dates.length - 1 : found
   const date = dates[at]?.date
   const pick = (n: number) => point(dates[n].date)
-  const { labs, cycles, tracks } = useMemo(() => {
+  const { labs, tracks } = useMemo(() => {
     const sets = track('Working sets', 'sets', 'blue', 0),
       vol = track('Training volume', unit, 'blue', 14),
       duration = track('Training time', 'min', 'blue', 14)
@@ -1088,9 +1095,11 @@ function Timeline({ entries, sessions, openDay, openSession, unit, years }: View
       height = track('Height', unit === 'kg' ? 'cm' : 'in', 'green', 90),
       sleep = track('Sleep', 'h', 'green', 1)
     const protein = track('Protein', 'g', 'amber', 1),
-      cal = track('Food energy', 'kcal', 'amber', 1)
-    const supp = track('Items taken', 'items', 'green', 0)
-    const cycles: Entry[] = []
+      cal = track('Calories', 'kcal', 'amber', 1)
+    const carbs = track('Carbs', 'g', 'amber', 1),
+      fat = track('Fat', 'g', 'amber', 1),
+      fiber = track('Fiber', 'g', 'amber', 1)
+    const supp = track('Supplement entries', 'items', 'green', 0)
     const labs = new Map<string, Entry[]>()
     const extra = new Map<string, Track>()
     for (const s of sessions) {
@@ -1101,23 +1110,28 @@ function Timeline({ entries, sessions, openDay, openSession, unit, years }: View
       if (seconds != null) add(duration, s.date, seconds / 60)
       if (
         s.exercises.some(
-          (m) => m.load !== 'assisted' && m.load !== 'bodyweight' && m.sets.some((r) => r.type !== 'warmup'),
+          (m) =>
+            m.load !== 'assisted' &&
+            m.load !== 'bodyweight' &&
+            m.sets.some((r) => r.type !== 'warmup' && r.weight > 0),
         )
       )
         add(vol, s.date, row.volume)
     }
     for (const e of entries) {
+      if (!logged(e) || e.date > today) continue
       if (e.kind === 'lab') {
         const k = labKey(e)
         if (!labs.has(k)) labs.set(k, [])
         labs.get(k)!.push(e)
       }
-      if (e.kind === 'cycle') cycles.push(e)
-      if (e.status === 'skipped' || e.status === 'planned') continue
       if (e.kind === 'activity') add(duration, e.date, minutes(e))
       if (e.kind === 'meal') {
         add(protein, e.date, e.protein)
         add(cal, e.date, e.calories)
+        add(carbs, e.date, e.carbs)
+        add(fat, e.date, e.fat)
+        add(fiber, e.date, e.fiber)
       }
       if (e.kind === 'supplement') add(supp, e.date, 1)
       if (e.amount == null) continue
@@ -1136,12 +1150,23 @@ function Timeline({ entries, sessions, openDay, openSession, unit, years }: View
     }
     return {
       labs,
-      cycles,
-      tracks: [vol, weight, protein, cal, duration, sleep, sets, supp, height, ...extra.values()].filter(
-        (t) => t.values.size,
-      ),
+      tracks: [
+        vol,
+        weight,
+        protein,
+        cal,
+        duration,
+        sleep,
+        sets,
+        supp,
+        carbs,
+        fat,
+        fiber,
+        height,
+        ...extra.values(),
+      ].filter((t) => t.values.size),
     }
-  }, [sessions, entries, unit])
+  }, [sessions, entries, unit, today])
   if (!date)
     return (
       <section className="panel pg-empty">
@@ -1154,30 +1179,74 @@ function Timeline({ entries, sessions, openDay, openSession, unit, years }: View
       </section>
     )
   const group = labs.get(lab) ?? labs.values().next().value
-  const shown = phases ? cycles : []
-  const activePhases = shown.filter((e) => e.date <= date && date <= (e.endDate ?? day()))
+  const first = dates[0].date,
+    end = dates.at(-1)!.date
+  const sections = ['Trends']
+  if (entries.some((e) => e.kind === 'meal' && logged(e) && e.date <= today)) sections.push('Food')
+  if (entries.some((e) => e.kind === 'supplement' && e.status !== 'planned' && e.date <= today))
+    sections.push('Supplements')
+  if (labs.size) sections.push('Labs')
+  const current = sections.includes(panel) ? panel : 'Trends'
+  const shown = highlight.bands
+  const smoothing =
+    dayNumber(end) - dayNumber(first) < 7
+      ? 1
+      : (windowSize ?? (dayNumber(end) - dayNumber(first) >= 150 ? 28 : 1))
+  const visible = tracks.filter((track) => dates.some((d) => track.values.has(d.date)))
+  const hasTraining = visible.find((t) =>
+    ['Training volume', 'Training time', 'Working sets'].includes(t.title),
+  )
+  const trackKey = (t: Track) => JSON.stringify([t.title, t.suffix])
+  const ordered = [
+    ...new Set([
+      ...preferred.map((k) => visible.find((t) => trackKey(t) === k)).filter((t): t is Track => !!t),
+      ...visible,
+    ]),
+  ]
+  function selectMetric(slot: number, k: string) {
+    const next = ordered.map(trackKey)
+    const from = next.indexOf(k)
+    if (from === -1) return
+    ;[next[slot], next[from]] = [next[from], next[slot]]
+    prefer(next.slice(0, 2))
+  }
   const list = entries.filter((e) => e.date === date && !['cycle', 'lab'].includes(e.kind))
   const work = sessions.filter((s) => s.date === date)
   const fmt = ({ name, lab, source, unit, method }: Entry) =>
     [name, lab || source || 'Unspecified lab', method, unit].filter(Boolean).join(' · ')
   const plotTrack = (track: Track, i: number) => {
     const { values, suffix, title } = track
-    const points = dates.map((d) => ({ date: d.date, val: values.get(d.date) }))
-    const n = points.filter((p) => p.val != null).length
-    const value = values.get(date)
-    if (!n) return null
+    const points = trendPoints(dates, values, smoothing)
+    const { val: value, count } = points[at]
     return (
       <div className="pg-track" key={i}>
         <div className="between">
-          <h3>
-            {title}{' '}
-            <small className="muted">
-              {n} {n === 1 ? 'day' : 'days'}
-            </small>
-          </h3>
-          <b style={{ color: track.color }}>
-            {value != null ? number(value, 2) + ' ' + label(suffix, value) : '—'}
-          </b>
+          {i < 2 && visible.length > 1 ? (
+            <select
+              className="pg-track-select"
+              aria-label={'Trend ' + (i + 1)}
+              value={trackKey(track)}
+              onChange={(e) => selectMetric(i, e.target.value)}
+            >
+              {visible.map((t, j) => (
+                <option value={trackKey(t)} key={j}>
+                  {t.title}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <h3>{title}</h3>
+          )}
+          <div className="pg-reading">
+            <b style={{ color: track.color }}>
+              {value != null ? number(value, 2) + ' ' + label(suffix, value) : '—'}
+            </b>
+            {smoothing > 1 && (
+              <small>
+                {count} logged {count === 1 ? 'day' : 'days'}
+              </small>
+            )}
+          </div>
         </div>
         <Plot
           short
@@ -1187,163 +1256,256 @@ function Timeline({ entries, sessions, openDay, openSession, unit, years }: View
           pick={pick}
           accent={track.color}
           bands={shown}
-          gap={track.gap}
+          gap={smoothing === 1 ? track.gap : Math.min(smoothing, 7)}
         />
       </div>
     )
   }
-  const visible = tracks.filter((track) => dates.some((d) => track.values.has(d.date)))
   const labTitle = group && group[group.length - 1]
   const samples = group?.filter((e) => e.amount != null && (!e.qualifier || e.qualifier === '='))
   const sampleDates = new Map(samples?.map((e) => [e.date, e.amount]))
   const pts = dates.map((d) => ({ date: d.date, val: sampleDates.get(d.date) }))
   const readings = group?.filter((r) => r.date >= dates[0].date).reverse() ?? []
-  return (
-    <div className="pg-cols pg-timeline">
-      <section className="panel pg-card">
-        <div className="between">
-          <h2>Daily trends</h2>
-          <Span
-            value={scope}
-            onChange={(n) => {
-              setScope(n)
-              point('')
-            }}
-          />
-        </div>
-        <div className="between pg-anchor">
-          <button className="pg-link" onClick={() => openDay(date)}>
-            {dateText(date, true)} <ArrowUpRight size={16} />
-          </button>
-          <Boundaries index={at} max={dates.length - 1} onSelect={pick} caption="recorded day" />
-        </div>
-        {!!cycles.length && (
-          <label className="row pg-info">
-            <input type="checkbox" checked={phases} onChange={(e) => setPhases(e.target.checked)} /> Overlay
-            private phases
-            {phases && (
-              <span style={{ color: 'var(--amber)' }}>
-                {' '}
-                {activePhases.map((e) => e.name).join(' · ') || 'No phase on this date'}
-              </span>
-            )}
-          </label>
-        )}
-        {visible.slice(0, showDetail ? visible.length : 4).map(plotTrack)}
-        {visible.length > 4 && (
-          <button className="pg-link" onClick={() => toggle(!showDetail)}>
-            {showDetail ? 'Fewer trends' : 'Show ' + (visible.length - 4) + ' more trends'}
-          </button>
-        )}
-        <p className="pg-info">
-          {visible.length
-            ? 'Choose a date on any graph to move all markers. Daily totals reflect logged items only. Measurements use the last reading per day.'
-            : 'No numeric trends in this period.'}
-        </p>
-      </section>
-      <div className="stack pg-side">
-        <section className="panel pg-card">
-          <div className="between">
-            <h2>{dateText(date, true)}</h2>
-            <button className="pg-link" onClick={() => openDay(date)}>
-              Open day <ArrowUpRight size={15} />
-            </button>
-          </div>
-          {work.map((s) => (
-            <button key={s.id} className="pg-sourcerow" onClick={() => openSession(s.id)}>
-              <span>
-                {activityLabel(s)} · {workoutInfo(s, unit)}
-              </span>
-              <ArrowUpRight size={16} />
+  const supplementLog =
+    current === 'Supplements' ? entries.filter((e) => e.kind === 'supplement' && e.date <= today) : []
+  const reportEnd =
+    supplementLog.at(-1)?.date && supplementLog.at(-1)!.date > end ? supplementLog.at(-1)!.date : end
+  const earliest =
+    supplementLog.length && supplementLog[0].date < allDates[0].date
+      ? supplementLog[0].date
+      : allDates[0].date
+  const boundary = scope === '3y' ? threeYearStart(reportEnd) : scope ? shift(reportEnd, 1 - scope) : earliest
+  const reportFirst = current === 'Supplements' ? (boundary > earliest ? boundary : earliest) : first
+  const header = (
+    <div className="pg-timebar">
+      {sections.length > 1 && (
+        <div className="pg-options" role="group" aria-label="Timeline charts">
+          {sections.map((k) => (
+            <button key={k} aria-pressed={k === current} onClick={() => setPanel(k)}>
+              {k}
             </button>
           ))}
-          {activePhases.map((e) => (
-            <div className="pg-info" key={e.id} style={{ color: 'var(--amber)' }}>
-              {e.name} · phase
-            </div>
-          ))}
-          {list.map((e) => (
-            <div className="pg-item" key={e.id}>
-              <span>{e.name}</span>
-              <span>
-                {e.status === 'skipped' || e.status === 'planned'
-                  ? e.status
-                  : e.kind === 'meal' && e.calories != null
-                    ? (e.estimated ? '≈ ' : '') + number(e.calories) + ' kcal'
-                    : e.amount != null
-                      ? number(e.amount, 3) + ' ' + (e.unit ?? '')
-                      : (e.status ?? e.kind)}
-              </span>
-            </div>
-          ))}
-          {entries
-            .filter((e) => e.date === date && e.kind === 'lab')
-            .map((e) => (
-              <button className="pg-item" key={e.id} onClick={() => setLab(labKey(e))}>
-                <span>{e.name}</span>
-                <span>
-                  {e.qualifier}
-                  {e.amount} {e.unit}
-                </span>
-              </button>
-            ))}
-        </section>
-        {group && labTitle && (
-          <section className="panel pg-card">
-            <h2>Lab history</h2>
-            <select
-              aria-label="Lab, unit and method"
-              value={labKey(labTitle)}
-              onChange={(e) => setLab(e.target.value)}
-            >
-              {[...labs].map(([k, v]) => (
-                <option value={k} key={k}>
-                  {fmt(v[0])}
-                </option>
-              ))}
-            </select>
-            <p className="pg-info">{fmt(labTitle)}</p>
-            {pts.some((p) => p.val != null) && (
-              <Plot
-                title={labTitle.name}
-                short
-                points={pts}
-                at={at}
-                pick={pick}
-                accent="var(--green)"
-                bands={shown}
-                gap={120}
-                precision={3}
-              />
-            )}
-            {readings.map((e) => (
-              <button
-                key={e.id}
-                className="pg-session"
-                onClick={() => point(e.date)}
-                aria-pressed={date === e.date}
-              >
-                <span>
-                  {dateText(e.date, true)}
-                  {e.range && <small>Range {e.range}</small>}
-                </span>
-                <span>
-                  {e.qualifier}
-                  {e.amount} {e.unit}
-                  <small>{e.flag}</small>
-                </span>
-                <ChevronRight size={15} />
-              </button>
-            ))}
-            <p className="pg-info">
-              {readings.length
-                ? 'Grouped by lab, unit and method. Values reported as limits are listed without a point.'
-                : 'No readings in the selected period.'}
-            </p>
-          </section>
-        )}
+        </div>
+      )}
+      <div className="between">
+        <span className="pg-info">
+          {dateText(reportFirst, true)} – {dateText(reportEnd, true)}
+        </span>
+        <Span
+          value={scope}
+          onChange={(n) => {
+            setScope(n)
+            point('')
+          }}
+        />
       </div>
     </div>
+  )
+  if (current === 'Food')
+    return (
+      <>
+        {header}
+        <NutritionTrends
+          entries={entries}
+          first={first}
+          end={end}
+          compare={
+            hasTraining
+              ? (metric) => {
+                  const food = tracks.find((t) => t.title === metric)
+                  if (food) prefer([trackKey(hasTraining), trackKey(food)])
+                  setPanel('Trends')
+                  window.scrollTo(0, 0)
+                }
+              : undefined
+          }
+        />
+      </>
+    )
+  if (current === 'Supplements')
+    return (
+      <>
+        {header}
+        <SupplementTrends
+          entries={entries}
+          first={reportFirst}
+          end={reportEnd}
+          compare={(key) => {
+            highlight.choose('item:' + key)
+            if (hasTraining) prefer([trackKey(hasTraining)])
+            setPanel('Trends')
+            window.scrollTo(0, 0)
+          }}
+          hasTraining={!!hasTraining}
+        />
+      </>
+    )
+  return (
+    <>
+      {header}
+      <div className="pg-cols pg-timeline">
+        <section className="panel pg-card">
+          <div className="between pg-anchor">
+            <button className="pg-link" onClick={() => openDay(date)}>
+              {dateText(date, true)} <ArrowUpRight size={16} />
+            </button>
+            <Boundaries index={at} max={dates.length - 1} onSelect={pick} caption="recorded day" />
+          </div>
+          <Highlight model={highlight} date={date} first={first} end={end} />
+          {current === 'Labs' && group && labTitle ? (
+            <>
+              <h2>Lab history</h2>
+              <select
+                aria-label="Lab, unit and method"
+                value={labKey(labTitle)}
+                onChange={(e) => setLab(e.target.value)}
+              >
+                {[...labs].map(([k, v]) => (
+                  <option value={k} key={k}>
+                    {fmt(v[0])}
+                  </option>
+                ))}
+              </select>
+              <p className="pg-info">
+                {sampleDates.has(date)
+                  ? number(sampleDates.get(date)!, 3) +
+                    ' ' +
+                    (labTitle.unit ?? '') +
+                    ' on ' +
+                    dateText(date, true)
+                  : 'Tap a reading to see its date on the chart.'}
+              </p>
+              {pts.some((p) => p.val != null) && (
+                <Plot
+                  title={labTitle.name}
+                  short
+                  points={pts}
+                  at={at}
+                  pick={pick}
+                  accent="var(--green)"
+                  bands={shown}
+                  gap={120}
+                  precision={3}
+                />
+              )}
+              {readings.map((e) => (
+                <button
+                  key={e.id}
+                  className="pg-session"
+                  onClick={() => point(e.date)}
+                  aria-pressed={date === e.date}
+                >
+                  <span>
+                    {dateText(e.date, true)}
+                    {e.range && <small>Range {e.range}</small>}
+                  </span>
+                  <span>
+                    {e.qualifier}
+                    {e.amount} {e.unit}
+                    <small>{e.flag}</small>
+                  </span>
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+              <p className="pg-info">
+                {readings.length
+                  ? 'Grouped by lab, unit and method. Values reported as limits are listed without a point.'
+                  : 'No readings in the selected period.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="between pg-smoothing">
+                <h2>Trends</h2>
+                {visible.length > 0 && dayNumber(end) - dayNumber(first) >= 7 && (
+                  <div className="pg-options" aria-label="Average over" role="group">
+                    {[1, 7, 28].map((days) => (
+                      <button
+                        key={days}
+                        aria-pressed={smoothing === days}
+                        onClick={() => setWindowSize(days)}
+                      >
+                        {days === 1 ? 'Daily' : days + 'd avg'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {smoothing > 1 && visible.length > 0 && (
+                <p className="pg-info">
+                  Trailing {smoothing}-day averages use only logged days in this range.
+                </p>
+              )}
+              {ordered.slice(0, showDetail ? ordered.length : 2).map(plotTrack)}
+              {ordered.length > 2 && (
+                <button className="pg-link" onClick={() => toggle(!showDetail)}>
+                  {showDetail ? 'Fewer trends' : 'Show ' + (ordered.length - 2) + ' more trends'}
+                </button>
+              )}
+              <p className="pg-info">
+                {visible.length
+                  ? 'Tap a chart to move all markers. Daily totals use logged items only. Measurements use the last reading each day.'
+                  : 'No numeric trends in this period.'}
+              </p>
+            </>
+          )}
+          {shown.length > 0 && (
+            <p className="pg-info">Shading shows timing only. It can’t tell you what caused a change.</p>
+          )}
+        </section>
+        <div className="stack pg-side">
+          <section className="panel pg-card">
+            <div className="between">
+              <h2>{dateText(date, true)}</h2>
+              <button className="pg-link" onClick={() => openDay(date)}>
+                Open day <ArrowUpRight size={15} />
+              </button>
+            </div>
+            {work.map((s) => (
+              <button key={s.id} className="pg-sourcerow" onClick={() => openSession(s.id)}>
+                <span>
+                  {activityLabel(s)} · {workoutInfo(s, unit)}
+                </span>
+                <ArrowUpRight size={16} />
+              </button>
+            ))}
+            {list.map((e) => (
+              <div className="pg-item" key={e.id}>
+                <span>{e.name}</span>
+                <span>
+                  {e.status === 'skipped' || e.status === 'planned'
+                    ? e.status
+                    : e.kind === 'meal' && e.calories != null
+                      ? (e.estimated ? '≈ ' : '') + number(e.calories) + ' kcal'
+                      : e.amount != null
+                        ? number(e.amount, 3) + ' ' + (e.unit ?? '')
+                        : (e.status ?? e.kind)}
+                </span>
+              </div>
+            ))}
+            {entries
+              .filter((e) => e.date === date && e.kind === 'lab' && logged(e))
+              .map((e) => (
+                <button
+                  className="pg-item"
+                  key={e.id}
+                  onClick={() => {
+                    setLab(labKey(e))
+                    setPanel('Labs')
+                    window.scrollTo(0, 0)
+                  }}
+                >
+                  <span>{e.name}</span>
+                  <span>
+                    {e.qualifier}
+                    {e.amount} {e.unit}
+                  </span>
+                </button>
+              ))}
+          </section>
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -1487,10 +1649,10 @@ export default function Progress({
         <History {...fullProps} month={month} setMonth={setMonth} />
       ) : (
         <>
+          <Timeline {...props} isDemo={isDemo} />
           {!log.settings.hidePrivate && (
             <BodySummary entries={entries} unit={props.unit} openProfile={openProfile} />
           )}
-          <Timeline {...props} />
         </>
       )}
     </div>

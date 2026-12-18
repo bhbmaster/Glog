@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowUpRight, CalendarCheck2, ChevronRight, Clock3, Dumbbell, Layers3 } from 'lucide-react'
-import type { Movement, Session, Unit } from './model'
+import AnnualCompare from './AnnualCompare'
+import type { Entry, Movement, Session, Unit } from './model'
 import {
   detailLevel,
   reportedExercises,
@@ -25,6 +26,7 @@ import './year.css'
 type Props = {
   years: 1 | 3
   setYears: (years: 1 | 3) => void
+  entries: Entry[]
   sessions: Session[]
   unit: Unit
   openSession: (id: string) => void
@@ -114,7 +116,10 @@ function Frequency({ data, show }: { data: Report; show: (d: Drill) => void }) {
                   <br />’{period.slice(2, 4)}
                 </span>
               ) : (
-                <span className={i % 2 === 0 ? '' : 'yr-skip'}>{monthLabel(period)}</span>
+                <span className={i % 2 === 0 ? '' : 'yr-skip'}>
+                  {monthLabel(period)}
+                  <br />’{period.slice(2, 4)}
+                </span>
               )}
             </button>
           )
@@ -306,6 +311,7 @@ function Rows({ list, unit, openSession }: Pick<Props, 'unit' | 'openSession'> &
 }
 
 export default function Year({
+  entries,
   sessions,
   unit,
   openSession,
@@ -318,6 +324,7 @@ export default function Year({
   const data = useMemo(() => yearStats(sessions, unit, years), [sessions, unit, years])
   const [drill, show] = useState<Drill>()
   const [expanded, expand] = useState(false)
+  const comparison = <AnnualCompare sessions={sessions} unit={unit} entries={entries} />
   if (!data)
     return (
       <section className="panel gl-empty stack">
@@ -392,6 +399,7 @@ export default function Year({
           </div>
         ))}
       </div>
+      {comparison}
       <div className={'yr-grid' + (sets ? '' : ' yr-no-lifts')}>
         <Frequency data={data} show={show} />
         {sets > 0 && (

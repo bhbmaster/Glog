@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import {
-  areas,
-  catalog,
-  loadFor,
-  matchesExercise,
-  names,
-  sameTitle,
-  searchExercises,
-} from '../src/exercises'
+import { areas, catalog, loadFor, matchesExercise, names, sameTitle, searchExercises } from '../src/exercises'
+import { activities } from '../src/activities'
+import { availableAt, presetGear } from '../src/equipment'
+import { movementGuide } from '../src/liftGuideData'
 import { match, volume } from '../src/model'
+import { involved, muscles } from '../src/recovery'
+import { threeYearDemo } from '../src/threeYearDemo'
 import { lift } from '../src/training'
 
 const results = (query: string, area?: string) => searchExercises(query, area).map((e) => e.name)
@@ -23,6 +20,41 @@ test('every exercise has one body area, a unique searchable name and an explicit
     assert.equal(loadFor(name.toUpperCase()), load)
   }
   assert.equal(loadFor('Custom sled'), 'total')
+})
+
+test('each map label finds its primary lifts with home, weighted and guided choices', () => {
+  const home = presetGear('Home gym')
+  for (const muscle of muscles) {
+    const hits = new Set(results(muscle))
+    const options = catalog.filter((e) => involved(e.name).primary.includes(muscle))
+    assert.ok(options.length >= 3, muscle)
+    for (const e of options) assert.ok(hits.has(e.name), muscle + ' · ' + e.name)
+    assert.ok(
+      options.some((e) => availableAt(e.name, home)),
+      muscle,
+    )
+    assert.ok(
+      options.some((e) => ['total', 'added', 'each'].includes(e.load)),
+      muscle,
+    )
+    assert.ok(
+      options.some((e) => movementGuide(e.name).cue),
+      muscle,
+    )
+  }
+  assert.deepEqual(involved('Standing cable hip adduction').primary, ['Adductors'])
+  assert.deepEqual(involved('Weighted hyperextension').primary, ['Lower back'])
+  assert.deepEqual(involved('Wrist curl').primary, ['Forearms'])
+  assert.deepEqual(involved('Inner thigh').primary, [])
+})
+
+test('the three-year demo maps every movement and includes a guide for every lift', () => {
+  const { workouts } = threeYearDemo('2026-12-15')
+  const movements = new Set(workouts.flatMap((w) => (w.activity ? [w.name] : w.exercises.map((m) => m.name))))
+  for (const name of movements) {
+    assert.ok(involved(name).primary.length, name)
+    if (!activities.some((a) => a.name === name)) assert.ok(movementGuide(name).cue, name)
+  }
 })
 
 test('quick search handles alternate spelling, plurals, punctuation and token order', () => {
@@ -44,6 +76,9 @@ test('quick search handles alternate spelling, plurals, punctuation and token or
     ['shoulder arm verticle raises', 'Front raise'],
     ['shoulder arm lateral raises', 'Lateral raise'],
     ['machine dips', 'Machine dip'],
+    ['wrist extension', 'Reverse dumbbell wrist curl'],
+    ['inner thigh lift', 'Side-lying hip adduction'],
+    ['weighted hyperextension', 'Weighted back extension'],
   ])
     assert.equal(results(query)[0], name, query)
 })
@@ -84,9 +119,14 @@ test('weight defaults distinguish bodyweight, assistance, extra weight, a pair a
     'Neutral-grip pull-up',
     'Decline sit-up',
     'Decline bicycle crunch',
+    'Side-lying hip adduction',
   ])
     assert.equal(loadFor(name), 'bodyweight')
   assert.equal(loadFor('Weighted pull-up'), 'added')
+  assert.equal(loadFor('Weighted back extension'), 'added')
+  assert.equal(loadFor('Cable hip adduction'), 'total')
+  assert.equal(loadFor('Dumbbell wrist curl'), 'each')
+  assert.equal(loadFor('Reverse dumbbell wrist curl'), 'each')
   assert.equal(loadFor('Assisted pull-up'), 'assisted')
   const set = { id: 'test', weight: 10, reps: 5 }
   for (const name of ['Dumbbell curl', 'Lateral raise', 'Front raise', 'Seated dumbbell shoulder press'])

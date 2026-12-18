@@ -17,6 +17,18 @@ const mayo = (gear: string, text: string, slug: string): Cue => ({
   label: 'Mayo Clinic video',
   link: 'https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/' + slug,
 })
+const strength = (gear: string, text: string, slug: string): Cue => ({
+  gear,
+  text,
+  label: 'Muscle & Strength video',
+  link: 'https://www.muscleandstrength.com/exercises/' + slug,
+})
+const backExtension: Cue = {
+  gear: 'Back extension bench',
+  text: 'Anchor your feet and hinge forward at the hips. Raise your torso until it lines up with your legs.',
+  label: 'ACE guide',
+  link: 'https://www.acefitness.org/resources/pros/expert-articles/8944/a-back-to-school-program-an-evidence-based-approach-to-training-the-back/',
+}
 const curl = mayo(
   'Dumbbells',
   'Keep your wrists straight and upper arms still. Curl toward your shoulders, then lower slowly.',
@@ -70,6 +82,11 @@ const cues = new Map<string, Cue>(
       'Plant your feet and keep your hips on the bench. Lower the bar toward your chest with control and press up.',
       '5/chest-press',
     ),
+    'Incline bench press': strength(
+      'Barbell · incline bench',
+      'Plant both feet and draw your shoulder blades together. Lower the bar toward your chest, then press up smoothly.',
+      'incline-bench-press.html',
+    ),
     'Close-grip bench press': ace(
       'Barbell · bench',
       'Grip at shoulder width. Keep your elbows near your ribs as you lower to your chest and press back up.',
@@ -90,6 +107,11 @@ const cues = new Map<string, Cue>(
       'Brace in a straight line from head to heels. Lower your chest and press back up with your hips and shoulders moving together.',
       '41/push-up',
     ),
+    'Decline push-up': strength(
+      'Bench or box',
+      'Rest your feet on a stable bench and brace your core. Lower your chest and push up in a straight line from shoulders to heels.',
+      'decline-push-up',
+    ),
     'Barbell row': ace(
       'Barbell',
       'Hinge at the hips and soften your knees. Keep your back steady as you row toward your navel and lower the bar.',
@@ -100,6 +122,22 @@ const cues = new Map<string, Cue>(
       'Hinge at your hips with your back straight. Row your elbows up without turning your shoulders and lower slowly.',
       'bent-over-row/vid-20084680',
     ),
+    'Seated cable row': strength(
+      'Cable',
+      'Sit tall with knees slightly bent. Row toward your belly, pause, then reach forward without rocking.',
+      'seated-row.html',
+    ),
+    'Dumbbell shrug': strength(
+      'Dumbbells',
+      'Stand tall with weights at your sides. Lift your shoulders toward your ears, pause, then lower slowly.',
+      'dumbbell-shrugs.html',
+    ),
+    'Back extension': backExtension,
+    'Weighted back extension': {
+      ...backExtension,
+      gear: 'Back extension bench · plate or dumbbell',
+      text: 'Anchor your feet and hold the weight close to your chest. Hinge forward, then return to a straight line. Log only the added weight.',
+    },
     'Lat pulldown': pulldown,
     'Wide-grip lat pulldown': pulldown,
     'Underhand lat pulldown': pulldown,
@@ -112,12 +150,11 @@ const cues = new Map<string, Cue>(
       'Grip the bar with palms toward you. Keep your trunk steady as you pull up and lower yourself.',
       '190/chin-ups',
     ),
-    Dip: {
-      gear: 'Parallel bars',
-      text: 'Stay upright with your elbows close. Bend your arms to lower through a comfortable range and press back up.',
-      link: 'https://www.muscleandstrength.com/exercises/tricep-dip.html',
-      label: 'Muscle & Strength video',
-    },
+    Dip: strength(
+      'Parallel bars',
+      'Stay upright with your elbows close. Bend your arms to lower through a comfortable range and press back up.',
+      'tricep-dip.html',
+    ),
     'Dumbbell curl': curl,
     'Seated dumbbell curl': curl,
     'Barbell curl': ace(
@@ -129,6 +166,16 @@ const cues = new Map<string, Cue>(
       'Dumbbells',
       'Keep palms facing in throughout. Bend at the elbows to bring the weights up, then lower under control.',
       '10/hammer-curl',
+    ),
+    'Dumbbell wrist curl': ace(
+      'Dumbbells · bench',
+      'Rest your forearms on a bench with palms up and wrists just over the edge. Lower and curl the weights using just your wrists.',
+      '30/wrist-curl-flexion',
+    ),
+    'Reverse dumbbell wrist curl': ace(
+      'Dumbbells · bench',
+      'Support your forearms on a bench with palms down. Let your wrists bend over the edge, then lift your knuckles slowly.',
+      '29/wrist-curl-extension',
     ),
     'Triceps pushdown': pushdown,
     'Rope pushdown': pushdown,
@@ -172,6 +219,26 @@ const cues = new Map<string, Cue>(
       'Start with bent knees and the pad just above your ankles. Straighten your legs without locking the knees, then lower.',
       'knee-extension/vid-20084686',
     ),
+    'Seated leg curl': strength(
+      'Machine',
+      'Set the roller just above your heels. Keep your hips on the seat as you curl your heels down and back, then ease up.',
+      'seated-leg-curl',
+    ),
+    'Hip adduction': strength(
+      'Machine',
+      'Sit upright with the pads against your inner thighs. Squeeze your legs together, then let them open slowly.',
+      'hip-adduction-machine.html',
+    ),
+    'Side-lying hip adduction': ace(
+      'Floor',
+      'Lie on your side with your lower leg slightly forward. Lift that leg a few inches with hips stacked, then lower. Repeat on both sides.',
+      '39/side-lying-hip-adduction',
+    ),
+    'Cable hip adduction': strength(
+      'Cable · ankle strap',
+      'Stand sideways to a low pulley with the strap on your near ankle. Hold a support and draw that leg across your body. Return slowly and switch sides.',
+      'cable-hip-adduction.html',
+    ),
     Deadlift: ace(
       'Barbell',
       'Start with the bar near your shins. Press into the floor to stand tall with a steady back, then send your hips back to lower.',
@@ -181,6 +248,11 @@ const cues = new Map<string, Cue>(
       'Barbell',
       'Start standing with soft knees. Hinge at the hips, keeping the bar close, then stand as you feel the hamstrings stretch.',
       '317/romanian-deadlift',
+    ),
+    'Calf raise': strength(
+      'Machine',
+      'Set the shoulder pads to your height. Stand on the balls of your feet, raise your heels, then lower with control.',
+      'standing-machine-calf-raise',
     ),
     'Dumbbell calf raise': mayo(
       'Dumbbells',
@@ -196,6 +268,11 @@ const cues = new Map<string, Cue>(
       'Floor',
       'Bend your knees and plant your feet. Cross your arms over your chest and lift your shoulders, then lower smoothly.',
       'abdominal-crunch/vid-20084664',
+    ),
+    'Decline sit-up': strength(
+      'Decline bench',
+      'Secure your feet and fold your arms across your chest. Curl up toward your knees, then lower slowly to the bench.',
+      'decline-situp.html',
     ),
     'Bicycle crunch': ace(
       'Floor',

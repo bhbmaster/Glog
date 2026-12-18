@@ -1,4 +1,5 @@
 import type { Load } from './model'
+import { involved } from './recovery'
 
 export type Exercise = { name: string; area: string; load: Load; aliases: string[] }
 export const areas = ['Arms', 'Back', 'Chest', 'Shoulders', 'Legs', 'Abs']
@@ -17,6 +18,7 @@ const chest = family('Chest', 'pecs')
 const back = family('Back')
 const pull = family('Back', 'lats', 'biceps')
 const curl = family('Arms', 'biceps')
+const wrist = family('Arms', 'forearms', 'bench')
 const triceps = family('Arms', 'triceps')
 const shoulder = family('Shoulders', 'delts')
 const press = family('Shoulders', 'delts', 'triceps', 'vertical press', 'vertical arm raise', 'overhead')
@@ -65,6 +67,8 @@ export const catalog: Exercise[] = [
   curl('Reverse curl', 'total', 'barbell', 'overhand', 'forearms'),
   curl('Spider curl', 'total', 'barbell', 'incline bench'),
   curl('Single-arm cable curl', 'total', 'unilateral'),
+  wrist('Dumbbell wrist curl', 'each', 'wrist flexion', 'palms up'),
+  wrist('Reverse dumbbell wrist curl', 'each', 'reverse wrist curl', 'wrist extension', 'palms down'),
   triceps('Triceps pushdown', 'total', 'cable pressdown', 'straight bar'),
   triceps('Rope pushdown', 'total', 'cable pressdown'),
   triceps('V-bar pushdown', 'total', 'cable pressdown'),
@@ -108,6 +112,7 @@ export const catalog: Exercise[] = [
   back('T-bar row', 'total', 'landmine row', 'lats'),
   back('Inverted row', 'bodyweight', 'Australian pull-up', 'lats'),
   back('Back extension', 'bodyweight', 'hyperextension', 'lower back', 'bench'),
+  back('Weighted back extension', 'added', 'weighted hyperextension', 'plate', 'dumbbell', 'bench'),
   back('Dumbbell shrug', 'each', 'traps', 'shoulders'),
   back('Barbell shrug', 'total', 'traps', 'shoulders'),
 
@@ -183,6 +188,8 @@ export const catalog: Exercise[] = [
   hinge('Glute bridge', 'bodyweight'),
   legs('Hip abduction', 'total', 'machine', 'outer thigh', 'glutes'),
   legs('Hip adduction', 'total', 'machine', 'inner thigh'),
+  legs('Side-lying hip adduction', 'bodyweight', 'inner thigh lift', 'floor'),
+  legs('Cable hip adduction', 'total', 'inner thigh', 'standing', 'ankle strap'),
   legs('Calf raise', 'total', 'machine', 'standing'),
   legs('Seated calf raise', 'total', 'machine'),
   legs('Dumbbell calf raise', 'each'),
@@ -270,6 +277,7 @@ const indexed = catalog.map((exercise) => ({
   exercise,
   ...index(exercise.name, [
     exercise.area,
+    ...involved(exercise.name).primary,
     ...exercise.aliases,
     ...(exercise.load === 'bodyweight' ? ['bodyweight'] : []),
   ]),

@@ -73,7 +73,7 @@ const tabs: Guide[] = [
       ],
       [
         'Choose the right lift and weight',
-        'Search by body area, grip or equipment, or use **Custom**. Tap the sliders to choose lb or kg and load type. For a barbell, include the bar. The plate diagram shows each side. For paired dumbbells, enter one weight and reps per arm. Bodyweight uses reps only. Enter the extra load for added weight, or the machine setting for assistance.',
+        'Search by muscle, grip or equipment, or use **Custom**. Try **obliques** for bicycle crunches or **quads** for leg presses. Tap the sliders to choose lb or kg and load type. For a barbell, include the bar. The plate diagram shows each side. For paired dumbbells, enter one weight and reps per arm. Bodyweight uses reps only. Enter the extra load for added weight, or the machine setting for assistance.',
         'units pounds kilograms assisted wide narrow pull ups',
       ],
       [
@@ -135,17 +135,17 @@ const tabs: Guide[] = [
       ],
       [
         'Track supplements and cycles',
-        'Choose **Supplement** and enter a name. The amount is optional. Add a unit if you enter an amount. Select **Taken**, **Skipped** or **Planned**. Repeat recent items with a tap. Use **Cycle** to name a phase with start and optional end dates. Tap a phase to edit it. In **Progress → Timeline**, turn on the phase overlay to compare dates.',
+        'Choose **Supplement** and enter a name. The amount is optional. Add a unit if you enter an amount. Select **Taken**, **Skipped** or **Planned**. Repeat recent items with a tap. Under **Add entry → Cycle**, name a phase such as **PCT** and enter a start date and optional end date. Tap a phase to edit it. In **Progress → Training**, choose **Highlight → Cycles & phases**.',
         'supplements reminders protocol phases',
       ],
       [
         'Track weight, height and sleep',
-        'Use **Daily → Weight** for one weigh-in. Open **Profile** in Daily or Settings for height and weight. A dated weight lets Training compare eligible lifts to your weight at the time. For **Sleep**, enter duration and choose the date you woke up.',
+        'Use **Daily → Weight** for one weigh-in. Open **Profile** in Daily or Settings for height and weight. A dated weight lets Training compare eligible lifts to your weight at the time. **Progress → Timeline → Body stats** averages the last weight on each recorded day in the seven days through your latest weigh-in. For **Sleep**, enter duration and choose the date you woke up.',
         'body stats lb kg cm feet inches measurements',
       ],
       [
         'Record blood work',
-        'Choose **Lab**. Copy the marker, numeric value, unit and collection date. Add any qualifier, lab name, reference range, method or flag as printed. For several results, tap **Import labs**. Review trends under **Progress → Timeline**.',
+        'Choose **Lab**. Copy the marker, numeric value, unit and collection date. Add any qualifier, lab name, reference range, method or flag as printed. For several results, tap **Import labs**. Review trends under **Progress → Timeline → Labs**.',
         'labs test biomarkers results Quest Labcorp Rythm',
       ],
       [
@@ -162,8 +162,13 @@ const tabs: Guide[] = [
     topics: [
       [
         'Read your year and monthly stats',
-        'Open **Year**. Tap the banner, choose a calendar year or imported recap, then swipe through the highlights. The charts below cover 365 days through your latest completed workout. Tap a month, activity or exercise for its records. Compare the last two 28-day periods to see what changed.',
+        'Open **Year**. Tap the banner, choose a calendar year or imported recap, then swipe through the highlights. Below, select **1 year** or **3 years** through your latest completed workout. Tap a month, quarter, activity or exercise for its records. Compare the last two 28-day periods to see what changed.',
         'statistics trends reports graphs summary',
+      ],
+      [
+        'Compare the same month across years',
+        'When dated workouts cover comparable periods, open **Year → Year over year**. Pick a metric and tap a month. Tap **All months** to return. Open **All changes** for a quick comparison across metrics. Gaps mean no data. Expand **Strength at matching reps** when available to compare your best loads at the same rep count, repeated on at least two days in each year.',
+        'yearly annual year over year training days protein food comparison',
       ],
       [
         'Set a weekly goal and track streaks',
@@ -174,6 +179,15 @@ const tabs: Guide[] = [
         'Read the muscle recovery map',
         'In **Recovery**, tap a muscle on the front or back view, or choose one of 14 areas in the list. Check the exercises behind its score. Higher scores mean less recent work. Gray means no matching activity in seven calendar days. Use the map to plan around recent training. It cannot measure soreness, injury or actual recovery.',
         'heatmap body diagram readiness colors',
+      ],
+      [
+        'See volume or sets by muscle',
+        [
+          'In **Recovery**, choose **Volume** or **Sets**, pick a range and tap a muscle. Check its trend and **Top exercises**. Open **Exercise guides** to find moves for your gym.',
+          '**Volume** estimates the external weight lifted. Glog splits weight × reps equally across primary muscles. **Sets** counts the full working set for each primary muscle, so totals can overlap.',
+          'Bodyweight, assisted and count-only sets add sets without adding volume. Warm-ups, timed activities and names without sets stay out of both views.',
+        ],
+        'workload heatmap history muscles weight lifted',
       ],
       [
         'How recovery scores work',
@@ -191,9 +205,22 @@ const tabs: Guide[] = [
         'statistics distance',
       ],
       [
-        'Line up workouts, food, sleep and labs',
-        'In **Timeline**, choose a date on any graph to move the other markers. Show more trends or overlay private phases to compare dates. Lab history groups matching markers by lab, unit and method. Results reported as limits appear in the list.',
-        'blood work nutrition supplements cycles correlation',
+        'Read daily trends, meals and lab results',
+        [
+          'In **Timeline**, views appear as you log data. In **Trends**, pick two measures and tap a date to line them up. For longer ranges, choose **Daily**, **7d avg** or **28d avg**. Averages use logged days. Scroll to **Body stats** for your 7-day average weight.',
+          'In **Food**, pick a nutrient and tap a bar to check the dates and number of meals counted. Averages use logged days. The combined macros chart needs protein, carbs and fat on the same meal.',
+          'In **Labs**, choose a marker. Glog groups results by lab, unit and method. Results reported as limits appear in the list.',
+        ],
+        'blood work nutrition food calories macros protein average body weight sleep',
+      ],
+      [
+        'Highlight cycles and supplement days',
+        [
+          'First log a **Cycle** such as **PCT** or mark a **Supplement** as **Taken** in **Daily**. Open **Progress → Training** and choose a lift. Under **Highlight**, select **Cycles & phases** or a supplement. Tap a date to see what you logged.',
+          'You can also use **Highlight** in **Timeline → Trends** and **Timeline → Labs**. In **Timeline → Supplements**, each day counts once. Select an item with a **Taken** record to see **Compare with training**.',
+          'Highlights show when records overlap. They can’t tell you what caused a change. **Settings → Privacy & storage → Hide private entries** hides these highlights.',
+        ],
+        'phase timing PCT cycle supplement overlay correlation private dates',
       ],
       [
         'Edit, repeat or delete a past workout',

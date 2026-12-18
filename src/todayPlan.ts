@@ -101,7 +101,16 @@ const variations: Partial<Record<Slot, string[]>> = {
     'Dumbbell squat',
   ],
   single: ['Bulgarian split squat', 'Dumbbell Bulgarian split squat'],
-  hinge: ['Seated leg curl', 'Lying leg curl', 'Trap bar deadlift', 'Sumo deadlift', 'Back extension'],
+  hinge: [
+    'Seated leg curl',
+    'Lying leg curl',
+    'Trap bar deadlift',
+    'Sumo deadlift',
+    'Back extension',
+    'Weighted back extension',
+  ],
+  isolation: ['Side-lying hip adduction', 'Cable hip adduction'],
+  hammer: ['Dumbbell wrist curl', 'Reverse dumbbell wrist curl'],
   overhead: [
     'Overhead press',
     'Seated dumbbell shoulder press',

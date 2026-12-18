@@ -16,7 +16,7 @@ Made by **Kostia (bhbmaster)** · [GitHub](https://github.com/bhbmaster/Glog)
 
 [iPhone → Mac or PC](docs/quick-start.md#iphone-to-mac-or-pc) · [Mac or PC → iPhone](docs/quick-start.md#mac-or-pc-to-iphone) · [Avoid duplicates](docs/quick-start.md#merge-without-double-entries) · [Optional AI setup](#optional-ai-imports)
 
-On **Train**, the four exercises belong to a starter routine. Tap **Browse all 216** to search the entire library or tap **Cardio** or **Sports**. Tap the workout title to change routines. After the last set, the main button takes you to the next unfinished exercise or lets you finish. You can still choose **Log extra set**. The **? Help** button opens a short guide and the demos.
+On **Train**, tap **Browse all 221** to search by exercise or muscle. Try **obliques** or **hamstrings**, or tap **Cardio** or **Sports**. Tap the workout title to change routines. After the last set, the main button takes you to the next unfinished exercise or lets you finish. You can still choose **Log extra set**. The **? Help** button opens a short guide and the demos.
 
 | What you did | How to save it |
 | --- | --- |
@@ -42,8 +42,8 @@ Use **Log day** to check off a whole routine. Enter your weights or choose **Cou
 
 **[Open the 3-year demo](https://bhbmaster.github.io/Glog/?demo=mixed&years=3#progress)** or choose **Settings → Open 3-year demo** in Glog. The app opens a separate tab, even from the lock screen. No sign-in or YAML import needed.
 
-1. In **Progress → Year**, switch between **1 year** and **3 years**. Tap a quarter to see the workouts behind it.
-2. In **Training**, pick a lift. Open **Timeline** to compare training and daily records. Try logging a set or a meal and check the charts again.
+1. In **Progress → Year**, switch between **1 year** and **3 years**. Tap a quarter to see its workouts. Under **Year over year**, tap a month to compare the same month across years.
+2. In **Training**, pick a lift and choose **Highlight → Cycles & phases** to see when a training phase overlapped your workouts. Try logging a set or a meal and check the charts again.
 3. **Reset demo** or reload to start over. Close the tab when you’re done. The demo never opens your personal log, linked file or saved key. Edits stay in memory. File transfers and OpenRouter are off.
 
 The live demo ends yesterday. The [fixed three-year YAML example](tests/fixtures/glog-demo-three-years.yaml) runs from December 15, 2023 through December 14, 2026. Its 608 sessions include 345 with sets or counts, 38 with exercise names only, 23 gym visits and 202 cardio or sports sessions. The 6,950 daily records include meals, sleep, body weight, supplements and fictional labs. Keep the test file out of your personal log.
@@ -55,15 +55,28 @@ The live demo ends yesterday. The [fixed three-year YAML example](tests/fixtures
 
 Both demos run in memory, separately from your personal log. Reload to reset or tap **Exit demo**. You can explore both without importing anything.
 
+## Read your Progress charts
+
 **Progress → Year → Goal** tracks training days per Monday–Sunday week. A simple visit counts. Two sessions on the same date count once. The streak uses your current goal for all weeks and keeps the previous streak while the week is still open.
 
-**Progress → Year** shows the last 365 days or three years through your latest completed workout. Tap a month, quarter, legend count or exercise to see its workouts. Compare two consecutive 28-day periods and tap either period for its records. Multiple workouts on one day count as one training day. Only recorded measurements contribute to lifting volume and rep records. The cardio panel computes pace and speed from workouts with both distance and time. **Training** compares lifts. **Timeline** lines up activity and daily trends.
+**Year** shows the last 365 days or three years through your latest completed workout. Tap a month, quarter, legend count or exercise to see its workouts. Compare two consecutive 28-day periods and tap either period for its records. Only recorded measurements contribute to lifting volume and rep records. Pace and speed use workouts with both distance and time.
+
+**Training** compares lifts. Under **Timeline**, views appear as you log the relevant data.
+
+- **Trends** lets you choose two measures, such as training volume and sleep. Tap a date to move both markers. For longer ranges, switch between **Daily**, **7d avg** and **28d avg**. Averages use logged days.
+- **Food** shows averages per logged day. Tap a bar for the dates and number of meals counted. The combined macros chart uses meals with protein, carbs and fat recorded.
+- **Supplements** counts each day once. Choose an item with a **Taken** record and tap **Compare with training**.
+- **Labs** groups readings by marker, lab, unit and method.
+
+Use **Daily → Add entry → Cycle** to name a phase such as **PCT** and set its dates, or mark a supplement **Taken**. In **Training**, **Timeline → Trends** or **Timeline → Labs**, open **Highlight** and select **Cycles & phases** or a supplement. The chart shows when records overlap. It can’t establish what caused a change. **Settings → Privacy & storage → Hide private entries** hides these highlights.
 
 ## Recovery and a workout for today
 
 Open **Progress → Recovery** or [try the sample map](https://bhbmaster.github.io/Glog/?demo=mixed#recovery). Tap a muscle on the front or back view, or choose one of 14 groups in the list. You'll see when you trained it, the exercises involved and the working sets recorded over seven calendar days.
 
 Higher scores mean less recent work. Gray means no matching activity. A working set affects each main muscle and gives half that load to each supporting muscle. The effect fades by 35% each day. Count-only sets count in full. A recognized exercise name or timed activity can affect the estimate without adding sets. A visit alone still counts toward attendance. The map is a planning aid. It cannot measure soreness, injury or physical recovery.
+
+Switch to **Volume** or **Sets**, choose a range and tap a muscle for its trend and top exercises. **Volume** splits external load × reps equally across a lift’s primary muscles. **Sets** counts each working set once for each primary muscle, so muscle totals can overlap. These are estimates. Bodyweight, assisted and count-only sets contribute sets without adding volume.
 
 Choose **Train → Suggest**. Pick a time, equipment and focus. The preview includes your recent working sets by area and lets you swap or exclude lifts. Choose preferred lifts in **Preferences** to prioritize available variations for the selected focus. Set a goal and experience level under Preferences. Use **Remember settings** to keep those choices. Tap **Use workout** to load the list. You can change any target before recording a set.
 
@@ -79,7 +92,9 @@ To transfer your [gym profiles](docs/yaml.md#saved-gyms), export a full backup a
 
 ## Year in review
 
-Open **Progress → Year**. Tap the year banner to flip through your training rhythm, lifting volume, favorite movements and comparable strength changes. The selector switches between calendar years and imported recaps. The dashboard below uses the latest 365 days of workout history.
+Open **Progress → Year**. Tap the year banner to flip through your training rhythm, lifting volume, favorite movements and comparable strength changes. The selector switches between calendar years and imported recaps.
+
+When dated workouts span comparable periods, **Year over year** lines up the same dates across up to three years. Pick a metric such as training days, volume or average daily protein. Tap a month to compare it, then **All months** to return. Expand **All changes** for a quick comparison across metrics. Tap any row to update the chart. Expand **Strength at matching reps** when available to compare your best loads at a rep count repeated on at least two days in each year.
 
 [Open Data](https://bhbmaster.github.io/Glog/#data) to drop a file, paste or type. Use your Fitbod workout CSV for dated sets, or copy the text of an English Fitbod Flex report with its year. For screenshots use **Year report → Copy AI prompt**. Check the extracted YAML before importing. The [report format and overlap options](docs/yaml.md#annual-reports) explain what is saved.
 
@@ -87,7 +102,7 @@ Glog keeps recap totals separate from dated workouts. Review possible workout ov
 
 ## Exercise library
 
-Browse 163 strength exercises by body area and 53 cardio and sports activities, or type a few words such as `db curls`, `wide pull ups`, `decline bicycle` or `machine lateral raise`. Tap a result to use it, or the sliders to change the unit or load type. **Custom** accepts your own names. Use **Plan → Skip squats** when generating a block to substitute alternatives like leg press. Saving the block remembers the choice.
+Browse 168 strength exercises and 53 cardio and sports activities. Search by muscle, grip or equipment. Try `quads`, `db curls`, `wide pull ups`, `decline bicycle` or `machine lateral raise`. Tap a result to use it, or the sliders to change the unit or load type. **Custom** accepts your own names. Use **Plan → Skip squats** when generating a block to substitute alternatives like leg press. Saving the block remembers the choice.
 
 Grip, angle and equipment are part of the exercise name. A wide-grip pull-up and a narrow-grip pull-up have independent histories. Search aliases help you find movements without renaming old records. Use the same name and load type consistently across imports. See the [load conventions](docs/yaml.md#loads-and-variations).
 
@@ -97,7 +112,7 @@ The catalog draws on [StrengthLog’s exercise directory](https://www.strengthlo
 
 Open **Settings → Profile**. Add a display name if you want. You can enter weight or height independently. Use lb or kg and feet/inches or cm. Glog stores dated readings alongside other daily entries. **Daily → Weight** is a shortcut for weigh-ins. Edit a measurement on its date in **Daily**. Apple Health file import can bring in weight and height independently.
 
-**Progress → Timeline** shows the latest readings and weight change. **Progress → Training** compares your top external load with your latest recorded weight as of that workout. For a pair of dumbbells it uses both weights. A later weigh-in does not change a past ratio. Private mode hides body stats and ratios. Workout-only exports omit body entries.
+Under **Progress → Timeline → Body stats**, the 7-day weight average ends on your latest weigh-in. It uses the last weight on each recorded day and compares it with the prior week’s average when available. **Progress → Training** compares your top external load with your latest recorded weight as of that workout. For a pair of dumbbells it uses both weights. A later weigh-in does not change a past ratio. Private mode hides body stats and ratios. Workout-only exports omit body entries.
 
 ## Daily records
 

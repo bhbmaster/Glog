@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { formatHeight, heightCm, latestBody, relativeLoad, weightIn } from '../src/body'
+import { formatHeight, heightCm, latestBody, relativeLoad, weightIn, weightWeeks } from '../src/body'
 import { blank, type Entry, type Movement, type Session } from '../src/model'
 import { stringify, parse, merge } from '../src/yaml'
 
@@ -110,4 +110,41 @@ test('strength comparison uses the most recent known body weight at workout time
   assert.equal(relativeLoad(measurements, session, bench, 0, 'kg'), undefined)
   assert.equal(relativeLoad([], session, bench, 40, 'kg'), undefined)
   assert.equal(relativeLoad(measurements.slice(1), session, bench, 40, 'kg'), undefined)
+})
+
+test('weight weeks use the final reading per day and two adjoining seven-day windows', () => {
+  const entries = [
+    sample({ date: '2024-03-06', amount: 78, time: '2024-03-06T09:00:00-07:00' }),
+    sample({ date: '2024-03-06', amount: 65, time: '2024-03-06T14:30:00Z' }),
+    sample({ date: '2024-03-06', amount: 67 }),
+    sample({ date: '2024-02-29', amount: 82000, unit: 'grams' }),
+    sample({ date: '2024-02-28', amount: 90 }),
+    sample({ date: '2024-02-22', amount: 92 }),
+    sample({ date: '2024-02-21', amount: 120 }),
+  ]
+  assert.deepEqual(weightWeeks(entries, 'kg'), {
+    current: { days: 2, mean: 80 },
+    previous: { days: 2, mean: 91 },
+  })
+  const lb = weightWeeks(entries, 'lb')
+  assert.ok(Math.abs(lb.current.mean! - 80 / 0.45359237) < 1e-8)
+  assert.ok(Math.abs(lb.previous.mean! - 91 / 0.45359237) < 1e-8)
+})
+
+test('weight weeks exclude planned, skipped, non-weight, qualified and future readings', () => {
+  const excluded = [
+    sample({ date: '2099-01-01' }),
+    sample({ time: '2099-01-01T00:00:00Z' }),
+    sample({ date: '2022-03-15', status: 'planned' }),
+    sample({ date: '2022-03-16', status: 'skipped' }),
+    sample({ date: '2022-04-01', name: 'Height', unit: 'cm' }),
+    sample({ date: '2022-04-02', kind: 'lab' }),
+    sample({ date: '2022-04-03', qualifier: '<' }),
+    sample({ date: '2022-04-04', amount: 0 }),
+  ]
+  assert.deepEqual(weightWeeks(excluded, 'kg'), { current: { days: 0 }, previous: { days: 0 } })
+  assert.deepEqual(weightWeeks([sample({ unit: 'stone', amount: 11 }), ...excluded], 'lb'), {
+    current: { days: 1, mean: 154 },
+    previous: { days: 0 },
+  })
 })

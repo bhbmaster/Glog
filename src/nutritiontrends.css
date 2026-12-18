@@ -1,0 +1,119 @@
+.nt-card {
+  gap: 12px;
+}
+.nt-legend {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+}
+.nt-legend > div {
+  display: grid;
+  gap: 2px;
+}
+.nt-legend span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.nt-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.nt-legend strong {
+  font-size: clamp(16px, 3.7vw, 21px);
+  letter-spacing: -0.03em;
+}
+.nt-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 8px;
+  font: 11px var(--mono);
+  color: var(--muted);
+  padding-top: 5px;
+}
+.nt-scale,
+.nt-ticks {
+  display: flex;
+  justify-content: space-between;
+}
+.nt-scale {
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+  margin-block: -5px;
+}
+.nt-ticks {
+  grid-column: 2;
+}
+.nt-ticks span:only-child {
+  margin: auto;
+}
+.nt-columns {
+  display: flex;
+  height: 113px;
+  border-block: 1px solid var(--line);
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+}
+.nt-columns button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 5px;
+}
+.nt-columns button[aria-pressed='true'] {
+  background: var(--raised);
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+.nt-columns:has([aria-pressed='true']) button[aria-pressed='false'] {
+  opacity: 0.58;
+}
+.nt-stack {
+  width: min(78%, 40px);
+  min-height: 2px;
+  display: flex;
+  flex-direction: column-reverse;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+.nt-stack i + i {
+  box-shadow: inset 0 -1px var(--panel);
+}
+.nt-period {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  align-items: center;
+  text-align: center;
+  font-size: 13px;
+  padding: 6px 0;
+  border-radius: 11px;
+  background: var(--bg);
+}
+.nt-period > div {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.nt-period .icon-btn {
+  width: 100%;
+}
+.nt-period .pg-link {
+  min-height: 26px;
+}
+.nt-dose {
+  overflow-wrap: anywhere;
+}
+.nt-dose strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 550;
+  margin-bottom: 4px;
+  color: var(--ink);
+}
