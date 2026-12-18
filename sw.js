@@ -1,4 +1,4 @@
-const prefix='glog-shell-'+self.registration.scope+'-', name=prefix+'00a5aad066d2d4', files=["./assets/glog-demo-year-OrmgTiE_.yaml","./assets/health.worker-C1HsGZ6F.js","./assets/icon-180.png","./assets/icon-192.png","./assets/icon-512.png","./assets/index--Hqop00q.css","./assets/index-DEE13AoG.js","./example.yaml","./glog.svg","./index.html","./manifest.webmanifest","./notices.txt"];
+const prefix='glog-shell-'+self.registration.scope+'-', name=prefix+'4b43070c149a81', files=["./assets/glog-demo-year-OrmgTiE_.yaml","./assets/health.worker-C1HsGZ6F.js","./assets/icon-180.png","./assets/icon-192.png","./assets/icon-512.png","./assets/index-DKLM_VrQ.js","./assets/index-EcK4Zqhz.css","./example.yaml","./glog.svg","./index.html","./manifest.webmanifest","./notices.txt"];
 // An open training tab can outlive several releases. Activate the complete
 // new shell for subsequent navigations without reloading running workouts.
 self.addEventListener('install',e=>e.waitUntil((async()=>{
