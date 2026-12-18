@@ -21,6 +21,7 @@ import quickGuide from '../docs/quick-start.md?raw'
 import { quickStartTopics, type Topic } from './quickStart'
 import Modal from './Modal'
 import exampleUrl from '../tests/fixtures/glog-demo-year.yaml?url'
+import { threeYearDemoUrl } from './threeYearDemo'
 import { catalog } from './exercises'
 import { activities } from './activities'
 import './help.css'
@@ -270,8 +271,8 @@ const tabs: Guide[] = [
         'Include or leave out an OpenRouter key',
         [
           'Full backups always save your AI model. When connected, choose **Data → Export YAML → Full backup**. **Include OpenRouter API key** starts on for encrypted backups and off for plain YAML.',
-          'Plain exports with a key require extra confirmation, including **Copy YAML**. Anyone with the file or clipboard text could spend your credits. Your local log and partial exports never store the key.',
-          'Only for a backup you trust, check **Use this key in this tab** or **Replace this tab’s key**. Tap **Confirm import** or **Use key**. This sends nothing to OpenRouter. Importing a different model without accepting a key disconnects the current key.',
+          'Plain exports with a key require extra confirmation, including **Copy YAML**. Anyone with the file or clipboard text could spend your credits. A remembered key is encrypted separately from the local YAML. Partial exports leave it out.',
+          'Only for a backup you trust, check **Use this key in this tab** or **Replace this tab’s key**. Tap **Confirm import** or **Use key**. Accepting a key affects only this tab and sends nothing to OpenRouter. To keep that key, open **Settings → OpenRouter**, turn on **Remember on this device** and tap **Save key**.',
           'If photo support is unverified after import, open **Settings → OpenRouter → Find models**, choose a **Photos + text** model and tap **Done** or **Apply model**.',
         ],
         'AI settings privacy export import password encrypted plaintext clipboard',
@@ -340,12 +341,23 @@ const settings: Guide = {
       [
         'Already use ChatGPT, Claude or Gemini? **Quick start** explains how to use those apps without a key. For direct imports, OpenRouter charges separately from your chat plan.',
         'Tap **Settings → OpenRouter** at the top right. Open **How to get a key** for sign-up and spending limits. Paste the key and tap **Find models**. Glog checks your account’s list and favors **Photos + text** and lower listed prices. You can also skip the lookup and choose a built-in option.',
-        'Select a model and tap **Test connection** to ask for “OK”. The test can use credits. Neither step sends your log. Tap **Connect** or **Replace key**. The connection ends when you disconnect, leave or reload.',
+        'Select a model and tap **Test connection** to ask for “OK”. The test can use credits. Neither step sends your log. Tap **Connect** or **Replace key**. By default, a new key lasts until you disconnect, leave or reload.',
         'For meals, labs or weight, remove names and identifiers first. Only tap **Send** if you agree to share the selected text or photo and prompt with OpenRouter and the provider serving your model.',
         'Check the draft against your source before saving. **Copy AI prompt** lets you use another service manually. Copying alone sends nothing.',
       ],
       'login account password connect disconnect upload scan AI photos imports privacy API credits provider',
       ['OpenRouter data policies', 'https://openrouter.ai/docs/guides/privacy/data-collection'],
+    ],
+    [
+      'Remember or forget an OpenRouter key',
+      [
+        'Use a trusted browser. Page scripts can access the key while Glog is unlocked. Set this up separately on each device, outside the demo.',
+        'Open **Settings → OpenRouter**. Tap **Encrypt local log** if needed. Save a unique passphrase of at least 12 characters somewhere safe. Glog cannot recover it.',
+        'Paste your key or use the one already connected. Turn on **Remember on this device** and tap **Connect** or **Save key**.',
+        'Next time, unlock your log in the same browser profile or Home Screen app. Glog restores your key without contacting OpenRouter. Importing a different model won’t automatically use the saved key with it.',
+        'Tap **Settings → OpenRouter → Forget & disconnect** to delete this device’s saved copy. Removing local encryption also forgets it. Past backups and the key at OpenRouter stay unchanged.',
+      ],
+      'save API key device password passphrase encrypted storage remove import unlock reload',
     ],
     [
       'Use Glog offline or recover unsaved changes',
@@ -428,8 +440,11 @@ function Samples() {
   return (
     <section className="help-demos">
       <h3>Try fictional data</h3>
-      <p>Explore a separate demo. Reload to reset it.</p>
-      <a className="btn primary" href="./?demo=mixed#progress" target="_blank" rel="noopener">
+      <p>Opens in a new tab. Try a workout, explore the charts or log a meal. Reload to reset.</p>
+      <a className="btn primary" href={threeYearDemoUrl} target="_blank" rel="noopener noreferrer">
+        Open 3-year demo <ArrowUpRight size={16} />
+      </a>
+      <a className="btn" href="./?demo=mixed#progress" target="_blank" rel="noopener">
         Lifting, cardio &amp; sports <ArrowUpRight size={16} />
       </a>
       <a className="btn" href="./?demo=year#progress" target="_blank" rel="noopener">
@@ -474,7 +489,9 @@ export default function Help({ close, page }: { close: () => void; page?: string
     .filter((group) => group.topics.length)
   const count = results.reduce((n, group) => n + group.topics.length, 0)
   const demos =
-    home || (filter && matches('demo example fictional sample workouts year test data download YAML'))
+    home ||
+    (filter &&
+      matches('demo example fictional sample workouts year test data download YAML 3-year demo three years'))
   function show(next: Guide) {
     last.current = next.name
     select(next)

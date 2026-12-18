@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom'
 import { Check, ChevronRight, KeyRound, ScanLine, Settings2, Wifi } from 'lucide-react'
 import Modal from './Modal'
+import EncryptionDialog from './EncryptionDialog'
+import { resumeDeviceKey, type DeviceKey } from './deviceKey'
 import type { Update } from './model'
 import {
   configuredModel,
@@ -16,7 +18,19 @@ import ModelChoices from './ModelChoices'
 import './ai.css'
 
 type Connection = { key: string; model: Model; tested: boolean; catalog?: RouterModel[] }
+type DevicePreferences = {
+  encrypted: boolean
+  hasArchive: boolean
+  busy: boolean
+  protect: (password: string) => Promise<void>
+  remembered?: DeviceKey | null
+  save: (value?: DeviceKey, modelId?: string) => Promise<void>
+}
+
 type AiState = {
+  playground?: boolean
+  device?: DevicePreferences
+  connect: (connection?: Connection) => void
   model: Model
   session?: Connection
   apply: (model: Model, connection?: Connection) => boolean
@@ -33,15 +47,33 @@ export function useAi() {
 // explicit consent, independently of the records and settings merge.
 export function AiProvider({
   selected,
+  playground,
+  device,
   update,
   children,
 }: {
   selected?: string
+  playground?: boolean
+  device?: DevicePreferences
   update: Update
   children: ReactNode
 }) {
   const saved = configuredModel(selected)
-  const [session, connect] = useState<Connection>()
+  // Only the initial unlock can restore a connection. Importing a different
+  // model later never silently activates the key for that provider.
+  const [session, connect] = useState<Connection | undefined>(() =>
+    resumeDeviceKey(device?.remembered, selected),
+  )
+  const wasEncrypted = useRef(device?.encrypted)
+  const priorKey = useRef(device?.remembered)
+  useEffect(() => {
+    if (priorKey.current && device?.remembered === undefined) connect(undefined)
+    priorKey.current = device?.remembered
+  }, [device?.remembered])
+  useEffect(() => {
+    if (wasEncrypted.current && !device?.encrypted) connect(undefined)
+    wasEncrypted.current = device?.encrypted
+  }, [device?.encrypted])
   const current = session?.model.id === saved.id ? session : undefined
   const model = current?.model ?? saved
   useEffect(() => {
@@ -71,37 +103,61 @@ export function AiProvider({
     return true
   }
   return (
-    <AiContext.Provider value={{ model, session: current, apply, acceptBackupKey }}>
+    <AiContext.Provider
+      value={{ model, session: current, apply, acceptBackupKey, device, connect, playground }}
+    >
       {children}
     </AiContext.Provider>
   )
 }
 
 export function OpenRouterSetup({ close }: { close: () => void }) {
-  const { session, model: saved, apply } = useAi()
+  const { session, model: saved, apply, device, connect, playground } = useAi()
+  const stored = device?.remembered
+  const hasCopy = stored !== undefined
+  const [enabling, setEnabling] = useState(false)
+  const [remember, setRemember] = useState(false)
+  const [reuse, setReuse] = useState(false)
   const [model, choose] = useState(saved)
   const [key, change] = useState('')
   const [error, warn] = useState('')
   const [catalog, setCatalog] = useState(session?.catalog)
   const [lookupError, report] = useState('')
-  const [job, working] = useState<'test' | 'lookup'>()
+  const [job, working] = useState<'test' | 'lookup' | 'save' | 'forget'>()
   const testing = job === 'test'
   const loading = job === 'lookup'
+  const [testFailed, setTestFailed] = useState(false)
   const [passed, setPassed] = useState(!!session?.tested)
   const active = useRef<AbortController | null>(null)
-  const token = key.trim() || session?.key
+  const saving = job === 'save' || job === 'forget'
+  const token = key.trim() || (reuse ? stored?.key : session?.key)
+  const usingSaved = !!stored && token === stored.key && (reuse || stored.model.id === saved.id)
+  const saveHere =
+    !!device?.encrypted &&
+    !!token &&
+    (remember || usingSaved) &&
+    (!stored ||
+      stored.key !== token ||
+      stored.model.id !== model.id ||
+      stored.model.vision !== model.vision ||
+      stored.model.maxOutput !== model.maxOutput)
   const replacing = !!session && token !== session.key
   const modelOnly = !token && model.id !== saved.id
   const changed = replacing || model.id !== saved.id || !session
-  const action = modelOnly
-    ? 'Save model'
-    : replacing
-      ? 'Replace key'
-      : !session
-        ? 'Connect'
-        : model.id !== saved.id
-          ? 'Apply model'
-          : 'Done'
+  const action =
+    job === 'save'
+      ? 'Saving…'
+      : saveHere && session && !replacing && model.id === saved.id
+        ? 'Save key'
+        : modelOnly
+          ? 'Save model'
+          : replacing
+            ? 'Replace key'
+            : !session
+              ? 'Connect'
+              : model.id !== saved.id
+                ? 'Apply model'
+                : 'Done'
 
   useEffect(() => {
     const clear = () => {
@@ -111,6 +167,9 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
     const leave = () => {
       clear()
       change('')
+      setRemember(false)
+      setReuse(false)
+      setEnabling(false)
       setCatalog(undefined)
       report('')
       warn('')
@@ -127,17 +186,48 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
   function reset() {
     warn('')
     setPassed(false)
+    setTestFailed(false)
   }
-  function save() {
-    if (active.current) return
+  async function save() {
+    if (active.current || saving || (testFailed && (changed || saveHere))) return
     if (!modelOnly && (!token || !validApiKey(token))) {
       warn('Use an OpenRouter API key starting with sk-or-.')
       return
     }
-    if (!apply(model, token ? { key: token, model, tested: passed, catalog } : undefined)) {
+    const next = token ? { key: token, model, tested: passed, catalog } : undefined
+    if (saveHere && device && next) {
+      working('save')
+      try {
+        await device.save({ key: next.key, model }, model.id)
+        connect(next)
+      } catch (err) {
+        warn(err instanceof Error ? err.message : 'Could not save this key.')
+        return
+      } finally {
+        working(undefined)
+      }
+    } else if (!apply(model, next)) {
       warn('Could not save the model. Try again.')
       return
     }
+    change('')
+    close()
+  }
+
+  async function disconnect(forget: boolean) {
+    if (job) return
+    if (forget && device) {
+      working('forget')
+      try {
+        await device.save()
+      } catch (err) {
+        warn(err instanceof Error ? err.message : 'Could not forget this key.')
+        return
+      } finally {
+        working(undefined)
+      }
+    }
+    connect(undefined)
     change('')
     close()
   }
@@ -165,6 +255,7 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
     function result(tested: boolean) {
       if (finding) return
       setPassed(tested)
+      setTestFailed(!tested)
       if (!changed && session) apply(model, { ...session, model, tested, catalog })
     }
     const timeout = window.setTimeout(() => {
@@ -182,7 +273,7 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
         const existing = available.find((m) => m.id === model.id)
         // Never replace an active choice on the basis of price alone.
         choose(existing ?? available[0])
-        if (!existing) setPassed(false)
+        if (!existing) reset()
       } else {
         await testConnection({ key: token, model: model.id, signal })
         if (!signal.aborted) result(true)
@@ -200,8 +291,19 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
     }
   }
 
+  if (playground)
+    return (
+      <Modal title="3-year demo" onClose={close}>
+        <p>OpenRouter is off in this demo. Close this tab to use your own log.</p>
+      </Modal>
+    )
   return createPortal(
-    <Modal title="OpenRouter" onClose={close}>
+    <Modal
+      title="OpenRouter"
+      onClose={() => {
+        if (!saving && !enabling) close()
+      }}
+    >
       <div className="stack ai-setup">
         <p>Read meals, lab results and weigh-ins with AI. OpenRouter bills separately from your chat apps.</p>
         <details className="ai-key-help">
@@ -247,13 +349,15 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder={session ? 'Key set · Paste to replace' : 'sk-or-…'}
+            placeholder={reuse || session ? 'Key set · Paste to replace' : 'sk-or-…'}
             value={key}
             maxLength={280}
             disabled={!!job}
             onChange={(e) => {
               const value = e.target.value
               change(value)
+              if (usingSaved) setRemember(false)
+              setReuse(false)
               const original = !value.trim() || value.trim() === session?.key
               setCatalog(original ? session?.catalog : undefined)
               const restoreModel = catalog || (original && session?.catalog)
@@ -264,6 +368,76 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
             }}
           />
         </label>
+        {device && (
+          <div className="ai-remember">
+            {!device.encrypted ? (
+              <>
+                <p>Want to remember your key? Protect this browser’s log with a passphrase first.</p>
+                <button
+                  type="button"
+                  className="gl-link"
+                  disabled={!!job || device.busy}
+                  onClick={() => setEnabling(true)}
+                >
+                  <KeyRound size={16} /> Encrypt local log
+                </button>
+              </>
+            ) : usingSaved && stored ? (
+              <p className="ai-success">
+                <Check size={17} /> Remembered on this device · ••••{stored.key.slice(-4)}
+              </p>
+            ) : (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={!!job}
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                  />
+                  Remember on this device
+                </label>
+                <p className="muted">Unlock your local log to reuse this key in this browser.</p>
+                {stored && (
+                  <>
+                    <p>
+                      {remember ? 'Saving will replace' : 'This won’t replace'} the saved key ending in{' '}
+                      {stored.key.slice(-4)} for {stored.model.id}.
+                    </p>
+                    <button
+                      className="gl-link"
+                      type="button"
+                      disabled={!!job}
+                      onClick={() => {
+                        setReuse(true)
+                        setRemember(false)
+                        change('')
+                        setCatalog(undefined)
+                        choose(stored.model)
+                        report('')
+                        reset()
+                      }}
+                    >
+                      Use saved key &amp; model
+                    </button>
+                  </>
+                )}
+                {stored === null && (
+                  <p className="ai-error">Couldn’t open your saved key. Save a replacement or forget it.</p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {enabling && device && (
+          <EncryptionDialog
+            hasArchive={device.hasArchive}
+            busy={device.busy}
+            protect={device.protect}
+            close={() => setEnabling(false)}
+            done={() => setEnabling(false)}
+          />
+        )}
         <ModelChoices
           selected={model}
           catalog={catalog}
@@ -275,7 +449,7 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
           lookup={() => void check('lookup')}
           cancel={cancel}
           loading={loading}
-          disabled={testing}
+          disabled={testing || saving}
           canLookup={!!token}
           lookupError={lookupError}
         />
@@ -310,7 +484,7 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
               <button
                 type="button"
                 className="btn"
-                disabled={!token || loading}
+                disabled={!token || loading || saving}
                 onClick={() => void check('test')}
               >
                 <Wifi size={16} /> Test connection
@@ -319,7 +493,12 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
             <button
               type="button"
               className="btn primary"
-              disabled={!!job || (!token && !modelOnly) || (!!error && changed)}
+              disabled={
+                !!job ||
+                (!token && !modelOnly) ||
+                (testFailed && (changed || saveHere)) ||
+                (saveHere && device?.busy)
+              }
               onClick={save}
             >
               {action}
@@ -327,30 +506,35 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
           </div>
         </div>
         <p className="muted">
-          Glog remembers your model. The key stays in this tab until you leave, reload or disconnect.
-          Encrypted full backups include it by default. You can change this in Export YAML.
+          {device?.encrypted && (remember || usingSaved)
+            ? 'Your key is encrypted separately with your log passphrase.'
+            : 'This key lasts until you leave, reload or disconnect.'}{' '}
+          Encrypted full backups include the connected key by default. You can change this in Export YAML.
         </p>
         <p className="muted">
           Use a trusted browser. Page scripts can access the key. Each import you send shares your selection
           and prompt with OpenRouter and a model provider. Remove personal details first.
         </p>
-        {session && (
-          <div className="between">
+        {(session || hasCopy) && (
+          <div className="between ai-disconnect">
             <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">
               Manage keys
             </a>
-            <button
-              type="button"
-              className="btn"
-              disabled={!!job}
-              onClick={() => {
-                apply(saved)
-                change('')
-                close()
-              }}
-            >
-              Disconnect
-            </button>
+            {session && (!hasCopy || stored?.key !== session.key) && (
+              <button type="button" className="btn" disabled={!!job} onClick={() => void disconnect(false)}>
+                Disconnect
+              </button>
+            )}
+            {hasCopy && (
+              <button
+                type="button"
+                className="btn"
+                disabled={!!job || device?.busy}
+                onClick={() => void disconnect(true)}
+              >
+                {job === 'forget' ? 'Forgetting…' : 'Forget & disconnect'}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -360,7 +544,8 @@ export function OpenRouterSetup({ close }: { close: () => void }) {
 }
 
 export function AiSettings() {
-  const { session, model } = useAi()
+  const { session, model, device } = useAi()
+  const stored = device?.remembered
   const [open, show] = useState(false)
   return (
     <>
@@ -370,8 +555,15 @@ export function AiSettings() {
           OpenRouter
           <small>
             {session
-              ? model.name + (session.tested ? ' · Test passed' : ' · Key set')
-              : 'API key & model · Optional AI imports'}
+              ? model.name +
+                (session.key === stored?.key && model.id === stored.model.id
+                  ? ' · Remembered'
+                  : session.tested
+                    ? ' · Test passed'
+                    : ' · Key set')
+              : stored
+                ? 'Saved key · Choose model'
+                : 'API key & model · Optional AI imports'}
           </small>
         </span>
         <ChevronRight size={17} />
@@ -415,7 +607,7 @@ type Action = {
 }
 
 export default function AiAction({ prompt, text, image, purpose, onResult }: Action) {
-  const { session } = useAi()
+  const { session, playground } = useAi()
   const [setup, show] = useState(false)
   const [error, warn] = useState('')
   const [busy, working] = useState(false)
@@ -470,6 +662,7 @@ export default function AiAction({ prompt, text, image, purpose, onResult }: Act
     }
   }
 
+  if (playground) return null
   if (text && isJournalText(text)) return <p className="muted">Use Data to open a journal locally.</p>
   const input = image ? 'photo' : 'text'
   return (

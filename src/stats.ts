@@ -114,11 +114,7 @@ export function activitySummary(s: Session) {
   const seconds = loggedSeconds(s)
   const measures = [
     a?.distance != null && a.distanceUnit ? a.distance + ' ' + a.distanceUnit : '',
-    seconds != null
-      ? seconds < 60
-        ? Math.round(seconds) + 's'
-        : Math.round(seconds / 6) / 10 + ' min'
-      : '',
+    seconds != null ? (seconds < 60 ? Math.round(seconds) + 's' : Math.round(seconds / 6) / 10 + ' min') : '',
     a?.floors != null ? a.floors + ' floors' : '',
   ]
   return (
@@ -184,16 +180,30 @@ export function reportedExercises(s: Session) {
   return Array.from(names.values())
 }
 
-export function yearStats(sessions: Session[], unit: Unit) {
+// Start the day after the third anniversary going back from the last record.
+export function threeYearStart(end: string) {
+  const first = new Date(end + 'T00:00:00Z')
+  const month = first.getUTCMonth()
+  first.setUTCFullYear(first.getUTCFullYear() - 3)
+  // Feb 29 already rolls over to March 1 when the target year is shorter.
+  if (first.getUTCMonth() === month) first.setUTCDate(first.getUTCDate() + 1)
+  return first.toISOString().slice(0, 10)
+}
+
+export const quarterOf = (date: string) => date.slice(0, 4) + '-Q' + Math.ceil(Number(date.slice(5, 7)) / 3)
+
+export function yearStats(sessions: Session[], unit: Unit, years: 1 | 3 = 1) {
   const completed = sessions.filter((s) => !s.active).sort((a, b) => a.date.localeCompare(b.date))
   const end = completed.at(-1)?.date
   if (!end) return
-  const first = shift(end, -364)
+  const first = years === 3 ? threeYearStart(end) : shift(end, -364)
   const list = completed.filter((s) => s.date >= first)
   const levels = { sets: 0, exercises: 0, visit: 0, activity: 0 }
   const months = new Map<string, typeof levels>()
-  for (let date = first; date <= end && months.size < 13;) {
+  const quarters = new Map<string, typeof levels>()
+  for (let date = first; date <= end && months.size < 12 * years + 1;) {
     months.set(date.slice(0, 7), { ...levels })
+    if (years === 3) quarters.set(quarterOf(date), { ...levels })
     const d = new Date(date + 'T12:00:00Z')
     d.setUTCMonth(d.getUTCMonth() + 1, 1)
     date = d.toISOString().slice(0, 10)
@@ -210,6 +220,7 @@ export function yearStats(sessions: Session[], unit: Unit) {
     const level = detailLevel(s)
     levels[level]++
     months.get(s.date.slice(0, 7))![level]++
+    if (years === 3) quarters.get(quarterOf(s.date))![level]++
     const summary = sessionSummary(s, unit)
     sets += summary.sets
     unmeasured += unmeasuredSets(s)
@@ -249,6 +260,7 @@ export function yearStats(sessions: Session[], unit: Unit) {
     first,
     end,
     months,
+    quarters,
     movements,
     sets,
     reps,

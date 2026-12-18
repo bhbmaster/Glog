@@ -52,4 +52,5 @@ coverage/
 *.yml
 !public/example.yaml
 !tests/fixtures/glog-demo-year.yaml
+!tests/fixtures/glog-demo-three-years.yaml
 !.github/workflows/*.yml

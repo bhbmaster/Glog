@@ -28,9 +28,7 @@ function checkEnvironment(password: string) {
 }
 
 async function derive(password: string, salt: Uint8Array<ArrayBuffer>, usage: 'encrypt' | 'decrypt') {
-  const material = await crypto.subtle.importKey('raw', utf8.encode(password), 'PBKDF2', false, [
-    'deriveKey',
-  ])
+  const material = await crypto.subtle.importKey('raw', utf8.encode(password), 'PBKDF2', false, ['deriveKey'])
   return crypto.subtle.deriveKey(
     { name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' },
     material,
@@ -82,8 +80,7 @@ export async function seal(plainYaml: string, password: string): Promise<string>
   return header + '\ndata: "' + base64(new Uint8Array(encrypted)) + '"\n'
 }
 
-export async function unseal(encryptedYaml: string, password: string): Promise<string> {
-  checkEnvironment(password)
+function envelope(encryptedYaml: string) {
   if (encryptedYaml.length > MAX_SEALED_BYTES) throw new Error('This encrypted backup is too large.')
   const lines = encryptedYaml.replace(/^\uFEFF/, '').split(/\r?\n/, 9)
   if (lines.at(-1) === '') lines.pop()
@@ -94,9 +91,24 @@ export async function unseal(encryptedYaml: string, password: string): Promise<s
   const iv = field(lines[5], 'iv', 12)
   const encrypted = field(lines[6], 'data')
   if (encrypted.length < TAG_BYTES || encrypted.length > MAX_PLAIN_BYTES + TAG_BYTES) throw damaged()
+  return { salt, iv, encrypted, header: lines.slice(0, 6).join('\n') }
+}
+
+// Only authenticating with the passphrase establishes that the contents are valid.
+export function isSealedEnvelope(text: string): boolean {
+  try {
+    envelope(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function unseal(encryptedYaml: string, password: string): Promise<string> {
+  checkEnvironment(password)
+  const { salt, iv, encrypted, header } = envelope(encryptedYaml)
   const key = await derive(password, salt, 'decrypt')
   try {
-    const header = lines.slice(0, 6).join('\n')
     const plain = await crypto.subtle.decrypt(params(iv, header), key, encrypted)
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(plain)
   } catch {

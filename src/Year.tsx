@@ -13,6 +13,7 @@ import {
   timedSummary,
   workingSets,
   yearStats,
+  quarterOf,
   type Level,
 } from './stats'
 import Modal from './Modal'
@@ -22,6 +23,8 @@ import Plot, { dateText, number } from './Plot'
 import './year.css'
 
 type Props = {
+  years: 1 | 3
+  setYears: (years: 1 | 3) => void
   sessions: Session[]
   unit: Unit
   openSession: (id: string) => void
@@ -48,22 +51,23 @@ const total = (m: Report['levels']) => m.sets + m.exercises + m.visit + m.activi
 type Drill = { title: string; ids: Set<string>; namesOnly?: number }
 
 function Frequency({ data, show }: { data: Report; show: (d: Drill) => void }) {
-  const months = [...data.months]
-  const max = Math.max(1, ...months.map(([, m]) => total(m)))
+  const quarterly = data.quarters.size > 0
+  const periods = [...(quarterly ? data.quarters : data.months)]
+  const max = Math.max(1, ...periods.map(([, m]) => total(m)))
   return (
     <section className="panel pg-card yr-frequency">
       <div className="between">
-        <h2>Monthly workouts</h2>
-        <span className="pg-info">Tap a month</span>
+        <h2>{quarterly ? 'Quarterly workouts' : 'Monthly workouts'}</h2>
+        <span className="pg-info">{quarterly ? 'Tap a quarter' : 'Tap a month'}</span>
       </div>
       <div className="yr-chart">
-        {months.map(([month, m], i) => {
-          const title = monthLabel(month, true)
+        {periods.map(([period, m], i) => {
+          const title = quarterly ? period.slice(5) + ' ' + period.slice(0, 4) : monthLabel(period, true)
           const n = total(m)
           return (
             <button
               type="button"
-              key={month}
+              key={period}
               aria-label={
                 title +
                 ' · ' +
@@ -83,7 +87,11 @@ function Frequency({ data, show }: { data: Report; show: (d: Drill) => void }) {
               onClick={() =>
                 show({
                   title,
-                  ids: new Set(data.list.filter((s) => s.date.startsWith(month)).map((s) => s.id)),
+                  ids: new Set(
+                    data.list
+                      .filter((s) => (quarterly ? quarterOf(s.date) === period : s.date.startsWith(period)))
+                      .map((s) => s.id),
+                  ),
                 })
               }
             >
@@ -100,7 +108,14 @@ function Frequency({ data, show }: { data: Report; show: (d: Drill) => void }) {
                     )}
                 </span>
               </span>
-              <span className={i % 2 === 0 ? '' : 'yr-skip'}>{monthLabel(month)}</span>
+              {quarterly ? (
+                <span>
+                  {period.slice(5)}
+                  <br />’{period.slice(2, 4)}
+                </span>
+              ) : (
+                <span className={i % 2 === 0 ? '' : 'yr-skip'}>{monthLabel(period)}</span>
+              )}
             </button>
           )
         })}
@@ -201,9 +216,7 @@ function Milestone({
               {e.name}
               {e.load && e.load !== 'total'
                 ? ' · ' +
-                  { each: 'per hand', added: 'added', assisted: 'assisted', bodyweight: 'bodyweight' }[
-                    e.load
-                  ]
+                  { each: 'per hand', added: 'added', assisted: 'assisted', bodyweight: 'bodyweight' }[e.load]
                 : ''}
             </option>
           ))}
@@ -292,8 +305,17 @@ function Rows({ list, unit, openSession }: Pick<Props, 'unit' | 'openSession'> &
   )
 }
 
-export default function Year({ sessions, unit, openSession, openTraining, openHistory, demo }: Props) {
-  const data = useMemo(() => yearStats(sessions, unit), [sessions, unit])
+export default function Year({
+  sessions,
+  unit,
+  openSession,
+  openTraining,
+  openHistory,
+  demo,
+  years,
+  setYears,
+}: Props) {
+  const data = useMemo(() => yearStats(sessions, unit, years), [sessions, unit, years])
   const [drill, show] = useState<Drill>()
   const [expanded, expand] = useState(false)
   if (!data)
@@ -303,7 +325,7 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
         <p>Use Log a visit on Train or finish a workout to see your first month.</p>
         {demo && (
           <button className="btn primary" onClick={demo}>
-            Explore a sample year
+            Explore demo
           </button>
         )}
       </section>
@@ -345,7 +367,15 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
   return (
     <>
       <div className="yr-period">
-        <span className="eyebrow">Training year</span>
+        <select
+          className="pg-smallselect"
+          aria-label="Training period"
+          value={years}
+          onChange={(e) => setYears(e.target.value === '3' ? 3 : 1)}
+        >
+          <option value={1}>1 year</option>
+          <option value={3}>3 years</option>
+        </select>
         <span>
           {dateText(first, true)} – {dateText(end, true)}
         </span>
@@ -422,7 +452,7 @@ export default function Year({ sessions, unit, openSession, openTraining, openHi
         )}
       </div>
       <p className="pg-info">
-        The year ends on the last completed workout. Every visit counts. Reps and volume use only detailed
+        The period ends on the last completed workout. Every visit counts. Reps and volume use only detailed
         working sets. Time includes recorded cardio even if you started the workout timer late.
       </p>
       {drill && (

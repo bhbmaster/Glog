@@ -116,3 +116,38 @@
   min-width: 0;
   white-space: normal;
 }
+
+.ai-remember {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+}
+.ai-remember label,
+.ai-remember .gl-link {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  font-size: 14px;
+  font-weight: 560;
+  gap: 8px;
+  cursor: pointer;
+}
+.ai-remember label input {
+  margin: 0;
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+  accent-color: var(--blue);
+}
+.ai-remember p + p {
+  margin-top: 6px;
+}
+.ai-disconnect {
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+}
+.ai-disconnect .btn {
+  padding-inline: 12px;
+}

@@ -302,12 +302,13 @@ Use **Settings → Workout defaults** to choose the unit, bar weights, rest time
 
 **Data → Export YAML → Full backup** always writes `settings.aiModel`, even for the default model. Older backups can omit it. To choose a model, open **Settings → OpenRouter**, paste a key and tap **Find models** or pick a built-in option. Check it with **Test connection** and tap **Connect**.
 
-Only a full backup can include `settings.openRouterApiKey`. Glog keeps the key out of the local log and partial exports.
+Only a full backup can include `settings.openRouterApiKey`. Glog keeps this field out of the local YAML and partial exports. **Remember on this device** saves a separate encrypted copy for the selected model. Unlocking the local log makes it available in that browser profile without contacting OpenRouter. The remember choice stays on that device.
 
 - **Export** while connected to see **Include OpenRouter API key**. It starts checked for passphrase-protected backups and unchecked for plain YAML. Review it after choosing protection.
 - **Plain YAML** with a key requires extra confirmation before downloading, sharing, creating a journal or using **Copy YAML**. Anyone with access to the file or clipboard can use your credits. Leave the key out of anything you send to a converter or chat app.
-- **Import** from a trusted file. **Use this key in this tab** or **Replace this tab’s key** starts unchecked, even when you select **Use file settings**. Check it only if you want the key, then choose **Confirm import** or **Use key**. Import sends nothing to OpenRouter. Changing models without accepting a key disconnects the current connection. If photo support is unverified after import, open **Settings → OpenRouter → Find models**, choose a **Photos + text** model and tap **Done** or **Apply model**.
-- **Disconnect**, leave or reload to end the connection. A key saved in a file stays there. To make a copy without it, export a fresh backup with **Include OpenRouter API key** unchecked.
+- **Import** from a trusted file. **Use this key in this tab** or **Replace this tab’s key** starts unchecked, even when you select **Use file settings**. Check it only if you want the key, then choose **Confirm import** or **Use key**. Accepting the key affects only this tab and sends nothing to OpenRouter. To [remember an imported key](quick-start.md#remember-my-openrouter-key), use **Settings → OpenRouter**.
+- **Changing models** through import won’t automatically connect a saved key to the new model. Check **Settings → OpenRouter**. If photo support is unverified, tap **Find models**, choose a **Photos + text** model and tap **Done** or **Apply model**.
+- **Forget & disconnect** deletes the saved browser copy. Removing local encryption does the same. Neither action revokes the key or changes existing files. To make a copy without the key, export a fresh backup with **Include OpenRouter API key** unchecked.
 
 ## Saved gyms
 

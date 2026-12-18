@@ -19,6 +19,7 @@ import {
   liftSignals,
   sessionSummary,
   shift,
+  threeYearStart,
   summarize,
   workingSets,
 } from './stats'
@@ -47,12 +48,14 @@ type P = Props & {
   showRecovery?: boolean
   suggest?: () => void
   isDemo: boolean
+  threeYears?: boolean
   demo?: () => void
 }
 type ViewProps = Pick<P, 'openDay' | 'openSession' | 'demo'> & {
   sessions: Session[]
   entries: Entry[]
   unit: Unit
+  years: 1 | 3
 }
 const niceDate = (s: Session) => dateText(s.date, true) + (s.active ? ' · Live' : '')
 const byTime = (a?: string, b?: string) =>
@@ -68,9 +71,12 @@ const loadMode = (m: Movement) =>
     assisted: ' · assisted',
     bodyweight: ' · bodyweight',
   })[m.load ?? 'total']
-function range<T extends { date: string }>(rows: T[], span: number) {
+type TimeSpan = number | '3y'
+function range<T extends { date: string }>(rows: T[], span: TimeSpan) {
   const last = rows.at(-1)
-  return span && last ? rows.filter((r) => r.date >= shift(last.date, 1 - span)) : rows
+  if (!span || !last) return rows
+  const from = span === '3y' ? threeYearStart(last.date) : shift(last.date, 1 - span)
+  return rows.filter((r) => r.date >= from)
 }
 
 function Boundaries({
@@ -108,17 +114,18 @@ function Boundaries({
   )
 }
 
-function Span({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+function Span({ value, onChange }: { value: TimeSpan; onChange: (n: TimeSpan) => void }) {
   return (
     <select
       aria-label="Date range ending on the latest record"
       className="pg-smallselect"
       value={value}
-      onChange={(e) => onChange(+e.target.value)}
+      onChange={(e) => onChange(e.target.value === '3y' ? '3y' : +e.target.value)}
     >
       <option value={28}>4 weeks</option>
       <option value={84}>12 weeks</option>
       <option value={365}>1 year</option>
+      <option value="3y">3 years</option>
       <option value={0}>All time</option>
     </select>
   )
@@ -279,11 +286,12 @@ function Training({
   demo,
   onMonth,
   isDemo,
+  years,
   initialChoice,
 }: ViewProps & { onMonth: (month: string) => void; isDemo: boolean; initialChoice: string }) {
   const [choice, choose] = useState(initialChoice)
   const [metric, setMetric] = useState(isDemo || initialChoice ? 'load' : '')
-  const [scope, setScope] = useState(isDemo || initialChoice ? 365 : 0)
+  const [scope, setScope] = useState<TimeSpan>(years === 3 ? '3y' : isDemo || initialChoice ? 365 : 0)
   const [pin, setPin] = useState('')
   const [base, setBase] = useState('')
   const [expand, showAll] = useState(false)
@@ -1054,9 +1062,9 @@ function BodySummary({
   )
 }
 
-function Timeline({ entries, sessions, openDay, openSession, unit }: ViewProps) {
+function Timeline({ entries, sessions, openDay, openSession, unit, years }: ViewProps) {
   const [lab, setLab] = useState('')
-  const [scope, setScope] = useState(0)
+  const [scope, setScope] = useState<TimeSpan>(years === 3 ? '3y' : 0)
   const [cursor, point] = useState('')
   const [phases, setPhases] = useState(false)
   const [showDetail, toggle] = useState(false)
@@ -1348,6 +1356,7 @@ export default function Progress({
   openProfile,
   demo,
   isDemo,
+  threeYears,
   recoveryDate,
   showRecovery,
   suggest,
@@ -1362,6 +1371,7 @@ export default function Progress({
         ? 'Year'
         : 'Training',
   )
+  const [years, setYears] = useState<1 | 3>(threeYears ? 3 : 1)
   const [initialChoice, setChoice] = useState('')
   const [month, setMonth] = useState('')
   const sessions = useMemo(
@@ -1384,7 +1394,7 @@ export default function Progress({
       })
       .sort((a, b) => a.date.localeCompare(b.date) || byTime(a.time, b.time))
   }, [log.entries, log.settings.hidePrivate])
-  const props = { sessions, entries, unit: log.settings.unit, openDay, openSession, demo }
+  const props = { sessions, entries, unit: log.settings.unit, openDay, openSession, demo, years }
   const legacy = useMemo(() => dailyActivities(entries), [entries])
   const combined = useMemo(
     () => (legacy.length ? [...sessions, ...legacy].sort((a, b) => newestSession(b, a)) : sessions),
@@ -1448,6 +1458,7 @@ export default function Progress({
           {(!log.reports.length || combined.some((s) => !s.active)) && (
             <Year
               {...fullProps}
+              setYears={setYears}
               openTraining={(key) => {
                 setChoice(key)
                 switchTo('Training')

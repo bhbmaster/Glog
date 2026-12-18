@@ -15,6 +15,7 @@ import {
 import './style.css'
 import { type Log, type Update, type Start, blank, day } from './model'
 import { session } from './training'
+import { threeYearDemo, threeYearDemoUrl } from './threeYearDemo'
 import { mixedDemo } from './mixedDemo'
 import exampleUrl from '../tests/fixtures/glog-demo-year.yaml?url'
 import Help from './Help'
@@ -22,6 +23,7 @@ import { shift } from './stats'
 import { parse, stringify } from './yaml'
 import { seal, unseal, isSealed } from './protect'
 import * as vault from './vault'
+import { openDeviceKey, sealDeviceKey, type DeviceKey } from './deviceKey'
 import { clearHistory, restoreHistory } from './historyReset'
 import type { LinkedFile } from './journalFile'
 import { forgetJournal } from './rememberedJournal'
@@ -47,8 +49,11 @@ const nav = [
 ] as const
 type Page = (typeof nav)[number][0]
 // A standalone demo never opens the private database, even on a locked device.
-const example = new URLSearchParams(location.search).get('demo')
+const params = new URLSearchParams(location.search)
+const example = params.get('demo')
 const savedYear = example === 'year'
+const threeYears = example === 'mixed' && params.get('years') === '3'
+if (threeYears) document.title = 'Glog · 3-year demo'
 const demo = savedYear || example === 'mixed'
 const defaultDate = () => (savedYear ? '2026-12-15' : demo ? shift(day(), -1) : day())
 const getPage = (): Page =>
@@ -80,7 +85,9 @@ function rescue(yaml: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 function App() {
-  const [log, setLog] = useState<Log | undefined>(() => (example === 'mixed' ? mixedDemo() : undefined)),
+  const [log, setLog] = useState<Log | undefined>(() =>
+      threeYears ? threeYearDemo() : example === 'mixed' ? mixedDemo() : undefined,
+    ),
     [status, mark] = useState<'ready' | 'busy' | 'error'>('ready')
   const [page, setPage] = useState(getPage),
     [date, setDate] = useState(defaultDate),
@@ -99,6 +106,7 @@ function App() {
     [password, pass] = useState(''),
     [guard, setGuard] = useState(false),
     [safe, setSafe] = useState(false),
+    [remembered, setRemembered] = useState<DeviceKey | null>(),
     [readingBatch, setReadingBatch] = useState(0),
     [measurement, measure] = useState<{ kind: MeasurementKind; date: string }>(),
     [visitDate, setVisitDate] = useState(''),
@@ -110,12 +118,43 @@ function App() {
     seq = useRef(0),
     to = useRef(0),
     protecting = useRef(false)
+  const deviceChanges = useRef<BroadcastChannel | undefined>(undefined)
+  useEffect(() => {
+    if (demo) return
+    // No key material is sent. Other tabs drop their old connection and
+    // must unlock again before using a replacement credential.
+    if (typeof BroadcastChannel === 'undefined') return
+    let channel: BroadcastChannel
+    try {
+      channel = new BroadcastChannel('Glog.private.v1.deviceKey')
+    } catch {
+      // Some browser profiles restrict messaging. Revisions still guard writes.
+      return
+    }
+    deviceChanges.current = channel
+    channel.onmessage = () => setRemembered(undefined)
+    return () => {
+      channel.close()
+      deviceChanges.current = undefined
+    }
+  }, [])
   useEffect(() => {
     // Close credential-bearing snapshots when leaving, including cached pages.
-    const closePrivateFile = () => setLinked((file) => (file?.hasApiKey ? undefined : file))
+    const closePrivateFile = () => {
+      setLinked((file) => (file?.hasApiKey ? undefined : file))
+      setRemembered(undefined)
+    }
     window.addEventListener('pagehide', closePrivateFile)
     return () => window.removeEventListener('pagehide', closePrivateFile)
   }, [])
+  useEffect(() => {
+    // A cached page can resume without re-running the original unlock flow.
+    const relock = (event: PageTransitionEvent) => {
+      if (event.persisted && key.current && status === 'ready') location.reload()
+    }
+    window.addEventListener('pageshow', relock)
+    return () => window.removeEventListener('pageshow', relock)
+  }, [status])
   const toast = useCallback((m: string) => {
     flash(m)
     clearTimeout(to.current)
@@ -266,6 +305,38 @@ function App() {
       mark('ready')
     }
   }
+  async function saveDeviceKey(value?: DeviceKey, modelId?: string) {
+    const password = key.current
+    if (!password || demo) throw Error('Encrypt this browser’s log before saving a key.')
+    if (protecting.current || status !== 'ready')
+      throw Error('Wait for the log to finish saving and try again.')
+    protecting.current = true
+    mark('busy')
+    try {
+      await sequence.current
+      // Commit a new model and the credential as one revision. A failed
+      // request must leave the existing connection and model untouched.
+      const draft =
+        modelId && current.current.settings.aiModel !== modelId ? structuredClone(current.current) : undefined
+      if (draft) draft.settings.aiModel = modelId
+      const [sealed, yaml] = await Promise.all([
+        value ? sealDeviceKey(value, password) : null,
+        draft ? seal(stringify(draft), password) : undefined,
+      ])
+      rev.current = await vault.writeDeviceKey(sealed, rev.current, yaml)
+      if (draft) {
+        current.current = draft
+        setLog(draft)
+        setLinked((file) => file && { ...file, dirty: true })
+      }
+      setRemembered(value)
+      deviceChanges.current?.postMessage('changed')
+      toast(value ? 'OpenRouter key saved on this device' : 'Saved OpenRouter key removed')
+    } finally {
+      protecting.current = false
+      mark('ready')
+    }
+  }
   async function protect(p: string) {
     if (protecting.current || demo) return
     protecting.current = true
@@ -275,6 +346,8 @@ function App() {
       const text = stringify(current.current)
       rev.current = await vault.write(p ? await seal(text, p) : text, rev.current, true)
       key.current = p
+      setRemembered(undefined)
+      if (!p) deviceChanges.current?.postMessage('changed')
       setArchive(false)
       await unlink()
       setSafe(!!p)
@@ -293,7 +366,9 @@ function App() {
       toast('Finish saving before switching logs')
       return
     }
-    location.assign(demo ? './#train' : './?demo=mixed#progress')
+    if (!demo) window.open(threeYearDemoUrl, '_blank', 'noopener,noreferrer')
+    else if (threeYears) location.reload()
+    else location.assign('./#train')
   }
   const start: Start = (r) => {
     setView('')
@@ -313,7 +388,17 @@ function App() {
     e.preventDefault()
     setGuard(true)
     try {
-      activate(parse(await unseal(locked, password)), password)
+      const data = parse(await unseal(locked, password))
+      // Another tab may have forgotten the key while the lock screen was open.
+      const latest = await vault.read()
+      if (latest.rev !== rev.current || latest.yaml !== locked)
+        throw Error('Local data changed in another tab. Reload Glog before unlocking.')
+      if (latest.deviceKey !== undefined) {
+        const saved = await openDeviceKey(latest.deviceKey, password)
+        setRemembered(saved)
+        if (!saved) toast('Could not unlock the OpenRouter key. Reconnect in Settings.')
+      }
+      activate(data, password)
     } catch (e) {
       problem(message(e))
     } finally {
@@ -339,6 +424,9 @@ function App() {
             <button className="btn primary" disabled={guard}>
               <LockKeyhole size={17} /> Unlock
             </button>
+            <a className="gl-link" href={threeYearDemoUrl} target="_blank" rel="noopener noreferrer">
+              Explore 3-year demo ↗
+            </a>
           </form>
         ) : (
           !alert && <p className="muted">{demo ? 'Opening sample year…' : 'Opening local log…'}</p>
@@ -389,7 +477,23 @@ function App() {
             : 'On this device'
   const openProfile = () => setProfile(day())
   return (
-    <AiProvider selected={log.settings.aiModel} update={update}>
+    <AiProvider
+      selected={log.settings.aiModel}
+      playground={threeYears}
+      update={update}
+      device={
+        demo
+          ? undefined
+          : {
+              encrypted: safe,
+              remembered,
+              save: saveDeviceKey,
+              busy: status !== 'ready',
+              hasArchive,
+              protect,
+            }
+      }
+    >
       <header className="gl-top">
         <div className="gl-width gl-header">
           <button onClick={() => go('Train')} aria-label="Glog home">
@@ -431,8 +535,10 @@ function App() {
       </header>
       {demo && (
         <div className="gl-banner">
-          {savedYear ? 'Saved year' : 'Mixed demo'} · Resets on reload{' '}
-          <button onClick={swap}>Exit demo</button>
+          {threeYears
+            ? '3-year demo · Nothing saved'
+            : (savedYear ? 'Saved year' : 'Mixed demo') + ' · Resets on reload'}{' '}
+          <button onClick={swap}>{threeYears ? 'Reset demo' : 'Exit demo'}</button>
         </div>
       )}
       {active && page !== 'Train' && (
@@ -506,13 +612,30 @@ function App() {
                   }
             }
             isDemo={demo}
+            threeYears={threeYears}
             openProfile={openProfile}
             openSession={setView}
             openDay={(d) => go('Daily', d)}
             demo={demo ? undefined : swap}
           />
         )}
-        {page === 'Data' && (
+        {page === 'Data' && threeYears && (
+          <section className="panel stack">
+            <h1>3-year demo</h1>
+            <p>
+              These workouts and daily records are fictional. Try logging a set or a meal, then check
+              Progress.
+            </p>
+            <p className="muted">
+              Changes stay in this tab. Imports, exports and linked files are off. Reload to reset the demo,
+              or close the tab to return to your log.
+            </p>
+            <button type="button" className="btn primary" onClick={() => go('Progress')}>
+              Explore progress
+            </button>
+          </section>
+        )}
+        {page === 'Data' && !threeYears && (
           <Data
             openMeasurements={openMeasurements}
             {...props}
@@ -579,6 +702,7 @@ function App() {
             busy={status !== 'ready'}
             demo={swap}
             isDemo={demo}
+            threeYears={threeYears}
           />
         )
       )}

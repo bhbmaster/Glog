@@ -1,8 +1,8 @@
-import { isSealed } from './protect'
+import { isSealed, isSealedEnvelope } from './protect'
 
-// The payload is the same YAML as an export (or its sealed YAML envelope).
-// The revision is local concurrency metadata and never travels with a backup.
-type Snapshot = { yaml: string; rev: number }
+// Only yaml enters recovery copies. Revision metadata and the separately
+// encrypted device credential stay on the current browser record.
+type Snapshot = { yaml: string; rev: number; deviceKey?: string }
 const database = 'Glog.private.v1'
 const storeName = 'documents'
 
@@ -60,6 +60,10 @@ async function access<T>(
   }
 }
 
+function sealedDeviceKey(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 4096 && isSealedEnvelope(value)
+}
+
 function current(value: unknown): Snapshot {
   if (value === undefined) return { yaml: '', rev: 0 }
   const record = value as Partial<Snapshot> | null
@@ -72,7 +76,10 @@ function current(value: unknown): Snapshot {
   ) {
     throw new Error('Damaged local record. Try the previous copy or a YAML backup.')
   }
-  return { yaml: record.yaml, rev: record.rev }
+  const snapshot: Snapshot = { yaml: record.yaml, rev: record.rev }
+  // An invalid optional credential must never lock someone out of their log.
+  if (isSealed(record.yaml) && sealedDeviceKey(record.deviceKey)) snapshot.deviceKey = record.deviceKey
+  return snapshot
 }
 
 export async function read(): Promise<Snapshot> {
@@ -97,14 +104,10 @@ export async function historyArchive(): Promise<Archive | undefined> {
   })
 }
 
-// A clear and its undo snapshot always commit together, including for encrypted logs.
-export async function write(
-  yaml: string,
+function commit(
   expected: number,
-  dropPrevious = false,
-  history?: { clear: string } | 'restore',
+  change: (old: Snapshot, store: IDBObjectStore) => Omit<Snapshot, 'rev'>,
 ): Promise<number> {
-  if (!yaml.trim()) throw new Error('Cannot save an empty document.')
   return access('current', 'readwrite', (value, store) => {
     const old = current(value)
     if (old.rev !== expected) {
@@ -114,19 +117,49 @@ export async function write(
     }
     const rev = old.rev + 1
     if (!Number.isSafeInteger(rev)) throw new Error('Revision limit reached. Export your YAML backup.')
+    store.put({ ...change(old, store), rev }, 'current')
+    return rev
+  })
+}
+
+// A clear and its undo snapshot always commit together, including for encrypted logs.
+export async function write(
+  yaml: string,
+  expected: number,
+  dropPrevious = false,
+  history?: { clear: string } | 'restore',
+): Promise<number> {
+  if (!yaml.trim()) throw new Error('Cannot save an empty document.')
+  return commit(expected, (old, store) => {
     // The caller sets dropPrevious for key changes. Also detect transitions
     // between plain and sealed YAML so a plain copy never survives locking.
     if (!old.rev || dropPrevious || isSealed(old.yaml) !== isSealed(yaml)) {
       if (history) throw Error('Save the log before changing workout history.')
       store.delete('previous')
       store.delete('historyArchive')
-    } else {
-      store.put(old.yaml, 'previous')
-      if (history === 'restore') store.delete('historyArchive')
-      else if (history) store.put({ yaml: old.yaml, stamp: history.clear }, 'historyArchive')
+      return { yaml }
     }
-    store.put({ yaml, rev }, 'current')
-    return rev
+    store.put(old.yaml, 'previous')
+    if (history === 'restore') store.delete('historyArchive')
+    else if (history) store.put({ yaml: old.yaml, stamp: history.clear }, 'historyArchive')
+    return old.deviceKey ? { yaml, deviceKey: old.deviceKey } : { yaml }
+  })
+}
+
+// A model change can accompany Remember or Forget. A key-only update leaves
+// both recovery slots intact but still invalidates stale writes in other tabs.
+export async function writeDeviceKey(
+  deviceKey: string | null,
+  expected: number,
+  yaml?: string,
+): Promise<number> {
+  if (deviceKey !== null && !sealedDeviceKey(deviceKey)) throw Error('Invalid encrypted device key.')
+  if (yaml !== undefined && !isSealedEnvelope(yaml)) throw Error('The local log must be encrypted.')
+  return commit(expected, (old, store) => {
+    if (!isSealedEnvelope(old.yaml)) throw Error('Encrypt the local log first.')
+    if (yaml !== undefined) store.put(old.yaml, 'previous')
+    const log = yaml ?? old.yaml
+    return deviceKey === null ? { yaml: log } : { yaml: log, deviceKey }
   })
 }
 

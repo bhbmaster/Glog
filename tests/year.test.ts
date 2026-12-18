@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { sample } from '../src/demo'
 import { publicWorkouts } from '../src/sample'
 import { parse, stringify } from '../src/yaml'
-import { detailLevel, loggedSeconds, shift, yearStats, workingSets } from '../src/stats'
+import { detailLevel, loggedSeconds, shift, threeYearStart, yearStats, workingSets } from '../src/stats'
 import type { Session } from '../src/model'
 
 test('one fictional year is portable YAML, with comparable bench records and two kinds of quick reports', () => {
@@ -114,12 +114,34 @@ test('only finished workouts within 365 calendar days enter the year view', () =
   const session = (date: string): Session => ({ id: date, date, name: 'Workout', exercises: [] })
   const active = { ...session('2027-01-01'), active: true }
   assert.equal(yearStats([active], 'lb'), undefined)
-  const data = yearStats(
-    [active, session('2026-12-31'), session('2025-12-31'), session('2026-01-01')],
-    'lb',
-  )!
+  const data = yearStats([active, session('2026-12-31'), session('2025-12-31'), session('2026-01-01')], 'lb')!
   assert.equal(data.first, '2026-01-01')
   assert.equal(data.end, '2026-12-31')
   assert.equal(data.levels.visit, 2)
   assert.equal(data.months.size, 12)
+})
+
+test('a rolling three-year report keeps leap days, empty quarters and partial boundary quarters', () => {
+  const visit = (date: string): Session => ({ id: date, date, name: 'Gym visit', exercises: [] })
+  const list = ['2023-12-15', '2023-12-16', '2024-02-29', '2024-03-31', '2024-04-01', '2026-12-15'].map(visit)
+  list.push({ ...visit('2027-04-01'), active: true })
+  const report = yearStats(list, 'lb', 3)!
+  assert.equal(report.first, '2023-12-16')
+  assert.equal(report.end, '2026-12-15')
+  assert.equal(report.days, 5)
+  assert.equal(report.months.size, 37)
+  assert.equal(report.quarters.size, 13)
+  assert.equal(report.quarters.get('2023-Q4')?.visit, 1)
+  assert.equal(report.quarters.get('2024-Q1')?.visit, 2)
+  assert.equal(report.quarters.get('2024-Q2')?.visit, 1)
+  assert.equal(report.quarters.get('2025-Q2')?.visit, 0)
+  assert.equal(report.quarters.get('2026-Q4')?.visit, 1)
+  assert.equal(yearStats(list, 'lb')!.days, 1)
+})
+
+test('a three-year window clips Feb 29 correctly on either boundary', () => {
+  assert.equal(threeYearStart('2024-02-29'), '2021-03-01')
+  assert.equal(threeYearStart('2027-02-28'), '2024-02-29')
+  assert.equal(threeYearStart('2027-03-01'), '2024-03-02')
+  assert.equal(threeYearStart('2026-12-31'), '2024-01-01')
 })

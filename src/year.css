@@ -221,9 +221,6 @@
   .yr-period {
     font-size: 11px;
   }
-  .yr-period .eyebrow {
-    font-size: 10px;
-  }
   .yr-chart {
     gap: 1px;
     min-height: 150px;
@@ -270,9 +267,6 @@
   .pg-nav button {
     padding-inline: 5px;
     font-size: 12px;
-  }
-  .yr-period .eyebrow {
-    letter-spacing: 0.03em;
   }
 }
 .yr-legend.yr-four {

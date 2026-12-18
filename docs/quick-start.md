@@ -1,10 +1,17 @@
 # Glog quick start for iPhone, Mac and PC
 
-[Open Glog](https://bhbmaster.github.io/Glog/) · [Back to the README](../README.md)
+[Open Glog](https://bhbmaster.github.io/Glog/) · [Open 3-year demo](https://bhbmaster.github.io/Glog/?demo=mixed&years=3#progress) · [Back to the README](../README.md)
 
 **Use one device at a time.** Glog saves in your browser. Dropbox syncs the file you export. Before editing on another device, import that file.
 
-[iPhone to computer](#iphone-to-mac-or-pc) · [Computer to iPhone](#mac-or-pc-to-iphone) · [Merge](#merge-without-double-entries) · [AI without a key](#use-chatgpt-claude-or-gemini-without-a-key) · [OpenRouter](#use-ai-inside-glog-with-openrouter)
+[iPhone to computer](#iphone-to-mac-or-pc) · [Computer to iPhone](#mac-or-pc-to-iphone) · [Merge](#merge-without-double-entries) · [AI without a key](#use-chatgpt-claude-or-gemini-without-a-key) · [OpenRouter](#use-ai-inside-glog-with-openrouter) · [Remember my key](#remember-my-openrouter-key)
+
+## Try Glog with sample data
+
+Choose **Settings → Open 3-year demo** for a separate tab with fictional workouts and daily records. You can also open it from the lock screen.
+
+1. In **Progress**, compare **1 year** with **3 years**. Tap a quarter to see workouts or pick a lift in **Training**.
+2. Try a set or meal. Reload to undo all demo edits. Close the tab to return to your own log. The demo never uses your saved key or file.
 
 ## Start logging in Chrome
 
@@ -79,14 +86,23 @@ Optional. OpenRouter connects Glog to GPT, Claude or Gemini. An **API key** is a
 2. Open [API keys](https://openrouter.ai/settings/keys) → **Create**. Name it **Glog**. Keep **Owner → Me**. Set a small [credit limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key), such as $1, with reset **N/A** for a one-time allowance. A running request can exceed the limit.
 3. Tap **Create**. Save the **sk-or-** key in a password manager immediately. It’s shown once. Never share it in chat.
 4. In Glog, tap **Settings → OpenRouter** at the top right. Paste your key and tap **Find models**. Glog checks your account’s list and favors **Photos + text** and lower listed prices. Tap **Use suggestion** if shown or choose a model yourself.
-5. Tap **Test connection** to ask for “OK”. This can use credits. Neither step sends your log. Tap **Connect** or **Replace key**. The connection ends when you disconnect, leave or reload.
+5. Tap **Test connection** to ask for “OK”. This can use credits. Neither step sends your log. Tap **Connect** or **Replace key**. By default a new key lasts only in this tab until you disconnect, leave or reload.
 6. Try **Daily → Meal → Photo or ingredients → Describe a meal**. Enter “one banana” and tap **Send text**. This shares the description and prompt with OpenRouter and a model provider and uses credits. Review before saving.
+
+## Remember my OpenRouter key
+
+Set this up once per trusted browser profile or Home Screen app. It’s optional and unavailable in the demo.
+
+1. Open **Settings → OpenRouter**. If needed, tap **Encrypt local log**. Choose a unique passphrase of at least 12 characters and save it somewhere safe. Glog can’t recover it.
+2. Paste your key once or use the one already connected, including a key you accepted from a backup. Turn on **Remember on this device** and tap **Connect** or **Save key**.
+3. Next time, open Glog the same way and unlock your log with that passphrase. Your key is ready for the saved model. Unlocking makes no OpenRouter request.
+4. To remove the saved copy, tap **Settings → OpenRouter → Forget & disconnect**. Removing local encryption also forgets it. Neither action revokes the key or changes past backups.
 
 ## Take your OpenRouter key to another device
 
-Full backups always save your model. Your browser’s local log never stores your key.
+Full backups always save your model. You choose whether to include the connected key. The option to remember it stays on each device.
 
 1. While connected, tap **Data → Export YAML → Full backup**. **Include OpenRouter API key** starts on with passphrase protection and off without it. Plain YAML requires extra confirmation because anyone with the file or copied text can use the key.
 2. Open your backup on the other device. Only for a file you trust, check **Use this key in this tab** or **Replace this tab’s key**. Tap **Confirm import** or **Use key**. This sends nothing to OpenRouter.
-3. If you import a different model without accepting a key, reconnect in **Settings → OpenRouter**.
+3. Accepting a file key only changes this tab. To keep it, turn on **Remember on this device** in **Settings → OpenRouter** and tap **Save key**. If you import a different model, Glog won’t automatically use the saved key with it.
 4. If photo support is unverified after import, open **Settings → OpenRouter → Find models**, choose a **Photos + text** model and tap **Done** or **Apply model**.

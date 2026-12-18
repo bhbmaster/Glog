@@ -1,6 +1,6 @@
 # Glog
 
-[Open Glog](https://bhbmaster.github.io/Glog/) · [Quick start for iPhone, Mac, PC and Dropbox](docs/quick-start.md) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Try Recovery](https://bhbmaster.github.io/Glog/?demo=mixed#recovery) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
+[Open Glog](https://bhbmaster.github.io/Glog/) · [Quick start for iPhone, Mac, PC and Dropbox](docs/quick-start.md) · [Open 3-year demo](https://bhbmaster.github.io/Glog/?demo=mixed&years=3#progress) · [Try lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) · [Try Recovery](https://bhbmaster.github.io/Glog/?demo=mixed#recovery) · [Original sample year](https://bhbmaster.github.io/Glog/?demo=year#progress) · [YAML import guide](docs/yaml.md) · [Example workout](public/example.yaml)
 
 Glog is a phone and desktop training journal. It saves your log as YAML in this browser's IndexedDB and reopens it on your next visit. There is no Glog account or log server. After the first online visit, a service worker caches the app for offline use. On iPhone, [Safari](https://support.apple.com/guide/iphone/iphea86e5236/ios) and [Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DiOS&hl=en) both offer **Share → Add to Home Screen**. Stick with the same browser or installed copy so you reopen the same log.
 
@@ -38,7 +38,17 @@ Use **Log day** to check off a whole routine. Enter your weights or choose **Cou
 
 **Data → Routine** includes a [routine YAML example](docs/yaml.md#routines-and-timed-exercises) and an AI prompt to convert a description or screenshot. You can download or copy **Saved routines only** in **Export YAML**. Check notes before sharing.
 
-## Explore a year
+## Try three years of sample data
+
+**[Open the 3-year demo](https://bhbmaster.github.io/Glog/?demo=mixed&years=3#progress)** or choose **Settings → Open 3-year demo** in Glog. The app opens a separate tab, even from the lock screen. No sign-in or YAML import needed.
+
+1. In **Progress → Year**, switch between **1 year** and **3 years**. Tap a quarter to see the workouts behind it.
+2. In **Training**, pick a lift. Open **Timeline** to compare training and daily records. Try logging a set or a meal and check the charts again.
+3. **Reset demo** or reload to start over. Close the tab when you’re done. The demo never opens your personal log, linked file or saved key. Edits stay in memory. File transfers and OpenRouter are off.
+
+The live demo ends yesterday. The [fixed three-year YAML example](tests/fixtures/glog-demo-three-years.yaml) runs from December 15, 2023 through December 14, 2026. Its 608 sessions include 345 with sets or counts, 38 with exercise names only, 23 gym visits and 202 cardio or sports sessions. The 6,950 daily records include meals, sleep, body weight, supplements and fictional labs. Keep the test file out of your personal log.
+
+### Earlier one-year demos
 
 - [Lifting, cardio and sports](https://bhbmaster.github.io/Glog/?demo=mixed#progress) shows a rolling year of 181 gym visits and 64 activities. Try filtering the cardio panel to Running or Basketball.
 - [Open the original training year](https://bhbmaster.github.io/Glog/?demo=year#progress) loads the exact [fictional YAML snapshot](tests/fixtures/glog-demo-year.yaml) with 181 workouts from December 2025 through December 2026. Download the YAML from Help or [open the raw file](https://raw.githubusercontent.com/bhbmaster/Glog/main/tests/fixtures/glog-demo-year.yaml).
@@ -47,7 +57,7 @@ Both demos run in memory, separately from your personal log. Reload to reset or 
 
 **Progress → Year → Goal** tracks training days per Monday–Sunday week. A simple visit counts. Two sessions on the same date count once. The streak uses your current goal for all weeks and keeps the previous streak while the week is still open.
 
-**Progress → Year** covers 365 days through your latest completed workout. Tap a month, legend count or exercise to see its workouts. Compare two consecutive 28-day periods and tap either period for its records. Multiple workouts on one day count as one training day. Only recorded measurements contribute to lifting volume and rep records. The cardio panel computes pace and speed from workouts with both distance and time. **Training** compares lifts. **Timeline** lines up activity and daily trends.
+**Progress → Year** shows the last 365 days or three years through your latest completed workout. Tap a month, quarter, legend count or exercise to see its workouts. Compare two consecutive 28-day periods and tap either period for its records. Multiple workouts on one day count as one training day. Only recorded measurements contribute to lifting volume and rep records. The cardio panel computes pace and speed from workouts with both distance and time. **Training** compares lifts. **Timeline** lines up activity and daily trends.
 
 ## Recovery and a workout for today
 
@@ -100,11 +110,13 @@ Choose a date in **Daily**. Use **Meal**, **Supplement** or **Weight** at the to
 
 **[Already use ChatGPT, Claude or Gemini?](docs/quick-start.md#use-chatgpt-claude-or-gemini-without-a-key)** Sign in to that app, copy the matching prompt from Glog and include your photo or text. Paste the full YAML reply into the same Glog form. Check it and save once. No API key needed.
 
-**[Prefer to stay in Glog?](docs/quick-start.md#use-ai-inside-glog-with-openrouter)** Open **Settings → OpenRouter → How to get a key**. OpenRouter connects Glog to a model for meals, labs and weight. Its [credits](https://openrouter.ai/settings/credits) are separate from chat subscriptions. Use a [dedicated key with a small limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key) and a trusted browser. Page scripts can access the key.
+**[Prefer to stay in Glog?](docs/quick-start.md#use-ai-inside-glog-with-openrouter)** Open **Settings → OpenRouter → How to get a key**. OpenRouter connects Glog to a model for meals, labs and weight. Its [credits](https://openrouter.ai/settings/credits) are separate from chat subscriptions. Use a [dedicated key with a small limit](https://learn.openrouter.ai/courses/first-request/create-an-api-key) and a trusted browser. Page scripts can access the key while Glog is unlocked.
 
 1. Paste the key in [Settings → OpenRouter](https://bhbmaster.github.io/Glog/#openrouter). Tap **Find models** to fetch [your account’s filtered list](https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails). Glog favors **Photos + text** and lower listed text prices. You can also skip the lookup and choose a built-in option.
 2. Tap **Use suggestion** if shown or choose another model. **Test connection** asks the model for “OK” and may use credits. Neither step sends your log.
-3. Tap **Connect** or **Replace key**. The connection lasts until you disconnect, leave or reload. Glog keeps the key out of your local log.
+3. Tap **Connect** or **Replace key**. By default, a new key lasts until you disconnect, leave or reload.
+
+**[Want Glog to remember your key?](docs/quick-start.md#remember-my-openrouter-key)** In **Settings → OpenRouter**, tap **Encrypt local log** if needed. Turn on **Remember on this device** and tap **Connect** or **Save key**. Next time you unlock Glog in the same browser profile or Home Screen app, the key is ready for that model without another paste, import or OpenRouter request. **Forget & disconnect** removes the saved copy. Set this up separately on each device.
 
 **Taking your key to another device?** A full backup always saves the model ID, including the default. **Include OpenRouter API key** starts on for encrypted full backups and off for plain YAML when connected. Plain exports require extra confirmation because anyone with the file or clipboard text could spend your credits. [Importing the key](docs/yaml.md#openrouter-in-full-backups) requires a separate choice and sends nothing to OpenRouter.
 
@@ -114,7 +126,7 @@ Remove identifying details before sharing. Each **Send** shares the selected inp
 
 - **Train** includes plate loading, per-hand and assisted exercises, warm-ups, paired movements, rest, pause, editing and optional photo or video review. Actual work time needs a recorded duration. Watts need a device reading or a calibrated ascent estimate. Recorded media stays temporary.
 - **Daily** puts workouts, meals, supplements, phases, labs, weight, sleep and notes on one date. Tap an entry to correct it.
-- **Progress** compares matched sets, personal records, blocks, daily trends and history. Working volume excludes warm-ups. The live workout total includes them. The sample log in Settings runs separately from your own.
+- **Progress** compares matched sets, personal records, blocks, daily trends and history. Working volume excludes warm-ups. The live workout total includes them. The 3-year demo in Settings runs separately from your own.
 - **Plan** generates editable four-week blocks from goals, time, equipment and recent training. Unknown starting loads are yours to choose. Use identical group names to alternate exercises.
 - **Data** imports Glog YAML, Fitbod workout CSV, copied English Fitbod Flex text, Apple Health ZIP/XML files and lab or scale CSV/TSV files. Importing and exporting files is manual. There is no background HealthKit or cloud sync, lab portal login, PDF reader or automatic drug advice.
 

@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import EncryptionDialog from './EncryptionDialog'
 import {
   ArrowLeftRight,
   ChevronRight,
@@ -33,6 +34,7 @@ type Options = Props & {
   busy: boolean
   demo: () => void
   isDemo: boolean
+  threeYears?: boolean
 }
 
 type Panel = 'units' | 'goals' | 'gym' | 'privacy'
@@ -65,7 +67,7 @@ export default function Settings(options: Options) {
             </span>
             <ChevronRight size={17} />
           </button>
-          <AiSettings />
+          {!options.threeYears && <AiSettings />}
         </section>
         <section aria-label="Training settings">
           <button type="button" className="btn gl-profile" onClick={() => open('units')}>
@@ -111,7 +113,15 @@ export default function Settings(options: Options) {
           <button type="button" className="btn gl-profile" onClick={openData}>
             <ArrowLeftRight size={21} />
             <span>
-              Backups &amp; transfers<small>Open Data to import or export YAML</small>
+              {options.threeYears ? (
+                <>
+                  Demo data<small>Temporary sample records</small>
+                </>
+              ) : (
+                <>
+                  Backups &amp; transfers<small>Open Data to import or export YAML</small>
+                </>
+              )}
             </span>
             <ChevronRight size={17} />
           </button>
@@ -126,9 +136,13 @@ export default function Settings(options: Options) {
           }}
         >
           <FlaskConical size={16} />
-          {isDemo ? 'Return to my log' : 'Explore a year of sample workouts'}
+          {options.threeYears ? 'Reset demo' : isDemo ? 'Return to my log' : 'Open 3-year demo ↗'}
         </button>
-        {isDemo && <p className="muted">Changes stay separate and disappear when you leave the demo.</p>}
+        <p className="muted">
+          {isDemo
+            ? 'Changes disappear on reload. Close this tab when you’re done.'
+            : 'Opens fictional data in a new tab. Your log stays here.'}
+        </p>
       </div>
       {panel === 'units' && <Units {...sectionProps} />}
       {panel === 'goals' && <Goals {...sectionProps} />}
@@ -177,107 +191,17 @@ function Privacy({
   isDemo,
 }: Options) {
   const [action, setAction] = useState<'enable' | 'remove' | null>(null)
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-  async function changeProtection(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (saving || busy || isDemo || !action) return
-    const fields = new FormData(event.currentTarget)
-    const password = action === 'enable' ? String(fields.get('password') ?? '') : ''
-    if (action === 'enable' && (password.length < 12 || !password.trim())) {
-      setError('Use at least 12 characters, including something besides spaces.')
-      return
-    }
-    if (action === 'enable' && password !== fields.get('confirmation')) {
-      setError('The passphrases do not match.')
-      return
-    }
-    setError('')
-    setSaving(true)
-    try {
-      await protect(password)
-      close()
-      toast(password ? 'Local log encrypted' : 'Local encryption removed')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not change local protection. Please try again.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  if (action) {
-    const back = () => {
-      if (!saving) {
-        setAction(null)
-        setError('')
-      }
-    }
-    const remove = action === 'remove'
+  if (action)
     return (
-      <Modal title={remove ? 'Remove encryption?' : 'Encrypt this device’s log'} onClose={back}>
-        <form className="stack" onSubmit={changeProtection}>
-          {remove ? (
-            <p>
-              This browser will store your log as readable YAML. Anyone with access to this browser profile
-              can open it without a passphrase. Existing exported files stay unchanged.
-            </p>
-          ) : (
-            <>
-              <p>
-                Use a unique passphrase to protect the saved log on this device. You’ll need it after locking
-                Glog or reloading the page.
-              </p>
-              <label className="field">
-                New passphrase
-                <input
-                  name="password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={12}
-                  maxLength={1024}
-                  placeholder="At least 12 characters"
-                />
-              </label>
-              <label className="field">
-                Confirm passphrase
-                <input
-                  name="confirmation"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  maxLength={1024}
-                />
-              </label>
-              <p style={{ color: 'var(--amber)' }}>
-                Glog cannot recover a lost passphrase. Keep it somewhere safe. Choose encrypted backups
-                separately when exporting.
-              </p>
-            </>
-          )}
-          {hasArchive && (
-            <p style={{ color: 'var(--amber)' }}>
-              Changing protection removes the undo copy of your cleared workouts. Restore them first if you
-              need them.
-            </p>
-          )}
-          {error && (
-            <p role="alert" style={{ color: 'var(--red)' }}>
-              {error}
-            </p>
-          )}
-          <div className="gl-buttons">
-            <button className="btn" type="button" onClick={back} disabled={saving}>
-              Cancel
-            </button>
-            <button className={'btn ' + (remove ? 'danger' : 'primary')} disabled={busy || saving || isDemo}>
-              {saving ? 'Saving…' : remove ? 'Remove encryption' : 'Encrypt log'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <EncryptionDialog
+        remove={action === 'remove'}
+        hasArchive={hasArchive}
+        busy={busy || isDemo}
+        protect={protect}
+        close={() => setAction(null)}
+        done={close}
+      />
     )
-  }
 
   return (
     <Modal title="Privacy & storage" onClose={close}>
