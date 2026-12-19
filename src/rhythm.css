@@ -1,0 +1,92 @@
+.rh-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.rh-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.rh-stats strong {
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.rh-stats span {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.rh-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 8px;
+}
+.rh-scroll:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+}
+.rh-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rh-row svg rect {
+  cursor: pointer;
+}
+.rh-year {
+  font-size: 12px;
+  color: var(--muted);
+}
+.rh-month {
+  font-size: 10px;
+  fill: var(--muted);
+  font-family: var(--mono);
+}
+.rh-legend,
+.rh-legend span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rh-legend span {
+  gap: 5px;
+}
+.rh-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+.rh-scale {
+  margin-right: auto;
+}
+.rh-scale i {
+  margin: 0 -2px;
+}
+.rh-insight {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.rh-insight b {
+  color: var(--green);
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .rh-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.rh-row svg,
+.rh-rhythm svg {
+  max-width: 760px;
+}
+.rh-rhythm svg {
+  max-width: 560px;
+  align-self: center;
+}

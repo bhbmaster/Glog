@@ -19,7 +19,9 @@ const plural = (n: number, word: string) => number(n) + ' ' + word + (n === 1 ? 
 const weight = (n: number, unit?: Unit) => number(n, 2) + (unit ? ' ' + unit : '')
 function duration(hours: number) {
   if (hours > 0 && hours < 1 / 60) return '<1 min'
-  return hours > 0 && hours < 1 ? number(hours * 60) + ' min' : number(hours, 2) + ' hr'
+  if (hours > 0 && hours < 1) return Math.round(hours * 60) + ' min'
+  const total = Math.round(hours * 60)
+  return Math.floor(total / 60) + 'h' + (total % 60 ? ' ' + (total % 60) + 'm' : '')
 }
 
 // Missing months are gaps, distinct from a reported zero. Selecting a bar also

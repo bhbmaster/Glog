@@ -61,9 +61,16 @@ Both demos run in memory, separately from your personal log. Reload to reset or 
 
 **Year** shows the last 365 days or three years through your latest completed workout. Tap a month, quarter, legend count or exercise to see its workouts. Compare two consecutive 28-day periods and tap either period for its records. Only recorded measurements contribute to lifting volume and rep records. Pace and speed use workouts with both distance and time.
 
-**Training** compares lifts. Under **Timeline**, views appear as you log the relevant data.
+**Training calendar** shows every day of the period, one column per week. Color shows the most detailed log that day: sets, cardio and sports, exercise names only or a simple visit. Darker cells mean more minutes, or more sets when no time was recorded, compared with your other active days. Tap a day or use the arrow keys to see it, then open the workout. Above the grid you'll see the share of active days, your longest streak and longest break, and active days per week. Rates count from your first workout in the period.
+
+**Training rhythm** plots when your workouts start by weekday and time of day, and names your busiest day and most common slot. It uses each workout's recorded start time in this device's time zone.
+
+**Personal records** charts when you beat your best load for an exact rep count, by month or quarter, and lists the latest ones. A lift's first workout sets the baseline.
+
+**Training** compares lifts. Choose **Est. 1RM** to see a **Projected trend**: a straight line through the last 12 weeks, extended eight weeks with a ± band. It's an extension of your recent pace, not a target. When the top load holds steady, the comparison shows extra reps at that load, such as **Same load · +2 reps**. Under **Timeline**, views appear as you log the relevant data.
 
 - **Trends** lets you choose two measures, such as training volume and sleep. Tap a date to move both markers. For longer ranges, switch between **Daily**, **7d avg** and **28d avg**. Averages use logged days.
+- **Sleep vs training volume** plots each training day with sleep logged over the last year, with a best-fit line, the correlation and your average volume after 7+ hours vs less. It shows a link, not a cause.
 - **Food** shows averages per logged day. Tap a bar for the dates and number of meals counted. The combined macros chart uses meals with protein, carbs and fat recorded.
 - **Supplements** counts each day once. Choose an item with a **Taken** record and tap **Compare with training**.
 - **Labs** groups readings by marker, lab, unit and method.
@@ -75,6 +82,8 @@ Use **Daily → Add entry → Cycle** to name a phase such as **PCT** and set it
 Open **Progress → Recovery** or [try the sample map](https://bhbmaster.github.io/Glog/?demo=mixed#recovery). Tap a muscle on the front or back view, or choose one of 14 groups in the list. You'll see when you trained it, the exercises involved and the working sets recorded over seven calendar days.
 
 Higher scores mean less recent work. Gray means no matching activity. A working set affects each main muscle and gives half that load to each supporting muscle. The effect fades by 35% each day. Count-only sets count in full. A recognized exercise name or timed activity can affect the estimate without adding sets. A visit alone still counts toward attendance. The map is a planning aid. It cannot measure soreness, injury or physical recovery.
+
+Below the map, **Weekly sets per muscle** averages the last 4 or 12 weeks against a shaded 10–20 set band. **Balance** compares push with pull and upper with lower body. Each set is split across its primary muscles so a compound lift counts once.
 
 Switch to **Volume** or **Sets**, choose a range and tap a muscle for its trend and top exercises. **Volume** splits external load × reps equally across a lift’s primary muscles. **Sets** counts each working set once for each primary muscle, so muscle totals can overlap. These are estimates. Bodyweight, assisted and count-only sets contribute sets without adding volume.
 
