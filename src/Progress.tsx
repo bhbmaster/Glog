@@ -37,7 +37,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import './progress.css'
-import { MuscleBalance, Projection, SleepScatter } from './Insights'
+import { MuscleBalance, Projection, SleepScatter } from './InsightCharts'
 import Plot, { number, dateText } from './Plot'
 import { completedActivity } from './historyReset'
 import RecoveryMap from './RecoveryMap'

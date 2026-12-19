@@ -171,7 +171,9 @@ export function SleepScatter({
           : Math.abs(r) < 0.5
             ? 'a moderate'
             : 'a strong'
-  const xTicks = Array.from({ length: x1 - x0 + 1 }, (_, i) => x0 + i)
+  const tickHours = Math.ceil((x1 - x0) / 8)
+  const xTicks = Array.from({ length: Math.floor((x1 - x0) / tickHours) + 1 }, (_, i) => x0 + i * tickHours)
+  const restedX = x(Math.max(x0, 7))
   const diff = data.rested != null && data.short != null ? data.rested - data.short : undefined
   return (
     <section className="panel pg-card in-scatter">
@@ -203,9 +205,9 @@ export function SleepScatter({
         aria-label={'Sleep hours against lifting volume, r ' + (r == null ? 'unknown' : number(r, 2))}
       >
         <rect
-          x={x(7)}
+          x={restedX}
           y={T}
-          width={Math.max(0, x(x1) - x(7))}
+          width={Math.max(0, x(x1) - restedX)}
           height={H - T - B}
           fill="var(--green)"
           opacity=".05"

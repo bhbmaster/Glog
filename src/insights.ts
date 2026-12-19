@@ -1,6 +1,8 @@
 import type { Entry, Log, Session, Unit } from './model'
+import { newestSession } from './model'
+import { logged } from './overlays'
 import { involved, type Muscle } from './recovery'
-import { dayNumber, movementKey, sessionSummary, shift, workingSets } from './stats'
+import { dayNumber, movementKey, recordSets, sessionSummary, shift } from './stats'
 
 /** A common evidence-based range of weekly working sets per muscle for growth. */
 export const SET_RANGE = [10, 20] as const
@@ -38,15 +40,18 @@ export function balance(log: Log, start: string, end: string) {
   return totals
 }
 
-/** Hours of sleep per date, using the last reading of each day like the Trends chart. */
+/** Sum logged sleep on each date so a short nap doesn't replace the whole night. */
 export function sleepHours(entries: Entry[]) {
   const hours = new Map<string, number>()
   for (const e of entries) {
-    if (e.kind !== 'sleep' || e.amount == null || e.amount <= 0) continue
-    const u = e.unit?.toLowerCase()
+    if (e.kind !== 'sleep' || !logged(e) || e.amount == null || !(e.amount > 0)) continue
+    const u = e.unit?.trim().toLowerCase()
     if (u && ['h', 'hr', 'hours', 'min', 'minutes'].includes(u))
-      hours.set(e.date, e.amount / (u.startsWith('m') ? 60 : 1))
+      hours.set(e.date, (hours.get(e.date) ?? 0) + e.amount / (u.startsWith('m') ? 60 : 1))
   }
+  // Imports can bypass the daily form's 24-hour limit. Keep invalid totals
+  // out of the fit and the chart's hourly axis without changing the log.
+  for (const [date, total] of hours) if (total > 24) hours.delete(date)
   return hours
 }
 
@@ -119,7 +124,7 @@ export type LiftRecord = {
 export function recordTimeline(sessions: Session[], unit: Unit, maxReps = 12) {
   const best = new Map<string, Map<number, number>>()
   const records: LiftRecord[] = []
-  const ordered = sessions.filter((s) => !s.active).sort((a, b) => a.date.localeCompare(b.date))
+  const ordered = sessions.filter((s) => !s.active).sort((a, b) => newestSession(b, a))
   for (const session of ordered) {
     const seen = new Set<string>()
     for (const m of session.exercises) {
@@ -129,24 +134,21 @@ export function recordTimeline(sessions: Session[], unit: Unit, maxReps = 12) {
       seen.add(key)
       const assisted = m.load === 'assisted'
       const better = (a: number, b: number) => (assisted ? a < b : a > b)
-      const rows = workingSets(session, unit, m).filter(
-        (r) => r.set.reps > 0 && r.set.reps <= maxReps && (assisted || r.weight > 0),
+      // Collapse repeated attempts before changing the baseline. Otherwise
+      // an earlier set in this workout can become its own previous record.
+      const rows = recordSets([session], m, unit).filter(
+        (r) => r.reps > 0 && r.reps <= maxReps && (assisted || r.weight > 0),
       )
       if (!rows.length) continue
-      const known = best.get(key)
-      const lift = known ?? new Map<number, number>()
+      const lift = best.get(key) ?? new Map<number, number>()
       let top: LiftRecord | undefined
-      for (const { set, weight } of rows) {
-        const prev = lift.get(set.reps)
+      for (const { reps, weight } of rows) {
+        const prev = lift.get(reps)
         if (prev == null || better(weight, prev)) {
-          lift.set(set.reps, weight)
+          lift.set(reps, weight)
           // A new rep count is a first reading, not an improvement.
-          if (
-            known &&
-            prev != null &&
-            (!top || Math.abs(weight - prev) > Math.abs(top.weight - top.previous))
-          )
-            top = { session, name: m.name.trim(), key, reps: set.reps, weight, previous: prev }
+          if (prev != null && (!top || Math.abs(weight - prev) > Math.abs(top.weight - top.previous)))
+            top = { session, name: m.name.trim(), key, reps, weight, previous: prev }
         }
       }
       best.set(key, lift)

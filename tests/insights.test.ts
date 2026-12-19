@@ -76,6 +76,18 @@ test('sleep readings convert minutes and pair with same-day volume only', () => 
   assert.equal(data.short, 500)
 })
 
+test('sleep totals combine naps with overnight hours and skip unlogged or impossible days', () => {
+  const sleep: Entry = { id: 'night', date: '2026-01-01', kind: 'sleep', name: 'Sleep', amount: 6.5, unit: 'h' }
+  const entries: Entry[] = [
+    sleep,
+    { ...sleep, id: 'nap', amount: 45, unit: 'min' },
+    { ...sleep, id: 'skip', status: 'skipped' },
+    { ...sleep, id: 'plan', status: 'planned' },
+    { ...sleep, id: 'bad', date: '2026-01-02', amount: 1500, unit: 'minutes' },
+  ]
+  assert.deepEqual([...sleepHours(entries)], [['2026-01-01', 7.25]])
+})
+
 test('correlation reports a perfect line and refuses flat data', () => {
   const fit = correlation([1, 2, 3, 4], [2, 4, 6, 8])!
   assert.ok(Math.abs(fit.r - 1) < 1e-9)
@@ -114,6 +126,26 @@ test('records skip the first workout and new rep counts, and keep the biggest ga
       ['2026-01-15', 'Bench press', 5, 110, 105],
     ],
   )
+})
+
+test('a workout compares its strongest set per rep count with earlier workouts only', () => {
+  const sessions = [
+    session('2026-01-01', [move('Bench press', [[100, 5]])]),
+    session('2026-01-08', [move('Bench press', [[105, 5], [125, 5], [60, 8], [110, 8]])]),
+    session('2026-01-15', [move('Bench press', [[115, 8]])]),
+  ]
+  assert.deepEqual(recordTimeline(sessions, 'lb').map(r => [r.reps, r.weight, r.previous]), [
+    [5, 125, 100],
+    [8, 115, 110],
+  ])
+})
+
+test('assisted records use the least help and honor start times for same-day sessions', () => {
+  const date = '2026-01-01'
+  const lift = (start: string, ...weights: number[]) =>
+    session(date, [move('Dip', weights.map(w => [w, 8]), { load: 'assisted' })], { id: start, start })
+  const records = recordTimeline([lift(date + 'T14:00:00Z', 45, 30), lift(date + 'T08:00:00Z', 50)], 'lb')
+  assert.deepEqual(records.map(r => [r.weight, r.previous]), [[30, 50]])
 })
 
 test('projection extends a steady trend and needs enough history', () => {

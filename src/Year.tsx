@@ -20,8 +20,8 @@ import {
 import Modal from './Modal'
 import PeriodCompare from './PeriodCompare'
 import ActivityStats from './ActivityStats'
-import { RecordTimeline } from './Insights'
-import { TrainingCalendar, TrainingRhythm, levelColors as colors } from './Rhythm'
+import { RecordTimeline } from './InsightCharts'
+import { TrainingCalendar, TrainingRhythm, levelColors as colors } from './RhythmCharts'
 import Plot, { dateText, number } from './Plot'
 import './year.css'
 

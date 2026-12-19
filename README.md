@@ -65,12 +65,12 @@ Both demos run in memory, separately from your personal log. Reload to reset or 
 
 **Training rhythm** plots when your workouts start by weekday and time of day, and names your busiest day and most common slot. It uses each workout's recorded start time in this device's time zone.
 
-**Personal records** charts when you beat your best load for an exact rep count, by month or quarter, and lists the latest ones. A lift's first workout sets the baseline.
+**Personal records** shows when you beat a previous workout’s best load for the same rep count. Your first workout at each rep count sets a baseline. If you try the same weight or rep count several times in one workout, only the best set at each rep count competes for that lift’s biggest improvement. For assisted lifts, less help wins.
 
 **Training** compares lifts. Choose **Est. 1RM** to see a **Projected trend**: a straight line through the last 12 weeks, extended eight weeks with a ± band. It's an extension of your recent pace, not a target. When the top load holds steady, the comparison shows extra reps at that load, such as **Same load · +2 reps**. Under **Timeline**, views appear as you log the relevant data.
 
 - **Trends** lets you choose two measures, such as training volume and sleep. Tap a date to move both markers. For longer ranges, switch between **Daily**, **7d avg** and **28d avg**. Averages use logged days.
-- **Sleep vs training volume** plots each training day with sleep logged over the last year, with a best-fit line, the correlation and your average volume after 7+ hours vs less. It shows a link, not a cause.
+- **Sleep vs training volume** pairs lifting volume with total sleep logged on the same date, including naps. It skips planned or skipped entries and daily totals over 24 hours. It compares average volume on days with at least seven hours of sleep against days with less. A correlation alone cannot establish cause.
 - **Food** shows averages per logged day. Tap a bar for the dates and number of meals counted. The combined macros chart uses meals with protein, carbs and fat recorded.
 - **Supplements** counts each day once. Choose an item with a **Taken** record and tap **Compare with training**.
 - **Labs** groups readings by marker, lab, unit and method.
