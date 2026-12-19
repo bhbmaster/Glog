@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Session, Unit } from './model'
 import { levelLabels, type Level } from './stats'
 import {
@@ -32,7 +32,7 @@ const span = (from: string, to: string) =>
 const CELL = 11,
   STEP = 13,
   LEFT = 26,
-  TOP = 15,
+  TOP = 30,
   WEEKS = 53
 
 /**
@@ -57,7 +57,8 @@ export function TrainingCalendar({
 }) {
   const cells = useMemo(() => calendarDays(sessions, unit, first, end), [sessions, unit, first, end])
   const stats = useMemo(() => runs(cells.keys(), first, end), [cells, first, end])
-  const latest = [...cells.keys()].sort().at(-1) ?? end
+  const activeDates = [...cells.keys()].sort()
+  const latest = activeDates.at(-1) ?? end
   const [picked, pick] = useState<string>()
   const selected = picked && picked >= first && picked <= end ? picked : latest
   // Rows of up to a year, newest first, so the latest week always sits top right.
@@ -69,6 +70,8 @@ export function TrainingCalendar({
   const rowHeight = TOP + 7 * STEP + 8
   const totalDays = dayGap(first, end) + 1
   const day = cells.get(selected)
+  const prior = activeDates.findLast((d) => d < selected)
+  const next = activeDates.find((d) => d > selected)
   const move = (n: number) => {
     const next = addDays(selected, n)
     if (next >= first && next <= end) pick(next)
@@ -88,7 +91,26 @@ export function TrainingCalendar({
     <section className="panel pg-card rh-calendar">
       <div className="between">
         <h2>Training calendar</h2>
-        <span className="pg-info">Tap a day</span>
+        <div className="pg-arrows">
+          <button
+            className="icon-btn"
+            type="button"
+            aria-label="Previous training day"
+            disabled={!prior}
+            onClick={() => pick(prior)}
+          >
+            <ChevronLeft size={19} />
+          </button>
+          <button
+            className="icon-btn"
+            type="button"
+            aria-label="Next training day"
+            disabled={!next}
+            onClick={() => pick(next)}
+          >
+            <ChevronRight size={19} />
+          </button>
+        </div>
       </div>
       <div className="rh-stats">
         <div>
@@ -148,13 +170,16 @@ export function TrainingCalendar({
             if (shown.slice(0, 7) !== month && dayGap(shown, end) >= 0) {
               month = shown.slice(0, 7)
               const x = LEFT + (w - from + offset) * STEP
-              if (!labels.length || x - labels.at(-1)!.x > 26)
+              if (x + 41 < width && (!labels.length || x - labels.at(-1)!.x > 47))
                 labels.push({
                   x,
-                  text: new Date(shown + 'T12:00:00Z').toLocaleDateString('en-US', {
-                    month: 'short',
-                    timeZone: 'UTC',
-                  }),
+                  text:
+                    new Date(shown + 'T12:00:00Z').toLocaleDateString('en-US', {
+                      month: 'short',
+                      timeZone: 'UTC',
+                    }) +
+                    ' ’' +
+                    shown.slice(2, 4),
                 })
             }
           }
@@ -168,8 +193,13 @@ export function TrainingCalendar({
                 )}
               </span>
               <svg viewBox={'0 0 ' + width + ' ' + rowHeight} width="100%" aria-hidden>
-                {labels.map((l) => (
-                  <text key={l.x} x={l.x} y={10} className="rh-month">
+                {labels.map((l, i) => (
+                  <text
+                    key={l.x}
+                    x={l.x}
+                    y={20}
+                    className={'rh-month' + (i % 3 || l.x > width - 105 ? ' rh-dense' : '')}
+                  >
                     {l.text}
                   </text>
                 ))}
@@ -239,8 +269,8 @@ export function TrainingCalendar({
         {day && <ArrowUpRight size={16} />}
       </button>
       <p className="pg-info">
-        Color shows the most detailed log that day. Depth compares logged minutes, or sets when no time was
-        recorded, with your other active days.
+        Tap a day or use the arrows to jump between training days. Color shows the most detailed log. Brighter
+        cells mean more minutes, or more sets when no time was recorded.
       </p>
     </section>
   )
@@ -264,7 +294,7 @@ export function TrainingRhythm({
     ROW = 30,
     left = 36,
     head = 24,
-    bars = 74
+    bars = 88
   const width = left + timeBands.length * COL + bars
   const height = head + 7 * ROW
   const top = data.top.count ? timeBands[data.top.band] : undefined
@@ -294,7 +324,8 @@ export function TrainingRhythm({
       >
         {timeBands.map((b, i) => (
           <text key={b.label} x={left + i * COL + COL / 2} y={14} textAnchor="middle" className="rh-month">
-            {b.label}
+            {b.from > 12 ? b.from - 12 : b.from}
+            {b.from >= 12 ? 'pm' : 'am'}
           </text>
         ))}
         {weekdays.map((name, d) => {
@@ -327,16 +358,12 @@ export function TrainingRhythm({
               <rect
                 x={left + timeBands.length * COL + 8}
                 y={y - 5}
-                width={Math.max(2, ((bars - 34) * data.days[d]) / most)}
+                width={data.days[d] ? Math.max(2, ((bars - 44) * data.days[d]) / most) : 0}
                 height={10}
                 rx={3}
                 fill={d === data.busiest ? 'var(--green)' : 'var(--line)'}
               />
-              <text
-                x={left + timeBands.length * COL + 8 + Math.max(2, ((bars - 34) * data.days[d]) / most) + 5}
-                y={y + 4}
-                className="rh-month"
-              >
+              <text x={width - 1} textAnchor="end" y={y + 4} className="rh-month">
                 {data.days[d]}
               </text>
             </g>
@@ -347,7 +374,8 @@ export function TrainingRhythm({
         {data.timed < data.total
           ? number(data.timed) + ' of ' + number(data.total) + ' sessions have a start time. '
           : ''}
-        Times use this device’s time zone. Bars count every session by weekday.
+        Each column starts at the time shown on this device. The last runs until 5 am. Bars count all sessions
+        by weekday.
       </p>
     </section>
   )

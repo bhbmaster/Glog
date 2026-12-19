@@ -90,3 +90,23 @@
   max-width: 560px;
   align-self: center;
 }
+
+.rh-calendar {
+  container-type: inline-size;
+}
+.rh-rhythm .rh-month {
+  font-size: 15px;
+}
+@container (max-width: 669px) {
+  .rh-row .rh-month {
+    font-size: 20px;
+  }
+  .rh-row .rh-dense {
+    display: none;
+  }
+}
+@container (max-width: 375px) {
+  .rh-row .rh-month {
+    font-size: 23px;
+  }
+}

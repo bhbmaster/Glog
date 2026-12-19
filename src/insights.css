@@ -97,7 +97,7 @@
   background: #bd9aff;
 }
 .in-axis {
-  font-size: 10px;
+  font-size: 13px;
   fill: var(--muted);
   font-family: var(--mono);
 }
@@ -134,7 +134,7 @@
 .in-columns i {
   width: 100%;
   max-width: 26px;
-  min-height: 2px;
+  flex-shrink: 0;
   border-radius: 4px 4px 1px 1px;
   background: var(--amber);
 }
@@ -143,8 +143,16 @@
   color: var(--muted);
   white-space: nowrap;
 }
-.in-columns small.in-skip {
-  visibility: hidden;
+.in-records {
+  container-type: inline-size;
+}
+.in-columns small {
+  text-align: center;
+}
+@container (max-width: 370px) {
+  .in-columns small.in-skip {
+    visibility: hidden;
+  }
 }
 .in-list .pg-pr {
   grid-template-columns: minmax(0, 1.6fr) auto minmax(70px, 0.8fr) auto;

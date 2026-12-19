@@ -37,6 +37,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import './progress.css'
+import { sleepHours } from './insights'
 import { MuscleBalance, Projection, SleepScatter } from './InsightCharts'
 import Plot, { number, dateText } from './Plot'
 import { completedActivity } from './historyReset'
@@ -562,7 +563,9 @@ function Training({
                       (isSame ? '' : ' · different loads')
                     : active === 'sets'
                       ? number(baseline.sets) + ' → ' + number(row.sets) + ' working sets'
-                      : 'Detailed sets'}
+                      : repGain
+                        ? 'Total reps at the top load'
+                        : 'Detailed sets'}
                 </span>
               </div>
               {active === 'sets' ? (
@@ -589,7 +592,11 @@ function Training({
                   <span>Set</span>
                   <span>{shortWorkoutDate(baseline.date)}</span>
                   <span>{shortWorkoutDate(row.date)}</span>
-                  <span>Δ {active === 'volume' ? 'vol.' : active === 'rir' ? 'reps left' : suffix}</span>
+                  <span>
+                    {active === 'load'
+                      ? 'Change'
+                      : 'Δ ' + (active === 'volume' ? 'vol.' : active === 'rir' ? 'reps left' : suffix)}
+                  </span>
                   {Array.from({ length: Math.max(row.rows.length, baseline.rows.length) }, (_, i) => {
                     const a = row.rows[i],
                       b = baseline.rows[i]
@@ -611,7 +618,7 @@ function Training({
                           {diff == null
                             ? '—'
                             : Math.abs(diff) >= 0.05
-                              ? delta(diff)
+                              ? delta(diff) + (active === 'load' ? ' ' + suffix : '')
                               : active === 'load' && a.set.reps !== b.set.reps
                                 ? repText(a.set.reps - b.set.reps)
                                 : '0'}
@@ -1120,6 +1127,7 @@ function Timeline({
     const weight = track('Body weight', unit, 'green', 14),
       height = track('Height', unit === 'kg' ? 'cm' : 'in', 'green', 90),
       sleep = track('Sleep', 'h', 'green', 1)
+    sleep.values = sleepHours(entries)
     const protein = track('Protein', 'g', 'amber', 1),
       cal = track('Calories', 'kcal', 'amber', 1)
     const carbs = track('Carbs', 'g', 'amber', 1),
@@ -1161,13 +1169,13 @@ function Timeline({
       }
       if (e.kind === 'supplement') add(supp, e.date, 1)
       if (e.amount == null) continue
-      const u = e.unit?.toLowerCase()
+      const u = e.unit?.trim().toLowerCase()
       const mass = weightIn(e, unit)
       const cm = heightCm(e)
       if (mass != null) weight.values.set(e.date, mass)
       else if (cm != null) height.values.set(e.date, unit === 'kg' ? cm : cm / 2.54)
       else if (e.kind === 'sleep' && u && ['h', 'hr', 'hours', 'min', 'minutes'].includes(u))
-        add(sleep, e.date, e.amount / (u.startsWith('m') ? 60 : 1))
+        continue
       else if (e.kind === 'body' || e.kind === 'sleep') {
         const key = JSON.stringify([e.kind, e.name, e.unit])
         if (!extra.has(key)) extra.set(key, track(e.name, e.unit || '', 'green', 14))

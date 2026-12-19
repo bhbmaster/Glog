@@ -167,7 +167,7 @@ export function projection(points: { date: string; val?: number }[], lookback = 
   const valid = points.filter((p): p is { date: string; val: number } => p.val != null)
   const last = valid.at(-1)
   if (!last) return
-  const from = shift(last.date, -lookback)
+  const from = shift(last.date, 1 - lookback)
   const recent = valid.filter((p) => p.date >= from)
   const xs = recent.map((p) => dayNumber(p.date) - dayNumber(last.date))
   if (recent.length < 4 || -xs[0] < 21) return
@@ -183,6 +183,8 @@ export function projection(points: { date: string; val?: number }[], lookback = 
   }
   const slope = sxy / sxx,
     intercept = my - slope * mx
+  const future = intercept + slope * ahead
+  if (future <= 0 || intercept <= 0) return
   const sd = Math.sqrt(
     ys.reduce((a, y, i) => a + (y - (intercept + slope * xs[i])) ** 2, 0) / Math.max(1, n - 2),
   )
@@ -192,7 +194,7 @@ export function projection(points: { date: string; val?: number }[], lookback = 
     last: last.date,
     target: shift(last.date, ahead),
     now: intercept,
-    future: intercept + slope * ahead,
+    future,
     perMonth: slope * 30.44,
     sd,
   }

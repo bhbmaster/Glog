@@ -171,6 +171,11 @@ const tabs: Guide[] = [
         'yearly annual year over year training days protein food comparison',
       ],
       [
+        'Explore your calendar, rhythm and personal records',
+        'In **Year**, tap a day in **Training calendar** or use the arrows to jump between training days. Tap the selected workout to open it. **Training rhythm** groups starts by weekday and time. **Personal records** compares your best load for each rep count against earlier workouts.',
+        'calendar rhythm PR records attendance',
+      ],
+      [
         'Set a weekly goal and track streaks',
         'Tap **Year → Goal** and choose 1–7 training days per week. A visit counts. Several workouts on one date count as one day. Each Monday–Sunday week that meets the goal adds to your streak. Changing your goal recalculates past weeks. Tap a day to open its log.',
         'attendance frequency',
@@ -186,8 +191,9 @@ const tabs: Guide[] = [
           'In **Recovery**, choose **Volume** or **Sets**, pick a range and tap a muscle. Check its trend and **Top exercises**. Open **Exercise guides** to find moves for your gym.',
           '**Volume** estimates the external weight lifted. Glog splits weight × reps equally across primary muscles. **Sets** counts the full working set for each primary muscle, so totals can overlap.',
           'Bodyweight, assisted and count-only sets add sets without adding volume. Warm-ups, timed activities and names without sets stay out of both views.',
+          'Below the map, **Weekly sets per muscle** averages 4 or 12 weeks. **Balance** divides each set across primary muscles to avoid counting it twice.',
         ],
-        'workload heatmap history muscles weight lifted',
+        'workload heatmap history muscles weight lifted balance',
       ],
       [
         'How recovery scores work',
@@ -196,7 +202,7 @@ const tabs: Guide[] = [
       ],
       [
         'Compare lifts, records and blocks',
-        'In **Training**, choose a lift, date range and metric. Tap a chart point and select **Compare with** to line up sets. Check rep records and compare training blocks below. Estimated one-rep max uses working sets of 1–10 reps with external load. A dash means a measurement is missing.',
+        'In **Training**, choose a lift, date range and metric. Tap a chart point and select **Compare with** to line up sets. Check rep records and compare training blocks below. Estimated one-rep max uses working sets of 1–10 reps with external load. **Projected trend** extends the recent pace eight weeks. It needs four measured workouts spanning at least three weeks. A dash means a measurement is missing.',
         'PR 1RM strength power watts effort reps left',
       ],
       [
@@ -209,6 +215,7 @@ const tabs: Guide[] = [
         [
           'In **Timeline**, views appear as you log data. In **Trends**, pick two measures and tap a date to line them up. For longer ranges, choose **Daily**, **7d avg** or **28d avg**. Averages use logged days. Scroll to **Body stats** for your 7-day average weight.',
           'In **Food**, pick a nutrient and tap a bar to check the dates and number of meals counted. Averages use logged days. The combined macros chart needs protein, carbs and fat on the same meal.',
+          '**Sleep vs training volume** appears after five days with both sleep and external volume in a year. Tap a dot for the date and values. Sleep entries on the same day add together.',
           'In **Labs**, choose a marker. Glog groups results by lab, unit and method. Results reported as limits appear in the list.',
         ],
         'blood work nutrition food calories macros protein average body weight sleep',

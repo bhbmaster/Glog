@@ -160,3 +160,10 @@ test('projection extends a steady trend and needs enough history', () => {
   assert.equal(projection(pts.slice(0, 3)), undefined)
   assert.equal(projection(pts.map((q, i) => ({ ...q, date: '2026-01-0' + (i + 1) }))), undefined)
 })
+
+test('projections exclude a day outside the last twelve weeks and refuse negative loads', () => {
+  const points = ['01', '08', '15', '22'].map((d, i) => ({ date: '2026-04-' + d, val: 100 - i * 20 }))
+  assert.equal(projection(points), undefined)
+  const normal = points.map((q) => ({ ...q, val: 110 }))
+  assert.equal(projection([{ date: '2026-01-28', val: 10 }, ...normal])?.recent.length, 4)
+})

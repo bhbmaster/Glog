@@ -22,7 +22,18 @@ export function MuscleBalance({ log, today }: { log: Log; today: string }) {
   )
   const report = useMemo(() => muscleLoad(log, end, weeks === 4 ? '4wk' : '12wk'), [log, end, weeks])
   const split = useMemo(() => balance(log, report.start, end), [log, report.start, end])
-  if (!report.rows.some((r) => r.sets)) return null
+  if (!report.rows.some((r) => r.sets)) {
+    if (weeks === 12 || !muscleLoad(log, end, '12wk').rows.some((r) => r.sets)) return null
+    return (
+      <section className="panel pg-card">
+        <h2>Weekly sets per muscle</h2>
+        <p className="pg-info">No working sets mapped to muscles in the last 4 weeks.</p>
+        <button className="btn" onClick={() => setWeeks(12)}>
+          Show 12 weeks
+        </button>
+      </section>
+    )
+  }
   const rows = report.rows
     .map((r) => ({ muscle: r.muscle, weekly: r.sets / weeks }))
     .sort((a, b) => b.weekly - a.weekly)
@@ -272,8 +283,8 @@ export function SleepScatter({
             ' ' +
             unit
           : 'Tap a dot for its date. '}{' '}
-        Last 365 days of training days with sleep logged. The dashed line is the best fit. A link here can’t
-        show that sleep caused the difference.
+        {dateText(start, true)} – {dateText(end, true)} · Only days with sleep and lifting volume.{' '}
+        {data.fit && 'The dashed line is the best fit. '}The chart can’t show what caused a change.
       </p>
     </section>
   )
@@ -301,7 +312,7 @@ export function RecordTimeline({
   const bucket = (date: string) =>
     quarterly ? date.slice(0, 4) + '-Q' + (Math.floor((+date.slice(5, 7) - 1) / 3) + 1) : date.slice(0, 7)
   const periods: string[] = []
-  for (let d = first.slice(0, 7) + '-01'; d <= end; ) {
+  for (let d = first.slice(0, 7) + '-01'; d <= end;) {
     const b = bucket(d)
     if (periods.at(-1) !== b) periods.push(b)
     const n = new Date(d + 'T12:00:00Z')
@@ -318,7 +329,7 @@ export function RecordTimeline({
     .slice(0, expanded ? 20 : 5)
   const label = (p: string) =>
     quarterly
-      ? p.slice(5) + ' ’' + p.slice(2, 4)
+      ? p.slice(5)
       : new Date(p + '-01T12:00:00Z').toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
   return (
     <section className="panel pg-card in-records">
@@ -333,15 +344,20 @@ export function RecordTimeline({
       <div
         className="in-columns"
         role="img"
-        aria-label={periods.map((p) => label(p) + ' ' + (counts.get(p) ?? 0)).join(', ')}
+        aria-label={periods
+          .map((p) => label(p) + ' ' + p.slice(0, 4) + ' · ' + (counts.get(p) ?? 0))
+          .join(', ')}
       >
         {periods.map((p, i) => {
           const n = counts.get(p) ?? 0
           return (
             <span key={p}>
               <b>{n || ''}</b>
-              <i style={{ height: (n / max) * 100 + '%' }} />
-              <small className={periods.length > 13 && i % 2 ? 'in-skip' : ''}>{label(p)}</small>
+              <i style={{ height: (n / max) * 76 + 'px' }} />
+              <small className={i % 2 ? 'in-skip' : ''}>
+                {label(p)}
+                <br />’{p.slice(2, 4)}
+              </small>
             </span>
           )
         })}
@@ -369,7 +385,7 @@ export function RecordTimeline({
       </div>
       {records.length > 5 && (
         <button className="pg-link" onClick={() => expand(!expanded)}>
-          {expanded ? 'Show fewer' : 'Latest 20'}
+          {expanded ? 'Show fewer' : 'Latest ' + Math.min(20, records.length)}
         </button>
       )}
       <p className="pg-info">
@@ -386,7 +402,7 @@ export function Projection({ points, unit }: { points: { date: string; val?: num
   if (!p)
     return (
       <p className="pg-info">
-        Log this lift in at least four workouts over three weeks to see a projected trend.
+        No usable projection in this range. It needs at least four measured workouts spanning three weeks.
       </p>
     )
   const W = 420,
@@ -399,7 +415,7 @@ export function Projection({ points, unit }: { points: { date: string; val?: num
     dNow = dayNumber(p.last),
     d1 = dayNumber(p.target)
   const vals = [...p.recent.map((q) => q.val), p.future + p.sd, p.future - p.sd, p.now + p.sd, p.now - p.sd]
-  const lo = Math.min(...vals) * 0.97,
+  const lo = Math.max(0, Math.min(...vals) * 0.97),
     hi = Math.max(...vals) * 1.03
   const x = (d: number) => L + ((d - d0) / (d1 - d0)) * (W - L - R)
   const y = (v: number) => H - B - ((v - lo) / (hi - lo)) * (H - T - B)
@@ -428,7 +444,7 @@ export function Projection({ points, unit }: { points: { date: string; val?: num
         }
       >
         <path
-          d={`M${x(dNow)},${y(p.now + p.sd)} L${x(d1)},${y(p.future + p.sd)} L${x(d1)},${y(p.future - p.sd)} L${x(dNow)},${y(p.now - p.sd)} Z`}
+          d={`M${x(dNow)},${y(p.now + p.sd)} L${x(d1)},${y(p.future + p.sd)} L${x(d1)},${y(Math.max(0, p.future - p.sd))} L${x(dNow)},${y(Math.max(0, p.now - p.sd))} Z`}
           fill="var(--blue)"
           opacity=".12"
         />
@@ -439,8 +455,8 @@ export function Projection({ points, unit }: { points: { date: string; val?: num
           stroke="var(--blue)"
           strokeWidth="2"
         />
-        {p.recent.map((q) => (
-          <circle key={q.date} cx={x(dayNumber(q.date))} cy={y(q.val)} r="2.6" fill="var(--blue)" />
+        {p.recent.map((q, i) => (
+          <circle key={i} cx={x(dayNumber(q.date))} cy={y(q.val)} r="2.6" fill="var(--blue)" />
         ))}
         <line
           x1={x(dNow)}
@@ -458,23 +474,23 @@ export function Projection({ points, unit }: { points: { date: string; val?: num
           </text>
         ))}
         <text x={x(d0)} y={H - 6} className="in-axis">
-          {dateText(p.from)}
+          {dateText(p.from, p.from.slice(0, 4) !== p.target.slice(0, 4))}
         </text>
         <text x={x(dNow)} y={H - 6} textAnchor="middle" className="in-axis">
           Latest
         </text>
         <text x={x(d1)} y={H - 6} textAnchor="end" className="in-axis">
-          {dateText(p.target)}
+          {dateText(p.target, p.from.slice(0, 4) !== p.target.slice(0, 4))}
         </text>
       </svg>
       <p className="pg-info">
-        If the last 12 weeks’ pace held, about{' '}
+        At the pace of these {p.recent.length} workouts since {dateText(p.from, true)}, about{' '}
         <b>
           {number(p.future, 0)} {unit}
         </b>{' '}
         by {dateText(p.target, true)} (±
-        {number(p.sd, 0)}). This is a straight-line extension, not a target. Progress usually slows as you get
-        stronger.
+        {number(p.sd, 0)}). The band shows how much past estimates varied around the line. It isn’t a
+        prediction interval.
       </p>
     </div>
   )
