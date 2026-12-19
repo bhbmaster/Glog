@@ -20,6 +20,7 @@ import {
 import Modal from './Modal'
 import PeriodCompare from './PeriodCompare'
 import ActivityStats from './ActivityStats'
+import { RecordTimeline } from './Insights'
 import { TrainingCalendar, TrainingRhythm, levelColors as colors } from './Rhythm'
 import Plot, { dateText, number } from './Plot'
 import './year.css'
@@ -411,6 +412,7 @@ export default function Year({
         <ActivityStats sessions={data.list} unit={unit} openSession={openSession} />
         <PeriodCompare sessions={data.list} unit={unit} openSession={openSession} />
         <TrainingRhythm sessions={list} first={first} end={end} />
+        <RecordTimeline sessions={sessions} unit={unit} first={first} end={end} openSession={openSession} />
         <section className="panel pg-card">
           <div className="between">
             <h2>Recent workouts</h2>

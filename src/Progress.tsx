@@ -37,6 +37,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import './progress.css'
+import { MuscleBalance, Projection, SleepScatter } from './Insights'
 import Plot, { number, dateText } from './Plot'
 import { completedActivity } from './historyReset'
 import RecoveryMap from './RecoveryMap'
@@ -491,6 +492,7 @@ function Training({
           {highlight.selected && (
             <p className="pg-info">Shading shows timing only. It can’t tell you what caused a change.</p>
           )}
+          {active === 'estimate' && <Projection points={points} unit={unit} />}
           <button className="pg-sourcerow" onClick={() => openSession(row.session.id)}>
             <span>
               {niceDate(row.session)} · {row.session.name}
@@ -1616,7 +1618,10 @@ export default function Progress({
         </div>
       </div>
       {tab === 'Recovery' ? (
-        <RecoveryMap log={log} today={recoveryDate} suggest={suggest} />
+        <>
+          <RecoveryMap log={log} today={recoveryDate} suggest={suggest} />
+          <MuscleBalance log={log} today={recoveryDate ?? day()} />
+        </>
       ) : tab === 'Year' ? (
         <>
           <WeeklyGoal
@@ -1674,6 +1679,9 @@ export default function Progress({
       ) : (
         <>
           <Timeline {...props} isDemo={isDemo} />
+          {!log.settings.hidePrivate && (
+            <SleepScatter sessions={sessions} entries={entries} unit={props.unit} />
+          )}
           {!log.settings.hidePrivate && (
             <BodySummary entries={entries} unit={props.unit} openProfile={openProfile} />
           )}
