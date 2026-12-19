@@ -391,6 +391,18 @@ function Training({
     baseline &&
     row.rows.slice(0, pair.n).every((r, i) => Math.abs(r.weight - baseline.rows[i].weight) < 0.0001)
   const liftString = (weight: number, reps: number) => (body ? reps + ' reps' : number(weight) + ' × ' + reps)
+  // When the top load holds steady, extra reps at that load are still progress.
+  const topReps = (r: NonNullable<typeof baseline>) =>
+    r.rows.filter((x) => Math.abs(x.weight - r.load) < 0.0001).reduce((n, x) => n + x.set.reps, 0)
+  const repGain =
+    active === 'load' &&
+    d != null &&
+    Math.abs(d) < 0.05 &&
+    baseline &&
+    Math.abs(row.load - baseline.load) < 0.0001
+      ? topReps(row) - topReps(baseline)
+      : 0
+  const repText = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n) + ' ' + label('reps', Math.abs(n))
   return (
     <>
       <div className="pg-cols">
@@ -524,14 +536,18 @@ function Training({
                     className={
                       (!isSame && active === 'reps') || active === 'rir'
                         ? ''
-                        : d === 0
+                        : repGain
+                          ? repGain > 0
+                            ? 'pg-up'
+                            : 'pg-down'
+                          : d === 0
                           ? ''
                           : (assist && active === 'load' ? d < 0 : d > 0)
                             ? 'pg-up'
                             : 'pg-down'
                     }
                   >
-                    {delta(d)}
+                    {repGain ? 'Same load · ' + repText(repGain) : delta(d)}
                     {Math.abs(d) >= 0.05 ? ' ' + label(suffix, d) : ''}
                   </strong>
                 )}
@@ -589,7 +605,15 @@ function Training({
                         <span>{i + 1}</span>
                         <span>{cell(b, prior)}</span>
                         <span>{cell(a, current)}</span>
-                        <span>{diff == null ? '—' : Math.abs(diff) < 0.05 ? '0' : delta(diff)}</span>
+                        <span>
+                          {diff == null
+                            ? '—'
+                            : Math.abs(diff) >= 0.05
+                              ? delta(diff)
+                              : active === 'load' && a.set.reps !== b.set.reps
+                                ? repText(a.set.reps - b.set.reps)
+                                : '0'}
+                        </span>
                       </div>
                     )
                   })}

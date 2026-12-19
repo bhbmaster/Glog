@@ -20,6 +20,7 @@ import {
 import Modal from './Modal'
 import PeriodCompare from './PeriodCompare'
 import ActivityStats from './ActivityStats'
+import { TrainingCalendar, TrainingRhythm, levelColors as colors } from './Rhythm'
 import Plot, { dateText, number } from './Plot'
 import './year.css'
 
@@ -35,12 +36,6 @@ type Props = {
   demo?: () => void
 }
 type Report = NonNullable<ReturnType<typeof yearStats>>
-const colors = {
-  activity: '#bd9aff',
-  sets: 'var(--blue)',
-  exercises: 'var(--green)',
-  visit: 'var(--amber)',
-}
 const levels: Level[] = ['sets', 'exercises', 'visit', 'activity']
 const monthLabel = (s: string, year = false) =>
   new Date(s + '-01T12:00:00').toLocaleDateString('en-US', {
@@ -400,6 +395,14 @@ export default function Year({
         ))}
       </div>
       {comparison}
+      <TrainingCalendar
+        sessions={list}
+        unit={unit}
+        first={first}
+        end={end}
+        openSession={openSession}
+        openDay={(title, ids) => show({ title, ids })}
+      />
       <div className={'yr-grid' + (sets ? '' : ' yr-no-lifts')}>
         <Frequency data={data} show={show} />
         {sets > 0 && (
@@ -407,6 +410,7 @@ export default function Year({
         )}
         <ActivityStats sessions={data.list} unit={unit} openSession={openSession} />
         <PeriodCompare sessions={data.list} unit={unit} openSession={openSession} />
+        <TrainingRhythm sessions={list} first={first} end={end} />
         <section className="panel pg-card">
           <div className="between">
             <h2>Recent workouts</h2>
